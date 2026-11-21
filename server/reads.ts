@@ -50,6 +50,19 @@ export function readDayEntries(userId: number, date: string): EntryWithMacros[] 
   return rows.map(rowToEntry);
 }
 
+export function readEntriesByDate(userId: number, dates: readonly string[]): Map<string, EntryWithMacros[]> {
+  const byDate = new Map<string, EntryWithMacros[]>(dates.map((date) => [date, []]));
+  const start = dates[0];
+  const end = dates.at(-1);
+  if (start === undefined || end === undefined) return byDate;
+
+  // A range can contain legacy rows with impossible dates. Only fill requested calendar days.
+  for (const row of statements.entries.selectForRange.iterate(userId, start, end)) {
+    byDate.get(row.local_date)?.push(rowToEntry(row));
+  }
+  return byDate;
+}
+
 export function rowToEntryGroup(row: EntryGroupRow): EntryGroup {
   return { id: row.id, name: row.name, local_date: row.local_date };
 }

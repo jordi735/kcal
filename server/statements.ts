@@ -7,7 +7,7 @@
 
 import { db } from './db.js';
 import type {
-  ProductInsertBindings, ProductRow, ProductRowWithOwner, ProductSearchRow, ProductUpdateBindings,
+  EntryJoinRow, ProductInsertBindings, ProductRow, ProductRowWithOwner, ProductSearchRow, ProductUpdateBindings,
   SessionInsertBindings, SessionRow,
 } from './types.js';
 
@@ -312,6 +312,13 @@ export const statements = {
       ${ENTRY_JOIN_FROM}
       WHERE e.user_id = ? AND e.local_date = ?
       ORDER BY e.id ASC
+    `),
+    // (user_id, start_date, end_date) — inclusive, in day and entry-ID order.
+    selectForRange: db.prepare<[userId: number, startDate: string, endDate: string], EntryJoinRow>(`
+      SELECT ${ENTRY_WITH_PRODUCT_COLS}
+      ${ENTRY_JOIN_FROM}
+      WHERE e.user_id = ? AND e.local_date BETWEEN ? AND ?
+      ORDER BY e.local_date ASC, e.id ASC
     `),
     // (user_id, group_id) — group mutation results keep the same insertion order
     // as day reads, independent of the order used to select the children.

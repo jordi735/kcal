@@ -127,7 +127,7 @@ test('[J-335] batch output validation rolls back entries group and receipt befor
   await page.close();
   editFixture((db) => { db.prepare('UPDATE products SET kcal_per100 = ? WHERE created_by = ? AND id = ?').run(1e308, account.user.id, product.id); });
   const input = { idempotency_key: `output:${account.user.id}`, entries: [
-    { product_id: product.id, amount: 1000 }, { product_id: product.id, amount: 1000 },
+    { temp_product: FOOD, amount: 1000 }, { product_id: product.id, amount: 1000 },
   ], local_date: DATE, local_time: '12:00', group_name: 'Must roll back' };
   const before = storedRecords();
   await reject(mcp, 'create_entries', input, 'write_failed');
@@ -135,6 +135,7 @@ test('[J-335] batch output validation rolls back entries group and receipt befor
   editFixture((db) => { db.prepare('UPDATE products SET kcal_per100 = ? WHERE created_by = ? AND id = ?').run(200, account.user.id, product.id); });
   const created = await call<McpEntriesCreateResult>(mcp, 'create_entries', input);
   expect(created.entries).toHaveLength(2);
+  expect(created.entries.map((entry) => entry.product.is_temp)).toEqual([true, false]);
   expect(created.group?.name).toBe('Must roll back');
   expect(created.receipt.replayed).toBe(false);
 });

@@ -281,7 +281,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-202 · Summaries support calendar boundaries and 366-day periods without truncating weight history to a page
 - J-203 · MCP product search matches owned saved foods by name and brand, preserves nutrition and units, and excludes temporary and cross-user products
 - J-204 · MCP product search defaults to 50 alphabetically ordered results with a continuation offset and supports narrowing the query
-- J-205 · MCP write scopes advertise mutation schemas and deny writes to read-only tokens
+- J-205 · MCP write scopes advertise both saved and one-off entry inputs and deny writes to read-only tokens
 - J-206 · MCP product creates and partial edits match REST and recalculate logged nutrition
 - J-207 · One-item MCP batch creation and entry update/delete match REST, hide and preserve app checkmarks, and preserve or dissolve groups
 - J-208 · MCP writes reject foreign and missing products and entries without mutation
@@ -298,6 +298,11 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-222 · MCP groups support existing temporary children and individual edits, dissolve below two members, and delete whole groups while preserving products
 - J-223 · MCP and REST enforce the UI amount minimum and allow fractional amounts above it; legacy reads remain available and REST preserves tag-only edits
 - J-224 · MCP blocks temporary-food reuse while preserving UI temporary-food creation and existing temporary log edits and deletion
+- J-535 · Mixed MCP meals log distinct temporary foods in order and keep them outside product discovery
+- J-536 · Invalid temporary batches roll back all rows and the same key can log fifty temporary foods
+- J-537 · Normalized temporary batches replay original snapshots and changed inputs conflict
+- J-538 · One-day and 31-day meal ranges each read entries and goal history once and match the individual diary days
+- J-539 · Ungrouping small and large groups reads the children once and returns their persisted, ungrouped state
 - J-261 · MCP includes breakfast, three wraps, and dinner regardless of app checkmarks and preserves day, week, and summary totals
 
 # 17. Foreground data refresh
@@ -349,7 +354,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-332 · Group receipts normalize names and membership order and replay after ungrouping
 - J-333 · Batch logging preserves duplicate input order and group totals and replays the original logs
 - J-334 · Invalid batch members and bounds roll back all rows and failed attempts leave keys reusable
-- J-335 · Batch output validation rolls back entries, group, and receipt before an identical retry succeeds
+- J-335 · Batch output validation rolls back the TEMP product, entries, group, and receipt before an identical retry succeeds
 - J-336 · Damaged or unsupported receipts fail closed without repeating creation
 - J-337 · Concurrent creates share one receipt while another account can reuse the same key
 - J-338 · Dated goals and comparisons distinguish unknown history, missing logs, and zero-calorie logs

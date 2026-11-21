@@ -158,10 +158,12 @@ try {
       local_date: '2024-02-29', local_time: '10:30',
     };
     const created = await call('create_entries', input);
-    const saved = db.prepare<[string], { schema_version: number; result_json: string }>(
-      'SELECT schema_version, result_json FROM mcp_creation_receipts WHERE idempotency_key = ?',
+    const saved = db.prepare<[string], { schema_version: number; request_hash: string; result_json: string }>(
+      'SELECT schema_version, request_hash, result_json FROM mcp_creation_receipts WHERE idempotency_key = ?',
     ).get(input.idempotency_key)!;
     assert.equal(saved.schema_version, 5);
+    // Captured from the 5.0.0 server for this saved-only batch.
+    assert.equal(saved.request_hash, 'bff4ec0d8e05235cdab33330146bf4f1bebc68ca3dfc8f5c8788178aee1c52d7');
     assert.ok(saved.result_json.includes('"amount":29'));
     assert.ok(!saved.result_json.includes('"grams"'));
     assert.deepEqual(await call('create_entries', input), {

@@ -100,6 +100,16 @@ export const productFields = {
   unit: z.enum(['g', 'ml']),
   barcode: z.string().max(MAX_PRODUCT_BARCODE_LENGTH).nullable(),
 };
+export const newProductInput = z.strictObject({
+  ...productFields,
+  brand: productFields.brand.default(null),
+  barcode: productFields.barcode.default(null),
+  per100: per100Input,
+});
+export const entryCreateItem = z.union([
+  z.strictObject({ product_id: positiveId, amount }),
+  z.strictObject({ temp_product: newProductInput, amount }),
+]);
 export const entryWriteSchema = z.object({ user_id: z.number().int(), entry: entrySchema }) satisfies z.ZodType<McpEntryWriteResult>;
 export const productWriteSchema = z.object({ user_id: z.number().int(), product: productSchema }) satisfies z.ZodType<McpProductWriteResult>;
 export const productCreateSchema = productWriteSchema.extend({ receipt: receiptSchema }) satisfies z.ZodType<McpProductCreateResult>;

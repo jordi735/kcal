@@ -282,13 +282,18 @@ dependency scripts or silently discard the lockfile.
   `update_entry`, `delete_entry`, `create_product`, `update_product`,
   `delete_product`, `create_entry_group`, `update_entry_group`,
   `ungroup_entries`, and `delete_entry_group`. Check write scope before mutation
-  and reuse `server/writes.ts` from REST and MCP. MCP entry
-  creation requires owned saved foods; do not reuse temporary foods. `create_entries`
-  accepts 1–50 items at one explicit local date/time, preserves duplicate products
-  and input order, and optionally groups all items when there are at least two.
+  and reuse `server/writes.ts` from REST and MCP. Each `create_entries` item
+  supplies `amount` and exactly one of an owned saved `product_id` or an inline
+  `temp_product` with the same nutrition and metadata rules as saved food creation.
+  Create a distinct caller-owned temporary product per inline item in the batch
+  transaction. Reject existing temporary IDs for new entries and replacements.
+  Use saved foods by default. Use TEMP only on explicit user request, never as
+  a fallback for a search miss. `create_product` creates saved foods only.
+  `create_entries` accepts 1–50 mixed items at one explicit local date/time,
+  preserves duplicates and input order, and optionally groups all items when
+  there are at least two.
   Its totals describe only the new entries. No legacy `create_entry` tool remains.
-  Keep the
-  UI's new-temporary-food workflow and existing temporary-entry operations working.
+  Keep the UI's new-temporary-food workflow and existing temporary-entry operations working.
   MCP entry edits require `entry_id` and at least one of `amount`, `product_id`,
   or `local_time`, and reject `tagged` and date/group changes. Use one
   MCP-entry projection without `tagged` for every read and write result, including
@@ -330,7 +335,10 @@ dependency scripts or silently discard the lockfile.
   `{ user_id, products, template, next_offset }`; library mode is caller-owned and
   saved-only, while barcode mode may return one safe shared template. Every tool
   declares an output schema matching its structured result. MCP server version is
-  5.0.0. Migration 009 seeds refresh reminder version 5 for eligible existing
+  5.1.0. Clients with cached tools can refresh to discover the new entry input.
+  Keep saved-only batch fingerprints compatible with v5 receipts and preserve
+  v4 replay. Inline TEMP support requires no migration or reminder bump.
+  Migration 009 seeds refresh reminder version 5 for eligible existing
   connections, including accounts that dismissed v4. Show the reminder only at
   the top of the main app. A v4 dismissal cannot clear v5. The reminder is informational and persistently
   dismissible; it never revokes credentials, alters scopes, or gates access.

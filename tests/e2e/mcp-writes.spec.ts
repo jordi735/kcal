@@ -62,6 +62,22 @@ test('[J-205] MCP write scopes advertise mutation schemas and deny writes to rea
   expect(Object.keys(updateEntry.inputSchema.properties ?? {}).sort()).toEqual(['amount', 'entry_id', 'local_time', 'product_id']);
   expect(updateEntry.inputSchema.required).toEqual(['entry_id']);
 
+  const createEntries = tools.find((tool) => tool.name === 'create_entries')!;
+  for (const text of [mcp.getInstructions(), createEntries.description]) {
+    expect(text).toMatch(/only when the user explicitly asks for a temporary or one-off food/i);
+    expect(text).toMatch(/failed library search is never a reason to use TEMP/i);
+  }
+  expect(createEntries.inputSchema.properties?.entries).toMatchObject({
+    type: 'array', minItems: 1, maxItems: 50,
+    items: { anyOf: [
+      { additionalProperties: false, required: ['product_id', 'amount'] },
+      {
+        additionalProperties: false, required: ['temp_product', 'amount'],
+        properties: { temp_product: { additionalProperties: false, required: ['name', 'unit', 'per100'] } },
+      },
+    ] },
+  });
+
   const product = await createProduct(mcp, `MCP scope ${account.user.id}`);
   const entry = await createEntry(mcp, product.id, '2024-02-29');
   const ungrouped = [await createEntry(mcp, product.id, '2024-03-01'), await createEntry(mcp, product.id, '2024-03-01')];
@@ -78,6 +94,8 @@ test('[J-205] MCP write scopes advertise mutation schemas and deny writes to rea
     const before = storedRecords();
     for (const [name, args] of [
       ['create_entries', { entries: [{ product_id: product.id, amount: 50 }], local_date: entry.local_date, local_time: '09:00' }],
+      ['create_entries', { entries: [{ temp_product: { name: 'One-off', unit: 'g', per100: NUTRITION }, amount: 50 }],
+        local_date: entry.local_date, local_time: '09:00' }],
       ['update_entry', { entry_id: entry.id, amount: 50 }],
       ['delete_entry', { entry_id: entry.id }],
       ['create_product', { name: `MCP denied ${account.user.id}`, unit: 'g', per100: NUTRITION }],

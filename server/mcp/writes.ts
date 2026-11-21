@@ -23,10 +23,15 @@ import { ReadInputError, requireAccount } from './results.js';
 import { toMcpEntry } from './entries.js';
 import {
   localDate, localTime, createAnnotations, changeAnnotations, positiveId, amount, idempotencyKey,
-  entryGroupName, per100Input, productFields, entryWriteSchema, productWriteSchema,
+  entryCreateItem, entryGroupName, newProductInput, per100Input, productFields, entryWriteSchema, productWriteSchema,
   entryDeleteSchema, productDeleteSchema, entryGroupResultSchema, ungroupResultSchema,
   entryGroupDeleteSchema, entriesCreateSchema, productCreateSchema, entryGroupCreateSchema,
 } from './schemas.js';
+
+function normalizeNewProduct(input: z.output<typeof newProductInput>) {
+  // The input schema has already validated every field through this policy.
+  return { ...input, ...parseProductText(input)! };
+}
 
 export function registerWriteTools(server: McpServer, user_id: number, canWrite: boolean): void {
   function mutationResult<T extends Record<string, unknown>>(toolName: string, write: () => T): CallToolResult {
@@ -63,18 +68,24 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
 
   if (canWrite) {
     server.registerTool('create_entries', {
-      description: 'Atomically log 1–50 saved foods from the connected account’s library at one explicit local date and time. Each item supplies an owned, non-temporary product_id and amount (the amount in its g or ml unit, at least 1; decimals allowed). Duplicate foods create distinct entries in input order. Optional group_name groups all new entries and requires at least two items. Either every entry and group is saved or none is. Reuse idempotency_key and the same arguments to retry; a new key creates new logs. Totals describe only the new entries.',
+      description: 'Atomically log 1–50 foods at one explicit local date and time. Use product_id for an owned saved food. Use temp_product only when the user explicitly asks for a temporary or one-off food. A failed library search is never a reason to use TEMP. Each temp_product creates a fresh private food outside the library, even with a barcode. Supply its name, g or ml unit and all four per100 nutrition values. Brand and barcode are optional. Each item requires amount in the food’s unit (at least 1, decimals allowed). Repeated items create distinct entries in input order. Optional group_name groups all new entries and requires at least two items. Reuse idempotency_key and the same arguments to retry. Totals describe only the new entries.',
       inputSchema: z.strictObject({
         idempotency_key: idempotencyKey,
-        entries: z.array(z.strictObject({ product_id: positiveId, amount: amount })).min(1).max(50),
+        entries: z.array(entryCreateItem).min(1).max(50),
         local_date: localDate,
         local_time: localTime,
         group_name: entryGroupName.optional(),
       }).refine((input) => input.group_name === undefined || input.entries.length >= 2, 'A group requires at least two entries'),
       outputSchema: entriesCreateSchema,
       annotations: createAnnotations,
-    }, ({ idempotency_key, group_name, ...input }) => {
-      const normalized = { ...input, ...(group_name === undefined ? {} : { group_name: normalizeEntryGroupName(group_name) }) };
+    }, ({ idempotency_key, entries, group_name, ...input }) => {
+      const normalized = {
+        ...input,
+        entries: entries.map((item) => 'temp_product' in item
+          ? { temp_product: normalizeNewProduct(item.temp_product), amount: item.amount }
+          : item),
+        ...(group_name === undefined ? {} : { group_name: normalizeEntryGroupName(group_name) }),
+      };
       return createResult('create_entries', idempotency_key, normalized, entriesCreateSchema, (receipt) => {
         const result = createEntries(user_id, normalized);
         return { user_id, ...result, entries: result.entries.map(toMcpEntry), receipt };
@@ -106,24 +117,18 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
 
     server.registerTool('create_product', {
       description: 'Create one saved food in the connected account’s library. Specify its name, g or ml unit, and all four nutrition values per 100 units. Brand and barcode default to null. Names/brands are normalized like the app. Barcoded foods can appear in the app’s shared catalog; foods without barcodes are private. Reuse idempotency_key with the same arguments to retry; a new key creates a new food.',
-      inputSchema: z.strictObject({
-        idempotency_key: idempotencyKey,
-        ...productFields,
-        brand: productFields.brand.default(null), barcode: productFields.barcode.default(null),
-        per100: per100Input,
-      }),
+      inputSchema: z.strictObject({ idempotency_key: idempotencyKey, ...newProductInput.shape }),
       outputSchema: productCreateSchema,
       annotations: createAnnotations,
     }, ({ idempotency_key, ...input }) => {
-      // The input schema has already validated every field through this policy.
-      const normalized = { ...input, ...parseProductText(input)! };
+      const normalized = normalizeNewProduct(input);
       return createResult('create_product', idempotency_key, normalized, productCreateSchema, (receipt) => ({
         user_id, product: createProduct(user_id, { ...normalized, is_temp: false }), receipt,
       }));
     });
 
     server.registerTool('update_product', {
-      description: 'Edit an owned food’s name, brand, unit, barcode, or individual per100 nutrition values. Supply only changes; omitted fields and macros are preserved. Explicit null clears brand/barcode. Nutrition edits recalculate all past food logs and totals using this food. Adding a barcode makes the food eligible for the app’s shared catalog.',
+      description: 'Edit an owned food’s name, brand, unit, barcode, or individual per100 nutrition values. Supply only changes; omitted fields and macros are preserved. Explicit null clears brand/barcode. Nutrition edits recalculate all past food logs and totals using this food. Adding a barcode to a saved food makes it eligible for the app’s shared catalog. Temporary foods stay private.',
       inputSchema: z.strictObject({
         product_id: positiveId,
         name: productFields.name.optional(), brand: productFields.brand.optional(),

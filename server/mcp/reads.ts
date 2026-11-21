@@ -8,7 +8,7 @@ import { resolveGoals } from '../../shared/goals.js';
 import { readGoalHistory } from '../goals.js';
 import { lookupBarcode, searchProductPage } from '../products.js';
 import {
-  readDailyTotals, readDayEntries, readSummary, readWeightPage, sumMacros,
+  readDailyTotals, readDayEntries, readEntriesByDate, readSummary, readWeightPage, sumMacros,
 } from '../reads.js';
 import type {
   McpDayResult, McpMealsResult, McpProductSearchResult, McpSummaryResult, McpWeekResult, McpWeighinsResult,
@@ -59,8 +59,9 @@ export function registerReadTools(server: McpServer, user_id: number): void {
     const dates = rangeDates(start_date, end_date, 31);
     requireAccount(user_id);
     const history = readGoalHistory(user_id);
-    const days = Object.fromEntries(dates.map((date) => {
-      const entries = readDayEntries(user_id, date).map(toMcpEntry);
+    const byDate = readEntriesByDate(user_id, dates);
+    const days = Object.fromEntries(Array.from(byDate, ([date, dayEntries]) => {
+      const entries = dayEntries.map(toMcpEntry);
       return [date, { entries, totals: sumMacros(entries.map((entry) => entry.macros)), daily_goals: resolveGoals(history, date) }];
     }));
     return { user_id, start_date, end_date, days };

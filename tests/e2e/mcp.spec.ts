@@ -22,7 +22,7 @@ const test = createMcpTest({ emailPrefix: 'mcp', scope: 'kcal:read' });
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test('[J-188] MCP discovers six account-scoped read-only tools with output schemas', async ({ mcp }) => {
-  expect(mcp.getServerVersion()).toEqual({ name: 'kcal', version: '5.0.0' });
+  expect(mcp.getServerVersion()).toEqual({ name: 'kcal', version: '5.1.0' });
   expect(mcp.getInstructions()).not.toMatch(/tagged|\btags\b|\beaten\b/);
   const { tools } = await mcp.listTools();
   expect(tools.map((tool) => tool.name).sort()).toEqual([

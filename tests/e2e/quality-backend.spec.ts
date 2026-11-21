@@ -224,6 +224,24 @@ test('[J-437] summary reads aggregate totals goal history and weights once each'
   expect(JSON.parse(result.stdout)).toEqual({ aggregate: 1, history: 1, weights: 1 });
 });
 
+function queryCounts(scenario: 'meals' | 'ungroup'): unknown {
+  const child = runServerFixture(new URL('./fixtures/mcp-query-counts.ts', import.meta.url), ':memory:', {
+    MCP_QUERY_SCENARIO: scenario,
+  });
+  expect(child.status, child.stderr || child.stdout).toBe(0);
+  return JSON.parse(child.stdout);
+}
+
+test('[J-538] meal ranges read joined entries and goal history once for one or thirty-one days', () => {
+  const perRange = { range: 1, day: 0, history: 1 };
+  expect(queryCounts('meals')).toEqual([perRange, perRange]);
+});
+
+test('[J-539] ungrouping reads the group once and every child together for small and large groups', () => {
+  const perGroup = { group: 1, children: 1, individual: 0, deletion: 1 };
+  expect(queryCounts('ungroup')).toEqual([perGroup, perGroup]);
+});
+
 test('[J-438] product schema reports raw and normalized length failures without duplicate misleading issues', () => {
   for (const [schema, limit] of [[productFields.name, 200], [productFields.brand, 120]] as const) {
     const rawOversize = schema.safeParse(`     ${'a'.repeat(limit)}`);

@@ -213,24 +213,47 @@ connections can discover them without a new scope or additional consent.
 | `ungroup_entries` | `group_id` | `ok: true`, `group_id`, ungrouped `entries` |
 | `delete_entry_group` | `group_id` | `ok: true`, `group_id`, `deleted_entry_ids` |
 
-Find food IDs with `search_products`; find entry IDs with `get_day` or `get_meals`.
-All referenced entries and products must belong to the connected account. Creating
-a product does not log it: call `create_entries` with the returned product ID to log
-an amount. Newly created products are saved foods, never temporary foods. Brand
-and barcode default to `null`; product names and brands use the app's normalization.
-Barcoded products can appear in the app's shared catalog; unbarcoded foods are private.
-MCP can log only saved foods; temporary foods cannot be reused for new logs.
-Existing temporary entries remain readable, editable, groupable, and
-deletable. The app's workflow for creating a new temporary food and its first log
-is unchanged.
+Use saved foods by default. Find a saved food with `search_products`, or use
+`create_product` to add a reusable food to the library. To log it, pass its ID
+to `create_entries`. Choose TEMP only when the user explicitly asks for a one-off
+food or asks to keep it out of the library. An unsuccessful search alone does
+not express that preference. All referenced IDs must belong to the connected
+account. Find entry IDs with `get_day` or `get_meals`.
 
-`create_entries` accepts 1–50 `{ product_id, amount }` items at one explicit date
-and time. Duplicate products create separate entries in input order. Optional
-`group_name` groups all new entries and requires at least two items; omitted
-group names leave the entries ungrouped. Creation, optional grouping, receipt,
-and output validation succeed or roll back together. Its totals cover only the
-new entries, not the entire day. This replaces the old `create_entry` tool;
-use a one-item array for a single food.
+`create_entries` accepts 1–50 items at one explicit local date and time. Each
+item supplies an `amount` and exactly one food source.
+
+- `product_id` references an owned saved food.
+- `temp_product` defines a fresh one-off food with `name`, `unit` (`g` or `ml`),
+  complete `per100` nutrition, and optional nullable `brand` and `barcode`.
+  As with `create_product`, omitted brand and barcode default to `null` and
+  product names and brands use the app's normalization. Nutrition limits match.
+  The returned entry contains the new product with `is_temp: true`. TEMP foods
+  stay out of library search, recents and barcode lookup, even with a barcode.
+  An existing TEMP product ID cannot be reused for a new entry.
+
+This item logs 80 g of a one-off food.
+
+```json
+{
+  "amount": 80,
+  "temp_product": {
+    "name": "Homemade flatbread",
+    "unit": "g",
+    "per100": { "kcal": 245, "protein": 8, "carbs": 42, "fat": 5 }
+  }
+}
+```
+
+Saved and TEMP foods can appear in the same batch. Each item creates an entry
+in input order. Repeated saved IDs create separate entries, and each inline
+definition creates a distinct TEMP product. Optional `group_name` groups all
+new entries and requires at least two items. TEMP products, entries, optional
+grouping and the receipt commit together after output validation. A failed
+batch leaves no partial food or log. The totals cover only the new entries.
+TEMP entries support the same reads, corrections, grouping and deletion as
+other entries. Barcoded saved products may appear in the app's shared catalog.
+Saved products without a barcode are private.
 
 Entry creation requires an actual calendar date (`YYYY-MM-DD`), a valid local
 `HH:MM` time, and a finite amount of at least **1 g/ml**, no greater than `Number.MAX_SAFE_INTEGER`
@@ -317,6 +340,15 @@ offer a more convenient interface, but cannot enable an otherwise forbidden
 action or stored value. Explicit creation dates/times, partial edits, read
 summaries and pagination, and single-call deletion remain available; UI gestures
 and confirmation steps are not protocol requirements.
+
+### Version 5.1.0 compatibility and rollout
+
+Version `5.1.0` adds inline TEMP food definitions to `create_entries`. In
+ChatGPT, refresh the existing KCAL connection to reload its tool definitions.
+SDK clients can call `listTools()` again and replace their cached definitions.
+The refreshed `create_entries` schema lists `temp_product` as an item option.
+Existing write-authorized connections already have the required permission.
+Saved-food calls and their receipts remain compatible with the new release.
 
 ### Version 5.0.0 compatibility and rollout
 

@@ -43,7 +43,7 @@ export function createEntry(userId: number, body: NewEntryBody, savedOnly = fals
 
 // The MCP receipt adds an outer transaction; nested helpers use savepoints.
 export function createEntries(userId: number, body: {
-  entries: { product_id: number; amount: number }[];
+  entries: Array<{ product_id: number; amount: number } | { temp_product: Omit<NewProductBody, 'is_temp'>; amount: number }>;
   local_date: string;
   local_time: string;
   group_name?: string;
@@ -53,9 +53,12 @@ export function createEntries(userId: number, body: {
     throw new WriteError(400, 'invalid_group');
   }
   return db.transaction(() => {
-    let entries = body.entries.map((item) => createEntry(userId, {
-      ...item, local_date: body.local_date, local_time: body.local_time,
-    }, true));
+    let entries = body.entries.map((item) => {
+      const portion = { amount: item.amount, local_date: body.local_date, local_time: body.local_time };
+      if ('product_id' in item) return createEntry(userId, { ...portion, product_id: item.product_id }, true);
+      const product = createProduct(userId, { ...item.temp_product, is_temp: true });
+      return createEntry(userId, { ...portion, product_id: product.id });
+    });
     let group: EntryGroup | null = null;
     if (body.group_name !== undefined) {
       const grouped = createEntryGroup(userId, body.group_name, entries.map((entry) => entry.id));
@@ -203,13 +206,8 @@ export function ungroupEntries(userId: number, groupId: number): UngroupResult {
     if (statements.entryGroups.delete.run(userId, groupId).changes !== 1) {
       throw new WriteError(404, 'not_found');
     }
-    // The FK clears group_id. Re-read the former children in the original ID
-    // order to return their persisted, now-ungrouped state.
-    return children.map((child) => {
-      const row = statements.entries.selectById.get(userId, child.id) as EntryJoinRow | undefined;
-      if (row === undefined) throw new WriteError(404, 'not_found');
-      return rowToEntry(row);
-    });
+    // ON DELETE SET NULL clears group_id on these children inside this transaction.
+    return children.map((child) => ({ ...child, group: null }));
   })();
   return { ok: true, group_id: groupId, entries };
 }
