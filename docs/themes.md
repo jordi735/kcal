@@ -19,6 +19,12 @@ and Catppuccin Mocha remain available alongside these additions:
 | Rosé Pine Dawn | Light | Warm porcelain, dusty rose, and plum |
 | Gruvbox | Dark | Warm charcoal, parchment, and earthy gold |
 | Dracula | Dark | Charcoal violet and bright pink |
+| Wisteria | Light | Pale lilac and deep iris |
+| Kiln | Dark | Fired umber and celadon green |
+| Airmail | Light | Powder blue, navy ink, and vermilion |
+| Blackcurrant | Dark | Aubergine, pale orchid, and butter yellow |
+| Cantaloupe | Light | Apricot flesh and deep rind green |
+| Newsprint | Light | Cool gray paper, black ink, and muted nutrition colors |
 
 Catppuccin Mocha uses the [official Catppuccin palette](https://catppuccin.com/palette/#mocha):
 Base for the canvas, Mantle for secondary panes, Surface 0 for option rows,

@@ -320,9 +320,9 @@ function rgb(hex: string) {
   return `rgb(${[1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16)).join(', ')})`;
 }
 
-test('[J-493] palettes style live overlays preserve Carbon colors and update Paper native controls', async ({ page, context }) => {
-  // Each catalog entry visits Settings and a live scanner overlay.
-  test.slow();
+test('[J-493] palettes style live overlays preserve Carbon colors and update Paper native controls', async ({ page, context }, testInfo) => {
+  // Allow time for a Settings and scanner round trip per palette as the catalog grows.
+  testInfo.setTimeout(testInfo.timeout + THEMES.length * 5_000);
   await mockApp(context);
   await page.route(/\/products\/(?:recent|all)$/, (route) => route.fulfill({ json: [] }));
   await page.addInitScript(() => {

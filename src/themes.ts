@@ -16,6 +16,12 @@ export const THEMES = [
   { id: 'rose-pine-dawn', name: 'Rosé Pine Dawn' },
   { id: 'gruvbox', name: 'Gruvbox' },
   { id: 'dracula', name: 'Dracula' },
+  { id: 'wisteria', name: 'Wisteria' },
+  { id: 'kiln', name: 'Kiln' },
+  { id: 'airmail', name: 'Airmail' },
+  { id: 'blackcurrant', name: 'Blackcurrant' },
+  { id: 'cantaloupe', name: 'Cantaloupe' },
+  { id: 'newsprint', name: 'Newsprint' },
 ] as const;
 
 export type ThemeId = typeof THEMES[number]['id'];
