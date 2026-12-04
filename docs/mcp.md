@@ -26,8 +26,9 @@ or subnets so rate limiting identifies clients correctly.
 
 For local development, run Vite and Express normally and set
 `PUBLIC_ORIGIN=http://localhost:5173`. Connect local clients to
-`http://localhost:5173/mcp`; Vite proxies the OAuth routes too. ChatGPT needs a
-public HTTPS deployment or HTTPS tunnel, with `PUBLIC_ORIGIN` matching it.
+`http://localhost:5173/mcp`. Vite also proxies the OAuth routes. To connect
+ChatGPT through a public URL, use an HTTPS deployment or forwarding tunnel and
+set `PUBLIC_ORIGIN` to that public origin.
 
 ## ChatGPT
 
@@ -35,30 +36,30 @@ The in-app **Connect to ChatGPT** guide is available from New Product, Add Temp,
 and Settings. To connect:
 
 1. Sign in to ChatGPT in a web browser on a PC or Mac.
-2. Open **Plugins**, select **+**, and choose **Add custom MCP server**. If that
-   option is missing, look in ChatGPT’s **Settings** for **Developer mode**.
-   Enable it if available, then return to Plugins.
+2. Open **Plugins**, select **+**, and choose **Add custom MCP server**.
 3. Name it **KCAL**, set the server URL to `https://usekcal.com/mcp`, and choose
    **OAuth** with dynamic client registration (DCR). Leave the client ID and
    client secret blank so ChatGPT registers them automatically. To save foods from
    photos and log meals, ChatGPT needs **read and write** access. Request
    `kcal:read kcal:write`; if a **Scopes** field is shown, enter that full value.
-4. Connect and sign in with your KCAL email code. Confirm the consent page includes
-   **read and write** access before approving. If it only offers read access,
-   cancel and update the connection to request both scopes.
-5. Install/select KCAL in a new conversation (or mention `@KCAL`) and ask:
+4. Connect and sign in with your KCAL email code. Review the permissions on the
+   consent page. For food logging or editing, confirm it offers **read and write**
+   access. If it offers only read access, update the connection to request both scopes.
+5. Install KCAL, then select it from the `@` menu in a new conversation and ask:
    “Use KCAL to show my totals for today.”
 6. Try sharing a photo of a product, including its front packaging. Ask ChatGPT
    to identify it, look up its EAN barcode and nutrition per 100 g/ml, show you
    the result for review, and save the confirmed food to KCAL. Check that the
-   product, pack variant, and nutrition match before saving.
+   product, pack variant, and nutrition match before saving. To log a portion,
+   ask “Log 150 g of it for today at 12:30.”
 
-If **Add custom MCP server** is still missing, check your account and workspace
-permissions. Use ChatGPT on the web; in a managed workspace, check with your
-administrator. If KCAL can read but cannot add or edit foods, reconnect and
-request both scopes: `kcal:read kcal:write`.
-Approve only when the consent page includes read and write access. Existing
-read-only connections do not gain write permissions automatically.
+If **Add custom MCP server** is missing, check your account and workspace
+permissions. In a managed workspace, check with your administrator. If KCAL can
+read but cannot add or edit foods, reconnect and request both scopes
+(`kcal:read kcal:write`).
+
+When KCAL updates its tools or instructions, open KCAL in ChatGPT’s **Plugins**,
+select **Refresh**, and start a new conversation.
 
 ChatGPT registers its exact callback automatically. KCAL uses the SDK's standard
 callback flow and does not advertise the optional issuer-identification extension.
@@ -69,13 +70,15 @@ for current setup instructions and availability.
 
 ```bash
 codex mcp add kcal --url https://usekcal.com/mcp
-codex mcp login kcal
 ```
 
 If an older `kcal` entry uses `bearer_token_env_var`, remove that entry before
-adding the OAuth connection. Sign in and approve access in the browser. Use
-`/mcp` in Codex to inspect the connection. See the
-[Codex MCP documentation](https://developers.openai.com/codex/mcp/).
+adding the OAuth connection. Sign in and review the permissions in the browser
+when prompted. To choose the scopes for a login, run
+`codex mcp login kcal --scopes kcal:read` for read access or
+`codex mcp login kcal --scopes kcal:read,kcal:write` for read and write access.
+Use `/mcp` in Codex to inspect the connection. See the
+[Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
 
 ## Tools
 
@@ -84,42 +87,61 @@ adding the OAuth connection. Sign in and approve access in the browser. Use
 | `get_day` | `date` | Food entries, daily totals, and the goals effective on that date |
 | `get_meals` | `start_date`, `end_date` | Food entries, totals, and effective goals for each date in an inclusive range of up to 31 days |
 | `get_week` | `date` | Seven Monday–Sunday daily totals and effective goals, plus weekly totals |
-| `get_weighins` | Optional `start_date`, `end_date`, `limit`, `offset` | Weight history with notes and bathroom flags, plus `next_offset` |
-| `get_summary` | `start_date`, `end_date` | Period totals, averages on logged days, logging coverage, goal periods and comparisons, and weight change for up to 366 days |
+| `get_weighins` | Optional `start_date`, `end_date`, `limit`, `offset` | Weight history in kilograms with notes, `peed`, `pooped`, and `next_offset` |
+| `get_summary` | `start_date`, `end_date` | Period totals, averages on logged days, counts of dates with and without entries, goal periods and comparisons, and weight change for up to 366 days |
 | `search_products` | Optional `query`, `sort`, `limit`, `offset`; alternatively `barcode` alone | Paginated saved foods, or an exact barcode match / safe shared template |
 
 The account comes from the OAuth token. Tools do not accept a user ID, list other
 accounts, or execute arbitrary SQL. Responses include the connected account's ID.
 Read-only connections discover only the six tools above and cannot invoke writes.
+MCP initialization returns instructions for the connected scope. `tools/list`
+returns the available tool descriptions and schemas, including field
+descriptions. SDK clients receive new initialization instructions on reconnect.
+All tools declare an output schema. Successful results carry equivalent
+structured JSON and text. A failed read returns a tool error.
 
-`get_weighins` returns `peed` and `pooped` booleans indicating whether each
-occurred before the weigh-in. Existing records were backfilled with `peed: true`
-and `pooped: false`; these are defaults, not interpretations of their notes.
-Notes remain available separately.
+Dates are local calendar dates in `YYYY-MM-DD` format. A `get_week` date selects
+the Monday–Sunday week that contains it.
 
-Use `get_meals` to inspect food recorded across several days. Both dates are required.
-Its response contains `user_id`, `start_date`, `end_date`, and `days` keyed by
-`YYYY-MM-DD`, oldest first. Each day has `entries` (the same food-entry shape as
-`get_day`), `totals`, and nullable `daily_goals`. Empty dates have `entries: []`
-and zero totals, but still include their effective goals when known. Named
-groups remain attached to their food entries; the tool does not infer meal times
-or count meals. Longer periods can be requested in separate ranges.
+`get_day` returns a flat list of food entries in entry-ID order. Each entry
+includes its local time, amount in the product's `g` or `ml` unit, product
+details, calories and macros, and a group reference when grouped. Sort by
+`local_time` for time-of-day order. Entry nutrition uses the current product
+values and scales each calorie or macro value as `amount * per100 / 100`.
+Daily totals count each entry once, including group members.
+
+Use `get_meals` to inspect food recorded across several days. Both dates are
+required, and the range includes both dates. Its response contains `user_id`,
+`start_date`, `end_date`, and `days` keyed by `YYYY-MM-DD`, oldest first. Each
+day has `entries` in the same shape as `get_day`, `totals`, and nullable
+`daily_goals`. Named groups stay attached to their entries. Request longer
+periods in separate ranges.
+
+In both tools, a date without food entries returns `entries: []` and zero
+totals. An entry can also contribute zero calories. Each date includes its
+effective goals when known.
+
+`get_weighins` returns weigh-ins newest first by local date, with weight in
+kilograms and any note. `peed` is whether the user peed before this weigh-in,
+and `pooped` is whether the user pooped before this weigh-in. Both are booleans.
+Supply either or both inclusive date bounds to filter the results. Pages
+default to 100 records and allow 1–500. Start at offset 0 and use each non-null
+`next_offset` with the same date filters to continue. Changes to live data can
+shift page boundaries.
 
 Use `get_summary` for questions such as “How did my last month look?” Both dates
 are required and inclusive, with at most 366 days. The response includes:
 
 - `user_id`, `start_date`, and `end_date` for the connected account and period.
 - `days_total`, `days_logged`, and `days_without_entries`. A logged day has at
-  least one entry, including zero-calorie foods; it does not imply complete logging.
-- `totals` and `average_on_logged_days`. Averages divide
-  the recorded totals by logged days, excluding missing days. With no logged
-  days, totals are zero and averages are `null`.
+  least one entry, including days with zero logged calories.
+- `totals` and `average_on_logged_days`. Averages divide the period totals by
+  `days_logged`. With no logged days, totals are zero and averages are `null`.
 - `goal_periods`: contiguous inclusive `{ start_date, end_date, daily_goals }`
   ranges. Unknown historical targets are represented by `daily_goals: null`.
 - `goal_comparison`: `days_compared`, `logged_totals`, and `goal_totals`, using
   only dates with both a food entry and known goals. Both totals cover exactly
-  the same dates and are `null` when none qualify. This does not establish
-  complete logging, actual consumption, or dietary adherence.
+  the same dates and are `null` when none qualify.
 - `weight`: `weighin_count`, `first`, `last`, and `change_kg`. Endpoints contain
   `local_date` and `weight_kg` for the earliest/latest measurements inside the
   range. Change is latest minus earliest, rounded to one decimal. With no
@@ -130,7 +152,8 @@ are required and inclusive, with at most 366 days. The response includes:
 Use `search_products` to browse a library, find a usual food, or look up a barcode.
 Every result has `{ user_id, products, template, next_offset }`:
 
-- Omit `query` to browse; supply nonblank `query` for literal name/brand matching.
+- Omit `query` to browse. Supply nonblank `query` of at most 512 Unicode code
+  points before trimming for literal name and brand matching.
   Every distinct whitespace-separated word must occur in either the name or brand,
   in any order. For example, `Fage yoghurt` finds `Greek yoghurt` by `Fage`.
   There is no fuzzy matching, relevance ranking, alias or serving-size system.
@@ -144,22 +167,28 @@ Every result has `{ user_id, products, template, next_offset }`:
   Follow `next_offset` until `null`. Pages are live: intervening changes can shift
   offsets. Unlogged saved foods appear in normal browsing/search; temporary foods
   and other accounts' products do not. `template` is always `null` in this mode.
-- Alternatively, supply only `barcode`, a trimmed 1–64-character string whose
-  leading zeros are preserved. It cannot be combined with the library arguments.
+- Alternatively, supply `barcode` as the only argument. Keep leading zeros.
+  After trimming surrounding whitespace, the string must contain 1–64 Unicode
+  code points.
   Lookup prefers the newest owned saved copy, then the newest saved shared
   template. Creation-time ties use the newest product ID. An owned match appears
   as one `products` item; a shared match appears as `template` with no source ID,
   ownership, or temporary flag. No match means `products: []`, `template: null`.
   Barcode results always have `next_offset: null` and never create/adopt a food.
 
-Nutrition is per 100 of the product's `g` or `ml` unit. Save a shared template
-using `create_product` before logging its returned owned product ID. Carry over
-the template's `high_quality_protein` flag unless the user chooses another value.
+Nutrition is per 100 of the product's `g` or `ml` unit. With write access, pass
+a shared template's product fields to `create_product`, then use the returned
+owned product ID to log a portion. Carry over the template's
+`high_quality_protein` flag unless the user chooses another value.
 
 Products and shared barcode templates return a `high_quality_protein` boolean.
-For high-quality protein intake, sum `macros.protein` from entries in `get_day`
-or `get_meals` whose product flag is `true`. `totals.protein` includes all
-logged protein.
+For the high-quality protein subtotal, sum `macros.protein` from `get_day` or
+`get_meals` entries whose `product.high_quality_protein` is `true`.
+`totals.protein` includes all logged protein.
+
+In the app, the product form's **High-quality protein** checkbox sets this flag.
+The Home protein toggle switches between total and high-quality protein using
+the same protein goal effective for the selected date.
 
 ### Dated goals in the app and MCP
 
@@ -182,20 +211,6 @@ is an idempotent POST that uses the current local date; MCP and ordinary GETs
 never initialize history. Earlier dates remain unknown. App settings snapshots
 contain the editable goals, `goal_history`, and `mcp_notice_version`; old clients
 that save without `time_zone` receive `app_refresh_required`.
-
-Dates are timezone-free `YYYY-MM-DD` calendar dates. `get_week` accepts any date
-in the requested week. Weigh-in bounds are inclusive; omitted bounds include all
-dates. Pagination defaults to 100 records, allows 1–500, and returns newest first.
-Follow `next_offset` until null for a complete history; concurrent edits can shift
-live offsets. Weigh-ins include kilograms and notes.
-
-Food entries include product details, computed macros, and group references,
-in entry ID order. All recorded food counts toward totals; groups count only through
-their children. A food record proves neither complete logging nor actual consumption.
-Historical totals use current product nutrition, matching the app. Historical
-goals use effective dates. Zero totals can mean missing logs or logged zero-calorie foods.
-All tools advertise output schemas and return matching structured JSON and
-equivalent text.
 
 ## Write tools
 
@@ -222,16 +237,18 @@ connections can discover them without a new scope or additional consent.
 Use saved foods by default. Find a saved food with `search_products`, or use
 `create_product` to add a reusable food to the library. To log it, pass its ID
 to `create_entries`. Choose TEMP only when the user explicitly asks for a one-off
-food or asks to keep it out of the library. An unsuccessful search alone does
-not express that preference. All referenced IDs must belong to the connected
-account. Find entry IDs with `get_day` or `get_meals`.
+food or asks to keep it out of the library. A failed library search is never a
+reason to use TEMP. All referenced IDs must belong to the connected account.
+In `get_day` and `get_meals`, use the entry's top-level `id` for `entry_id`, its
+`product.id` for `product_id`, and its `group.id` for `group_id`.
 
 `high_quality_protein` accepts `true` or `false` and defaults to `false` on
-creation. An update that omits it preserves the stored value. For a fresh food,
-the client can set `true` for clear sources like plain yogurt, milk, eggs, or
-tuna. Leave mixed or uncertain foods unchecked unless the user specifies a value.
-Use existing products with their saved classification until the user asks to
-change it. Changing a product's flag applies to all food logs referencing it.
+creation. For a new food, use the user's choice if supplied. For a shared barcode
+template, carry over its value if the user leaves the choice open. Otherwise,
+clear sources like plain yogurt, milk, eggs, or tuna can use `true`. Change an
+existing product's flag only at the user's request. An update that omits the flag
+preserves its value. A changed flag applies to every entry referencing the
+product, including past dates.
 
 `create_entries` accepts 1–50 items at one explicit local date and time. Each
 item supplies an `amount` and exactly one food source.
@@ -269,15 +286,15 @@ TEMP entries support the same reads, corrections, grouping and deletion as
 other entries. Barcoded saved products may appear in the app's shared catalog.
 Saved products without a barcode are private.
 
-Entry creation requires an actual calendar date (`YYYY-MM-DD`), a valid local
-`HH:MM` time, and a finite amount of at least **1 g/ml**, no greater than `Number.MAX_SAFE_INTEGER`
+Entry creation requires a valid local calendar date (`YYYY-MM-DD`), a local
+time in 24-hour `HH:MM` format, and a finite `amount` in the product's unit
+(`g` or `ml`). Amounts range from **1** to `Number.MAX_SAFE_INTEGER`
 (9,007,199,254,740,991), keeping nutrition arithmetic within finite bounds.
-The `amount` field represents
-the amount in the product's `g` or `ml` unit.
 Decimals such as `1.5` are allowed. The same minimum applies to amount edits in
 REST and MCP. Existing smaller entries are not rewritten and can still be read,
 grouped, or deleted without changing their amount. Their checkmarks remain editable
 through the app and REST without changing their amount.
+
 `update_entry` requires `entry_id` and at least one replacement: `amount`,
 `product_id`, or `local_time`. Omitted fields are preserved. Replacement foods
 must be owned saved foods; changing from a g product to an ml product, or vice
@@ -294,16 +311,18 @@ updates are rejected. Nutrition is per 100 units: kcal must be between 0 and 200
 and protein/carbs/fat between 0 and 200, with all four required on product creation.
 
 **Product nutrition edits change historical totals. Deleting a product permanently
-deletes every food log referencing it across all dates.** Entry deletion preserves
-the library product. Either kind of deletion dissolves groups below two remaining
-members while preserving surviving entries. Other users' adopted copies are untouched.
+deletes every food log referencing it across all dates.** A product unit edit
+applies the new unit to existing entry amounts while keeping their numeric values.
+Entry deletion preserves the product. Either kind of deletion dissolves groups
+below two remaining members while preserving surviving entries. Product
+deletion leaves independent copies and their entries in place.
 
 ### Combined items
 
-Find group IDs on entries returned by `get_day` or `get_meals`. A group combines
-at least two unique, caller-owned, ungrouped entries from one valid calendar date;
-its date is derived from those children. Names are trimmed, internal whitespace
-is collapsed, casing is preserved, and the normalized name must be 1–64 characters.
+A group combines 2–1,000 distinct, caller-owned, ungrouped entries from one valid
+local calendar date. The group takes its date from the entries. KCAL keeps the
+name's case, trims surrounding whitespace, and replaces every run of internal
+whitespace with one space. The resulting name must be 1–64 UTF-16 code units.
 Entries may reference saved or temporary foods.
 
 `update_entry_group` changes only the name. Use `update_entry` to correct an
@@ -322,9 +341,9 @@ ungroup returns those children with `group: null`. Day responses remain flat.
 
 ### Retry-safe creation
 
-Every create tool requires an `idempotency_key`: 1–128 ASCII letters, digits,
+Every create tool requires an `idempotency_key` of 1–128 ASCII letters, digits,
 periods, underscores, colons, or hyphens. A fresh UUID is recommended for each new
-operation. Reuse the same key and arguments when retrying an uncertain result.
+operation. Retry the same request with the original tool, key, and arguments.
 Keys belong to the authenticated account and span all create tools; reusing a
 key for a different tool or different normalized arguments returns
 `idempotency_key_conflict` without changes. Batch `entries` remain order-sensitive;
@@ -346,7 +365,8 @@ business mutation. Caller permissions are checked before replay or creation.
 
 Updates and deletes are idempotent in their effects; deleting an already absent ID
 returns `not_found`. Controlled write failures return MCP tool errors without
-partial mutations. There are no weight, goal, adoption, or arbitrary bulk-edit tools.
+partial mutations. Use the app to change weights or goals and to adopt a shared
+product.
 
 ### UI rules
 
@@ -359,6 +379,9 @@ summaries and pagination, and single-call deletion remain available; UI gestures
 and confirmation steps are not protocol requirements.
 
 ### High-quality protein compatibility
+
+Migration 011 adds `high_quality_protein` to existing products with a value of
+`false`. The regular `totals.protein` calculation stays the same.
 
 Refresh the existing KCAL connection in ChatGPT to load the protein flag in the
 updated input and output definitions. SDK clients can call `listTools()` again
@@ -417,9 +440,8 @@ accounts with an unrevoked, unexpired OAuth grant and a usable access or unused
 refresh token for an informational reminder to refresh the connection's tools. Dismissal persists
 for the account across devices and does not revoke credentials, change scopes,
 or gate app/MCP access. New connections are not flagged, and reauthorization
-does not automatically dismiss the reminder. Refresh tools in the client and use
-fresh tool results when assessing the new schemas; the reminder does not require
-reauthorization or starting a new chat.
+does not automatically dismiss the reminder. Follow the [ChatGPT refresh
+steps](#chatgpt) to load updated tool metadata in that client.
 
 Checkmarks remain available in the app and REST. MCP amount edits and group
 operations preserve existing checkmarks internally. Checkmarks have been absent

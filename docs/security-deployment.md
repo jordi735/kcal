@@ -24,8 +24,10 @@ The application remains a single Express process behind the configured proxy.
 
 ## Database transition and rollback
 
-Migration 010 changes stored application-session credentials to hashes. Browser
-bearers and session timestamps remain valid; no forced login is intended.
+Migration 010 changes stored application-session credentials to hashes.
+Unexpired sessions keep their browser bearers and stored timestamps. Restarting
+the process clears pending sign-in codes and the in-memory login rate-limit
+counters.
 
 1. Drain traffic/writes and stop the old application before applying this
    migration. Do not run old and new binaries concurrently against the database.

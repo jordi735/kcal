@@ -64,7 +64,6 @@ export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
           <li>
             <h2>Add a custom connection</h2>
             <p>Open <strong>Plugins</strong>, select the <strong>+</strong> button, then choose <strong>Add custom MCP server</strong>.</p>
-            <p>If that option is missing, look in ChatGPT’s <strong>Settings</strong> for <strong>Developer mode</strong>. Enable it if available, then return to Plugins.</p>
           </li>
           <li>
             <h2>Enter KCAL’s details</h2>
@@ -90,8 +89,8 @@ export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
           </li>
           <li>
             <h2>Connect your KCAL account</h2>
-            <p>Sign in with your KCAL email and the code from your inbox. Confirm the consent page includes <strong>read and write</strong> access before selecting <strong>Allow access</strong>.</p>
-            <p>If it only offers read access, cancel and update the connection to request both scopes. Write access lets ChatGPT add, edit, or delete foods and food logs.</p>
+            <p>Sign in with your KCAL email and the code from your inbox. Review the permissions before selecting <strong>Allow access</strong>.</p>
+            <p>For food logging or editing, confirm the consent page offers <strong>read and write</strong> access. If it offers only read access, update the connection to request both scopes.</p>
           </li>
           <li>
             <h2>Try your connection</h2>
@@ -102,13 +101,13 @@ export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
             <h2>Add a food from a photo</h2>
             <p>Attach a photo of the product — even the front of the packaging — and ask:</p>
             <blockquote>Find this product’s barcode and nutrition per 100 g or ml. Show me the values to check before saving it to my KCAL food library.</blockquote>
-            <p>Confirm the product and values, then ask ChatGPT to save it. To log a portion, follow up with something like <strong>“Log 150 g of it for today.”</strong></p>
+            <p>Confirm the product and values, then ask ChatGPT to save it. To log a portion, follow up with something like <strong>“Log 150 g of it for today at 12:30.”</strong></p>
           </li>
         </ol>
 
         <aside className={styles.help}>
           <h2>Need a hand?</h2>
-          <p><strong>Already connected?</strong> Refresh your KCAL connection in ChatGPT to load the updated tool definitions.</p>
+          <p><strong>Already connected?</strong> Open KCAL in ChatGPT’s <strong>Plugins</strong>, select <strong>Refresh</strong>, then start a new conversation.</p>
           <p><strong>Still missing Add custom MCP server?</strong> Availability depends on your account and workspace permissions. Use ChatGPT on the web; if you’re in a managed workspace, check with your administrator.</p>
           <p><strong>ChatGPT can read but cannot save?</strong> Reconnect KCAL and request both scopes: <code>kcal:read kcal:write</code>. Approve only when the consent page includes read and write access.</p>
           <a href="https://developers.openai.com/api/docs/guides/custom-mcp-server" target="_blank" rel="noopener noreferrer">OpenAI’s connection guide <ArrowRightIcon size={14} /></a>

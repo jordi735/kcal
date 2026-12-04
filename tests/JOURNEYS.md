@@ -1,6 +1,13 @@
 # User journeys
 
-Source-of-truth list of user flows covered by the Playwright e2e suite under `tests/e2e/`. Each bullet is one flow with at least one passing assertion. The `[J-###]` prefix on every `test()` / `setup()` name in the suite is the back-link — to find which spec(s) verify a flow, run `grep -RF '[J-019]' tests/e2e/`. IDs are stable (never reuse one); when adding a flow, mint the next free `J-###`. Uncovered gaps live in `/tmp/kcal-e2e-review/log.txt` under MISSING — never on this page. The command in `# Verification` checks that every catalog ID has a discovered test title and vice versa.
+This catalog lists the user flows covered by the Playwright E2E suite under
+`tests/e2e/`. Each bullet records one flow with at least one passing assertion.
+The `[J-###]` prefix on each discovered title links it to this catalog. Search
+by the bare ID, for example `rg -nF J-019 tests/e2e/`, to find the test or
+parameterized case. IDs are stable. Assign the next unused `J-###` to a new
+flow and record uncovered gaps under `MISSING` in
+`/tmp/kcal-e2e-review/log.txt`. The command in [Verification](#verification)
+checks that every catalog ID has a discovered test title and vice versa.
 
 # 1. Authentication & sessions
 
@@ -16,7 +23,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-054 · `/auth/request-code` normalizes email to lowercase (mixed-case requests share one account)
 - J-055 · `/auth/verify-code` rejects malformed code body with 400 `invalid_or_expired_code`
 - J-056 · `authMiddleware` returns 401 `unauthorized` on missing / empty / invalid / wrong-scheme bearer
-- J-097 · 401 from any API call auto-logs-out: clearStoredSession + hard-navigation back to Login
+- J-097 · A 401 for the active session signs the user out and navigates to Login
 - J-098 · 401 auto-logout clears both `kcal_session_token` AND `kcal_user` from localStorage
 - J-099 · After requesting a code, the resend button shows "Resend in {n}s" and is disabled
 - J-100 · Resend during cooldown is a no-op: forced click does not POST `/auth/request-code`
@@ -61,9 +68,9 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-074 · Cancel in product-edit form returns to AmountPicker without issuing a PUT
 - J-086 · NewProductForm Save & Continue is disabled until name and all four macros are filled (and re-disables when any one is cleared)
 - J-109 · Unit toggle to "ml" flips the macro-card label to "Per 100ml" and the saved product round-trips through `/products/all` with `unit: "ml"`
-- J-110 · Brand entered in NewProductForm persists: case-preserved in the FoodRow ("· Atlas Farms") and uppercased in the AddPicker row ("ATLAS FARMS")
+- J-110 · The saved brand appears as "Atlas Farms" in FoodRow and "ATLAS FARMS" in AddPicker
 - J-111 · `POST /products` rejects out-of-range per-100 macros: kcal cap=2000 / floor=0 and protein/carbs/fat cap=200 / floor=0 each return 400 `invalid_product`
-- J-112 · `POST /products` rejects each `isNewProductBody` structural branch (name empty/whitespace, name >200, brand >120, barcode >64, unit ∉ {g,ml}, per100 missing, is_temp missing, is_temp non-boolean) with 400 `invalid_product`
+- J-112 · `POST /products` returns 400 `invalid_product` for a whitespace-only name, a name over 200 characters, a brand over 120, a barcode over 64, an unsupported unit, missing `per100`, and missing or non-boolean `is_temp`
 - J-155 · `POST /products` accepts kcal exactly 2000 (boundary; positive control for J-011 — pins `<=` vs `<`)
 - J-156 · NewProductForm `Save & Continue` stays disabled when the name is whitespace-only (mutation guard for the `.trim()` call in `valid`)
 - J-157 · XSS in `brand`: an `<img onerror>` brand string renders as literal text in FoodRow's `· {product.brand}` span (no dialog fires)
@@ -126,7 +133,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-136 · Mismatch banner persists across a macro change; clears only when kcal is realigned
 - J-137 · Mismatch banner boundary: gap of 50 stays clean, gap of 51 fires (`> 50`, not `>= 50`)
 - J-138 · Kcal `+/-` buttons step by 50 (macros step by 5; mutation guard for the GoalField `step` parameter)
-- J-139 · `PUT /settings` rejects invalid_goals across every `isGoalsBody` branch (missing field, non-int, negative, over MAX_KCAL=20000, over MAX_MACRO_GRAMS=2000)
+- J-139 · With `time_zone: "UTC"`, `PUT /settings` returns 400 `invalid_goals` for missing, non-numeric, fractional, and negative goal values, kcal above 20,000, and protein above 2,000
 - J-140 · Save persists all four goals (kcal/protein/carbs/fat); a hard reload + reopen reads each input back at its saved value
 - J-141 · Settings Account section displays the signed-in user's email (rules out the `'you@example.com'` fallback in Settings Account section)
 - J-167 · Goals saved on another device appear after reload through authoritative boot revalidation from `GET /settings`
@@ -412,7 +419,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-431 · Multiple fractional portions are summed before display rounding
 - J-432 · Product creation preserves baseline fingerprints and normalized-equivalent retries, including omitted versus false protein classification
 - J-433 · Pre-cleanup product receipts replay without recreating deleted foods
-- J-434 · Product and summary cleanup preserves published MCP schemas and discovery
+- J-434 · MCP discovery matches the baseline tool list, and product and summary schemas match the baseline with current field additions and descriptions
 - J-435 · Summary output preserves unknown/zero goals, missing logs, legacy filtering and weights
 - J-436 · Old entry receipts retain their original floating-point snapshots after resource deletion
 - J-437 · Instrumented MCP summaries read daily aggregates, goal history and weights once each

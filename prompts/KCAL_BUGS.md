@@ -4,10 +4,11 @@ Perform a two-phase bug hunt on this project: per-file discovery, then per-domai
 validation and cross-file discovery. The goal is real bugs that misbehave on
 realistic inputs — not theoretical weaknesses.
 
-Stack: Preact 10 + Vite 8 + TypeScript (see package.json; strict, noUncheckedIndexedAccess,
-exactOptionalPropertyTypes, verbatimModuleSyntax) on the client; Express 5 +
-better-sqlite3 + tsx on the server; Postmark for email; MCP for ChatGPT and
-Codex connections. The @openai/codex development dependency powers the E2E
+The client uses Preact 11, Vite 8, and TypeScript with `strict`,
+`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and
+`verbatimModuleSyntax` enabled in `tsconfig.json`. The server uses Express 5,
+better-sqlite3, and tsx. Postmark sends email, and MCP serves ChatGPT and Codex
+connections. The @openai/codex development dependency powers the E2E
 review script only. A Playwright E2E suite exists; no unit-test or lint command
 exists, so do not invent one.
 
@@ -53,7 +54,7 @@ PHASE 1 — PER-FILE BUG HUNT (one Codex subagent per file, run in parallel batc
 
 Discover the current tracked inventory instead of maintaining a filename list:
 
-  git ls-files -- src server shared public index.html vite.config.ts package.json
+  git ls-files -- src server shared public index.html vite.config.ts tsconfig.json package.json .env.example
 
 Read AGENTS.md for current module ownership and project invariants. Review all
 tracked TypeScript/TSX modules and their CSS, plus applicable JavaScript, SQL,
@@ -120,7 +121,7 @@ active concurrency limit. Do not request a provider-specific model:
       - unhandled rejection on a path that matters
       - fire-and-forget in a handler that should await
       - Promise.all vs Promise.allSettled misuse
-      - inconsistent error handling between asyncHandler and direct routes
+      - inconsistent handling of rejected route promises and synchronous errors
 
     DATA & TYPES
       - TS assertion (`as`, `!`) that lies about runtime shape

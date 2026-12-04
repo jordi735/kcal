@@ -138,31 +138,30 @@ test('[J-434] product and summary cleanup preserves MCP discovery and public inp
   const { tools } = await mcp.listTools();
   expect(tools.map((tool) => tool.name).sort()).toEqual(contracts.tool_names);
   const affected = new Set(contracts.contracts.map((tool) => tool.name));
-  const expected = contracts.contracts.map((tool) => {
-    const product = tool.outputSchema.properties.product;
-    if (product === undefined) return tool;
-    return {
-      ...tool,
-      inputSchema: {
-        ...tool.inputSchema,
-        properties: {
-          ...tool.inputSchema.properties,
-          high_quality_protein: { type: 'boolean', description: 'Whether all protein in this food counts toward the high-quality protein total' },
-        },
-      },
-      outputSchema: {
-        ...tool.outputSchema,
-        properties: {
-          ...tool.outputSchema.properties,
-          product: {
-            ...product,
-            properties: { ...product.properties, high_quality_protein: { type: 'boolean' } },
-            required: [...product.required, 'high_quality_protein'],
-          },
-        },
-      },
-    };
-  });
+  // Apply the approved schema descriptions and protein fields to the historical contracts.
+  const expected = structuredClone(contracts.contracts);
+  for (const tool of expected) {
+    const input = tool.inputSchema.properties;
+    const output = tool.outputSchema.properties;
+    if (tool.name === 'get_summary') {
+      input.start_date!.description = 'First local calendar date to include (YYYY-MM-DD).';
+      input.end_date!.description = 'Last local calendar date to include (YYYY-MM-DD). It can equal start_date or be up to 365 calendar days later.';
+      continue;
+    }
+
+    if (tool.name === 'create_product') {
+      input.idempotency_key!.description = 'Generate a fresh key for each new creation in this KCAL account, across all create tools. A UUID is recommended. When retrying the same create request, use the same tool with the original key and arguments.';
+      output.receipt!.properties.idempotency_key.description = 'The idempotency_key supplied with the original successful create request. A replay returns the same key.';
+    }
+
+    const product = output.product!;
+    const proteinDescription = tool.name === 'create_product'
+      ? 'If true, all logged protein from this food counts toward the high-quality protein subtotal. Defaults to false.'
+      : 'If true, all logged protein from this food counts toward the high-quality protein subtotal. If false, the subtotal excludes this food’s protein. Omit to keep the current classification.';
+    Object.assign(input, { high_quality_protein: { type: 'boolean', description: proteinDescription } });
+    Object.assign(product.properties, { high_quality_protein: { type: 'boolean' } });
+    product.required.push('high_quality_protein');
+  }
   expect(tools.filter((tool) => affected.has(tool.name)).map((tool) => ({
     name: tool.name, inputSchema: tool.inputSchema, outputSchema: tool.outputSchema, annotations: tool.annotations,
   })).sort((a, b) => a.name.localeCompare(b.name))).toEqual(expected);

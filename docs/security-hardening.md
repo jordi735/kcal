@@ -9,8 +9,9 @@ controls; a successful local suite does not verify the live hosting settings.
 `package-lock.json` is part of the release. Use `npm ci` for repeatable local
 installs and `npm ci --include=dev` for the existing production build/start
 workflow. `tsx` and the build tools are still required. npm's install-script
-allowlist names only the reviewed versions of SQLite and esbuild that need
-installation scripts; review this list when those packages change.
+allowlist in `package.json` pins approvals to the reviewed versions of
+`better-sqlite3` and `esbuild`. Review the approvals and the resolved package
+metadata when updating either dependency.
 
 | Input | Limit |
 | --- | --- |
@@ -116,20 +117,24 @@ denies `/debug`, including allowlisted callers. Only explicit development mode
 can log live sign-in codes at debug level.
 
 Security and privacy headers are installed before login source limits and body
-parsers. Credential/private responses and their errors use `no-store`; versioned
-assets remain immutable, while HTML and the service worker revalidate. Parser
-failures use fixed response codes, and unhandled Express/REST failures return
-`{ "error": "internal_error" }`. OAuth and MCP retain their protocol error
-envelopes. Logs use fixed diagnostic categories and API
-families instead of arbitrary exception details or supplied path segments.
+parsers. Credential and private responses, including errors, use `no-store`.
+Versioned assets remain immutable. HTML and the service worker revalidate.
+The common error handler maps parser failures to fixed `{ "error": "..." }`
+responses, including on OAuth and MCP paths. Once requests reach those routes,
+their handlers use the applicable HTTP or protocol error formats. For other
+Express errors before headers are sent, the error handler returns fixed 4xx
+messages or `{ "error": "internal_error" }` for a 500. After headers are sent,
+it passes a generic error to Express to close the connection. Request logs use
+fixed route families. Error logs use fixed diagnostic categories.
 
 Operational deployment, staged CSP enforcement, transport, backups and rollback
 are covered by [the hosting checklist](security-deployment.md). That checklist is
 not an instruction to change the live deployment during local implementation.
 
 Security regressions use the existing serial Playwright harness and bounded,
-typed child fixtures with disposable databases. Email delivery is mocked and
-external networking is blocked in authentication fixtures. Malformed decoder
-regressions run only against ephemeral loopback processes, never production.
+typed child fixtures with disposable databases. Test mode skips email delivery.
+Authentication fixtures that exercise email delivery stub the Postmark HTTP
+responses and reject other external HTTP requests. Malformed decoder regressions
+run against ephemeral loopback processes.
 Normal discovery, OAuth, receipts, legacy metadata and stored-group operations
 remain covered alongside the added boundaries.

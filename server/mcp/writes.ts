@@ -23,8 +23,8 @@ import { ReadInputError, requireAccount } from './results.js';
 import { toMcpEntry } from './entries.js';
 import {
   localDate, localTime, createAnnotations, changeAnnotations, positiveId, amount, idempotencyKey,
-  entryCreateItem, entryGroupName, newProductInput, per100Input, productFields, entryWriteSchema, productWriteSchema,
-  entryDeleteSchema, productDeleteSchema, entryGroupResultSchema, ungroupResultSchema,
+  entryCreateItem, batchGroupName, entryGroupName, newProductInput, per100Input, productFields,
+  entryWriteSchema, productWriteSchema, entryDeleteSchema, productDeleteSchema, entryGroupResultSchema, ungroupResultSchema,
   entryGroupDeleteSchema, entriesCreateSchema, productCreateSchema, entryGroupCreateSchema,
 } from './schemas.js';
 
@@ -73,13 +73,13 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
 
   if (canWrite) {
     server.registerTool('create_entries', {
-      description: 'Atomically log 1–50 foods at one explicit local date and time. Use product_id for an owned saved food. Use temp_product only when the user explicitly asks for a temporary or one-off food. A failed library search is never a reason to use TEMP. Each temp_product creates a fresh private food outside the library, even with a barcode. Supply its name, g or ml unit and all four per100 nutrition values. Brand and barcode are optional. Optional high_quality_protein defaults to false. Each item requires amount in the food’s unit (at least 1, decimals allowed). Repeated items create distinct entries in input order. Optional group_name groups all new entries and requires at least two items. Reuse idempotency_key and the same arguments to retry. Totals describe only the new entries.',
+      description: 'Log 1–50 food entries at one local_date (YYYY-MM-DD) and local_time (24-hour HH:MM) in an all-or-nothing batch. Each item takes an amount of at least 1 in the food’s g or ml unit, with decimals allowed, and exactly one of product_id or temp_product. Use product_id for an owned saved food. Use temp_product only when the user explicitly asks for a temporary or one-off food. A failed library search is never a reason to use TEMP. Each temp_product creates a new private food outside the library, even with a barcode. Supply its name, unit, and per100 values for kcal, protein, carbs, and fat. Each item creates a separate entry in input order, including repeated foods. For two or more items, optional group_name groups the entire batch. After an uncertain outcome, retry with the same idempotency_key and arguments. Returned totals cover only the batch.',
       inputSchema: z.strictObject({
         idempotency_key: idempotencyKey,
         entries: z.array(entryCreateItem).min(1).max(50),
         local_date: localDate,
         local_time: localTime,
-        group_name: entryGroupName.optional(),
+        group_name: batchGroupName,
       }).refine((input) => input.group_name === undefined || input.entries.length >= 2, 'A group requires at least two entries'),
       outputSchema: entriesCreateSchema,
       annotations: createAnnotations,
@@ -98,7 +98,7 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     });
 
     server.registerTool('update_entry', {
-      description: 'Correct one owned food log without recreating it, including an existing temporary log. Supply entry_id and at least one of amount, product_id, or local_time (HH:MM). Amount uses the food’s g or ml unit, at least 1; decimals are allowed. A replacement product must be an owned saved food. Replacing food across g/ml units requires an explicit amount; there is no automatic conversion. Omitted fields are preserved. Amount or food changes recalculate nutrition. Entry ID, local date, creation time, and group membership remain unchanged; morning and evening entries can stay grouped.',
+      description: 'Edit one food entry, including an entry for a temporary food. Pass the entry’s top-level id as entry_id. Supply at least one of amount, product_id, or local_time (24-hour HH:MM). Omitted fields keep their values. A replacement product_id must identify an owned saved food. Give any supplied amount in the food’s g or ml unit, at least 1 with decimals allowed. If the replacement changes the unit, supply an explicit amount in the new unit. The entry keeps its ID, local date, creation timestamp, and group membership. The result includes the edited entry and its macros, which KCAL recalculates when the amount or food changes.',
       inputSchema: z.strictObject({
         entry_id: positiveId, amount: amount.optional(), product_id: positiveId.optional(), local_time: localTime.optional(),
       }).refine(({ entry_id: _id, ...patch }) => Object.values(patch).some((value) => value !== undefined), 'Supply at least one entry change'),
@@ -114,14 +114,14 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     })));
 
     server.registerTool('delete_entry', {
-      description: 'Permanently delete one owned food log and remove its macros from day/week totals. The library food is preserved. A group with fewer than two remaining entries is dissolved, preserving the remaining entry.',
+      description: 'Permanently delete one food entry in the connected account. Pass the target entry’s top-level id as entry_id. The entry stops contributing to totals, and KCAL keeps its product. If fewer than two entries remain in its group, KCAL removes the group and leaves any surviving entry logged without a group. dissolved_group_id is the ID of the removed group, or null.',
       inputSchema: z.strictObject({ entry_id: positiveId }),
       outputSchema: entryDeleteSchema,
       annotations: changeAnnotations,
     }, ({ entry_id }) => writeResult('delete_entry', entryDeleteSchema, () => ({ user_id, ...deleteEntry(user_id, entry_id) })));
 
     server.registerTool('create_product', {
-      description: 'Create one saved food in the connected account’s library. Specify its name, g or ml unit, and all four nutrition values per 100 units. Brand and barcode default to null. Optional high_quality_protein defaults to false. Honor an explicit user choice or copy the flag from a shared barcode template. For a fresh food, set true when the source is clear and leave mixed or uncertain foods unchecked. Names/brands are normalized like the app. Barcoded foods can appear in the app’s shared catalog; foods without barcodes are private. Reuse idempotency_key with the same arguments to retry; a new key creates a new food.',
+      description: 'Save one reusable food to the connected library. Supply name, unit (g or ml), and per100 values for kcal and grams of protein, carbs, and fat, all per 100 of that unit. Brand and barcode default to null. A saved food with a barcode can appear in the shared catalog. A saved food without a barcode stays private. Use the user’s supplied high_quality_protein choice first. Otherwise copy the flag from a shared barcode template when using one. For other new foods, choose true for clear sources like plain yogurt, milk, eggs, or tuna. The flag defaults to false. To log a requested portion, use create_entries with the returned product.id.',
       inputSchema: z.strictObject({ idempotency_key: idempotencyKey, ...newProductInput.shape }),
       outputSchema: productCreateSchema,
       annotations: createAnnotations,
@@ -133,12 +133,13 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     });
 
     server.registerTool('update_product', {
-      description: 'Edit an owned food’s name, brand, unit, barcode, high_quality_protein flag, or individual per100 nutrition values. Supply only changes; omitted fields and macros are preserved. Set high_quality_protein to true or false when the user asks to change its classification. Explicit null clears brand/barcode. Nutrition edits recalculate all past food logs and totals using this food. Adding a barcode to a saved food makes it eligible for the app’s shared catalog. Temporary foods stay private.',
+      description: 'Edit one owned saved or temporary food by product_id. This ID is product.id on a food entry and id on an owned result from search_products. For a single log’s amount, food, or time, use update_entry. Supply at least one change. Omit fields and individual per100 values you want to keep. Set brand or barcode to null to clear it. Nutrition edits recalculate macros and historical totals wherever this food was logged. Unit edits relabel existing portions with the new unit using their original numbers. Change high_quality_protein only at the user’s request. The classification applies to every log using the food. Saved foods with a barcode are eligible for the shared catalog. Temporary foods stay private.',
       inputSchema: z.strictObject({
         product_id: positiveId,
         name: productFields.name.optional(), brand: productFields.brand.optional(),
         unit: productFields.unit.optional(), barcode: productFields.barcode.optional(),
-        high_quality_protein: productFields.high_quality_protein.optional(),
+        high_quality_protein: productFields.high_quality_protein.optional()
+          .describe('If true, all logged protein from this food counts toward the high-quality protein subtotal. If false, the subtotal excludes this food’s protein. Omit to keep the current classification.'),
         per100: per100Input.partial()
           .refine((values) => Object.values(values).some((value) => value !== undefined), 'Supply at least one macro').optional(),
       }).refine(({ product_id: _id, ...patch }) => Object.values(patch).some((value) => value !== undefined), 'Supply at least one product change'),
@@ -160,14 +161,14 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     })));
 
     server.registerTool('delete_product', {
-      description: 'Permanently delete one owned food AND every food log referencing it across all dates. Historical day/week totals lose those logs. Groups with fewer than two surviving entries are dissolved. Other accounts’ foods and adopted copies are unaffected. Returns how many food logs were deleted.',
+      description: 'Permanently delete the owned product identified by product_id and every food entry linked to it across all dates. In a food entry, use product.id as product_id. Those entries stop contributing to totals. KCAL keeps other product records and their entries, including copies with different product IDs. Groups left with fewer than two entries dissolve, leaving any survivor ungrouped. deleted_entry_count reports how many entries were removed. Use delete_entry to remove one food entry and keep the product.',
       inputSchema: z.strictObject({ product_id: positiveId }),
       outputSchema: productDeleteSchema,
       annotations: changeAnnotations,
     }, ({ product_id }) => writeResult('delete_product', productDeleteSchema, () => ({ user_id, ...deleteProduct(user_id, product_id) })));
 
     server.registerTool('create_entry_group', {
-      description: 'Combine two to 1,000 existing food logs into one named group, matching Group items in the app. Supply unique, owned, currently ungrouped entry IDs from one valid local date; the date is derived from the entries. Saved and temporary food logs can be grouped. Nesting and silent regrouping are rejected. Entries, amounts, and day/week totals are preserved; group nutrition derives from its children. Reuse idempotency_key and the same membership/name to retry.',
+      description: 'Create a named group for 2–1,000 existing food entries from one valid local date. Set entry_ids to the id values of distinct, ungrouped entries from the connected account. The group uses their local date. Entries can have different times and may reference saved or temporary foods. Grouping keeps entries separate and preserves their amounts and contribution to totals. To group new entries as you log them, pass group_name to create_entries. To retry, reuse the same idempotency_key, name, and set of entry IDs.',
       inputSchema: z.strictObject({
         idempotency_key: idempotencyKey,
         name: entryGroupName,
@@ -185,7 +186,7 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     });
 
     server.registerTool('update_entry_group', {
-      description: 'Rename one owned entry group, matching Edit group in the app. This changes only its name; children, amounts, date, and totals are preserved. Membership, date, group portions, and group nutrition cannot be edited.',
+      description: 'Rename one owned group of food entries. Use a member entry’s group.id as group_id. get_day and get_meals expose that value. The call changes only the name and returns the renamed group and its member entries. Use update_entry to correct a member’s amount, food, or time.',
       inputSchema: z.strictObject({ group_id: positiveId, name: entryGroupName }),
       outputSchema: entryGroupResultSchema,
       annotations: changeAnnotations,
@@ -195,7 +196,7 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     }));
 
     server.registerTool('ungroup_entries', {
-      description: 'Remove one owned entry group while preserving every food log, matching Ungroup in the app. Only group metadata is removed; children keep their IDs, products, amounts, dates, and times. Totals do not change. Returns the former children with group=null. To remove the food logs instead, use delete_entry_group.',
+      description: 'Remove one owned group and keep every member entry in the food log. Pass the target group’s id as group_id. In get_day or get_meals, this is group.id on a member entry. Entries keep their IDs, products, amounts, dates, and times. Totals stay the same, and returned members have group set to null. Use delete_entry_group to remove the group and its food entries together.',
       inputSchema: z.strictObject({ group_id: positiveId }),
       outputSchema: ungroupResultSchema,
       annotations: changeAnnotations,
@@ -205,7 +206,7 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     }));
 
     server.registerTool('delete_entry_group', {
-      description: 'Permanently delete an owned entry group AND every food log in that group, matching selecting the group parent and pressing Delete in the app. Removes those logs from day/week totals, preserves library products and unrelated logs, and returns the deleted entry IDs. Use ungroup_entries to preserve the food logs instead.',
+      description: 'Permanently delete a group and every food entry in it from the connected account. To remove the group and keep its entries, use ungroup_entries. In get_day and get_meals, a member entry’s group.id is the group_id for this tool. Deleted entries are removed from day and week totals. Products and unrelated entries remain. Returns deleted_entry_ids.',
       inputSchema: z.strictObject({ group_id: positiveId }),
       outputSchema: entryGroupDeleteSchema,
       annotations: changeAnnotations,

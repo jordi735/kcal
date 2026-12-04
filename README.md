@@ -25,6 +25,8 @@ lockfile with the release rather than resolving dependencies on each startup.
 
 ## Checks
 
+Before the first E2E run, install Chromium with `npx playwright install chromium`.
+
 ```sh
 npm run check
 npm run build

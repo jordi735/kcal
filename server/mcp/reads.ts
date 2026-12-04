@@ -22,8 +22,8 @@ import {
 
 export function registerReadTools(server: McpServer, user_id: number): void {
   server.registerTool('get_day', {
-    description: 'Get the connected account’s food log for a date, with product details, per-entry macros, groups, daily totals, and goals effective on that date. Goals are null before known history. Totals include all logged entries. Logs do not prove actual consumption or complete logging.',
-    inputSchema: z.strictObject({ date: localDate.describe('Local date to read, YYYY-MM-DD') }),
+    description: 'Read the connected account’s food log for one local date. Each entry includes its ID, local time, amount in the product’s g or ml unit, product details including the product ID, calories and macros, and a group reference when present. The entries list is flat and ordered by increasing entry ID. Use local_time for time-of-day order. Daily totals use current product nutrition and count each entry once, including group members. A date without food entries returns an empty entries list and zero totals. daily_goals gives the goals in effect on the date, or null when unknown. Use get_meals for a date range.',
+    inputSchema: z.strictObject({ date: localDate.describe('Local calendar date to read. Supply a valid date-only string in YYYY-MM-DD format, such as 2024-02-29.') }),
     outputSchema: z.object({
       user_id: z.number().int(),
       date: dateString,
@@ -43,10 +43,10 @@ export function registerReadTools(server: McpServer, user_id: number): void {
   }));
 
   server.registerTool('get_meals', {
-    description: 'Get the connected account’s food logs by day across an inclusive date range of up to 31 days. Each date includes food names, amounts, times, macros, group references, daily totals, and goals effective on that date (null before known history). Meals means logged foods, including named groups. Totals include all logged entries. Logs do not prove actual consumption or complete logging. Empty days have no entries and zero totals.',
+    description: 'Get individual food entries, calorie and macro totals, and effective goals for every local date in an inclusive range of up to 31 days. Entries include product details, amounts, recorded times, macros, and a named group reference when grouped. Each day’s totals include all its entries. Dates without entries return an empty list and zero totals. Goals are null if unknown.',
     inputSchema: z.strictObject({
-      start_date: localDate.describe('First local date to read, inclusive, YYYY-MM-DD'),
-      end_date: localDate.describe('Last local date to read, inclusive, YYYY-MM-DD; at most 31 days including both bounds'),
+      start_date: localDate.describe('First local calendar date to include (YYYY-MM-DD).'),
+      end_date: localDate.describe('Last local calendar date to include (YYYY-MM-DD). It can equal start_date or be up to 30 calendar days later.'),
     }),
     outputSchema: z.object({
       user_id: z.number().int(),
@@ -68,8 +68,8 @@ export function registerReadTools(server: McpServer, user_id: number): void {
   }));
 
   server.registerTool('get_week', {
-    description: 'Get seven daily calorie/macro totals and a weekly total for the Monday–Sunday containing a date. Each day includes its effective goals, or null before known history; use get_day for food details.',
-    inputSchema: z.strictObject({ date: localDate.describe('Any local date in the requested week, YYYY-MM-DD') }),
+    description: 'Get calorie and macro totals for each day and the full Monday–Sunday week containing the requested local date. Each of the seven days includes its effective goals, or null if unknown. Use get_day for one date’s food entries or get_meals for entries across dates.',
+    inputSchema: z.strictObject({ date: localDate.describe('A local calendar date in the requested Monday–Sunday week (YYYY-MM-DD).') }),
     outputSchema: z.object({
       user_id: z.number().int(),
       start_date: dateString,
@@ -91,10 +91,10 @@ export function registerReadTools(server: McpServer, user_id: number): void {
   }));
 
   server.registerTool('get_weighins', {
-    description: 'Get one user’s weight history in kilograms, with dates, notes, and peed/pooped flags for before each weigh-in, newest first. Date bounds are inclusive; omitted bounds include all dates. Follow next_offset for more records.',
+    description: 'Get weigh-ins for the connected KCAL account, newest first by local date. Each record includes its date, weight in kilograms, any note, and whether the user peed and whether they pooped before weighing in. Supply either or both inclusive date bounds to filter the results. Follow next_offset for more records.',
     inputSchema: z.strictObject({
-      start_date: localDate.optional().describe('Earliest local date, inclusive'),
-      end_date: localDate.optional().describe('Latest local date, inclusive'),
+      start_date: localDate.optional().describe('Include weigh-ins on or after this local calendar date (YYYY-MM-DD). Omit to leave the start of the range open.'),
+      end_date: localDate.optional().describe('Include weigh-ins on or before this local calendar date (YYYY-MM-DD). Omit to leave the end of the range open. If both bounds are supplied, use a date on or after start_date.'),
       ...pagination,
     }),
     outputSchema: z.object({
@@ -116,10 +116,10 @@ export function registerReadTools(server: McpServer, user_id: number): void {
   }));
 
   server.registerTool('get_summary', {
-    description: 'Summarize an inclusive period of up to 366 days: calorie/macro totals, averages over logged days (including zero-calorie entries), logging coverage, goal periods, and weight change. Goal comparisons use only dates with both an entry and known goals; comparison totals are null when no dates qualify. Missing-log days are excluded, and logged days do not imply complete logging. Weight change is last minus first in-range measurement, or null with fewer than two weigh-ins.',
+    description: 'Get calorie and macro totals, counts of dates with and without entries, dated goals, and weight change for an inclusive range of up to 366 local dates. A date counts as logged when it has at least one entry, including dates with zero calories. Daily averages divide the totals by the number of logged dates. If there are no logged dates, totals are zero and averages are null. Goal periods cover the full range. The goal comparison sums logged nutrition and effective goals over the same dates with both entries and known goals. Both comparison totals are null when no date qualifies. Weight change is the last in-range weight minus the first, in kilograms, or null with fewer than two weigh-ins.',
     inputSchema: z.strictObject({
-      start_date: localDate.describe('First local date, inclusive, YYYY-MM-DD'),
-      end_date: localDate.describe('Last local date, inclusive, YYYY-MM-DD; at most 366 days including both bounds'),
+      start_date: localDate.describe('First local calendar date to include (YYYY-MM-DD).'),
+      end_date: localDate.describe('Last local calendar date to include (YYYY-MM-DD). It can equal start_date or be up to 365 calendar days later.'),
     }),
     outputSchema: z.object({
       user_id: z.number().int(),
@@ -153,15 +153,15 @@ export function registerReadTools(server: McpServer, user_id: number): void {
   }));
 
   server.registerTool('search_products', {
-    description: 'Browse or search owned saved foods by literal name/brand terms, sorted by name or most recent logging. Every whitespace-separated query term must occur in the name or brand, in any order; punctuation and accents remain literal. Omit query to browse; recent includes only previously logged saved foods. Follow next_offset for more. Alternatively supply only barcode for exact lookup: returns an owned saved food, a safe shared template without an ID, or no match. Barcode lookup never creates or adopts a food. Temporary foods are excluded. Nutrition is per 100 g/ml.',
+    description: 'Browse saved foods in the connected account, search by name or brand, or list recently logged foods. Each whitespace-separated term must appear literally in the name or brand, in any order. Matching ignores case and treats accents and punctuation literally. Follow next_offset for more library results. Send barcode alone for exact lookup. An owned saved match appears in products. If there is only a shared match, it appears in template without a product ID. A miss leaves products empty and template null. Both modes exclude temporary foods. per100 gives nutrition per 100 g or 100 ml, according to unit.',
     inputSchema: z.strictObject({
       query: z.string().max(MAX_PRODUCT_SEARCH_QUERY_LENGTH, { abort: true }).trim().min(1).optional()
-        .describe('Literal food name or brand, at most 512 characters before trimming; omit to browse the library'),
-      sort: z.enum(['name', 'recent']).optional().describe('Library sort: name (default), or most recently logged saved foods'),
-      limit: z.number().int().min(1).max(100).optional().describe('Library page size, 1–100; defaults to 50'),
-      offset: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 100).optional().describe('Library offset; starts at 0, then use next_offset'),
+        .describe('Literal terms from the food name, brand, or both. Use nonblank text of at most 512 characters before trimming. Omit query to browse.'),
+      sort: z.enum(['name', 'recent']).optional().describe('name (default) orders matches by product name. recent includes only foods with an existing log entry and sorts them by their latest entry creation time, newest first.'),
+      limit: z.number().int().min(1).max(100).optional().describe('Maximum number of saved foods to return per library page. Use an integer from 1 to 100. Defaults to 50.'),
+      offset: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 100).optional().describe('Number of matching saved foods to skip. Defaults to 0 for the first page. To continue, pass the previous page’s non-null next_offset with the same query and sort.'),
       barcode: z.string().trim().min(1).max(MAX_PRODUCT_BARCODE_LENGTH).optional()
-        .describe('Exact barcode, preserving leading zeros; cannot be combined with any other input'),
+        .describe('Supply barcode as the only input. Use the exact barcode string with any leading zeros intact. KCAL trims surrounding whitespace before matching, and the trimmed string must contain 1–64 Unicode code points.'),
     }).refine(({ barcode, ...library }) => barcode === undefined || Object.values(library).every((value) => value === undefined), 'Barcode must be the only input'),
     outputSchema: z.object({
       user_id: z.number().int(),

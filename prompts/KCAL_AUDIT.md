@@ -4,10 +4,11 @@ Perform a two-phase clean code audit of this project. The goal is to find real
 DRY, KISS, and YAGNI violations — issues a staff engineer would fix in a PR
 today, not theoretical concerns.
 
-Stack: Preact 10 + Vite 8 + TypeScript (see package.json; strict, noUncheckedIndexedAccess,
-exactOptionalPropertyTypes, verbatimModuleSyntax) on the client; Express 5 +
-better-sqlite3 + tsx on the server; Postmark for email; MCP for ChatGPT and
-Codex connections. The @openai/codex development dependency powers the E2E
+The client uses Preact 11, Vite 8, and TypeScript with `strict`,
+`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and
+`verbatimModuleSyntax` enabled in `tsconfig.json`. The server uses Express 5,
+better-sqlite3, and tsx. Postmark sends email, and MCP serves ChatGPT and Codex
+connections. The @openai/codex development dependency powers the E2E
 review script only. A Playwright E2E suite exists; no unit-test or lint command
 exists, so do not invent one.
 
@@ -48,7 +49,7 @@ PHASE 1 — PER-FILE REVIEW (one Codex subagent per file, run in parallel batche
 
 Discover the current tracked inventory instead of maintaining a filename list:
 
-  git ls-files -- src server shared public index.html vite.config.ts package.json
+  git ls-files -- src server shared public index.html vite.config.ts tsconfig.json package.json .env.example
 
 Read AGENTS.md for current module ownership and project invariants. Review all
 tracked TypeScript/TSX modules and their CSS, plus applicable JavaScript, SQL,

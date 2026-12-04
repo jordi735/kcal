@@ -39,12 +39,13 @@ text and nutrition colors are tuned for readable app controls and surfaces,
 while retaining each palette's canvas and character. The other additions
 are original kcal palettes.
 
-The preference belongs to this browser. Selecting a theme applies it immediately
-and saves it locally; it is independent of goal Save/Cancel and survives logout.
-Other tabs follow preference changes. Unavailable storage does not prevent
-changing the current page's theme. Missing or unknown preferences fall back to
-Carbon. The native-control color scheme is an internal palette detail, not a
-theme category shown in the picker.
+The app stores `kcal_theme` in local storage for its origin in the current browser
+profile. A selection applies immediately, independently of goal Save/Cancel, and
+survives logout. Other tabs on the same origin follow changes, including a reset
+to Carbon when the preference is removed. If storage is unavailable, the current
+page can still change theme. Missing or unknown preferences fall back to Carbon.
+The native-control color scheme is an internal palette detail, not a theme
+category shown in the picker.
 
 ## Adding a theme
 
@@ -91,18 +92,18 @@ different backdrop from Sheets.
 ## Startup and browser appearance
 
 The head preference bootstrap selects `data-theme` before the directly linked
-palette stylesheet paints the document canvas. Keep the remaining global styles
-imported after the application components in `main.tsx`: moving them ahead of
-component styles changes the existing utility-class typography and spacing.
-Do not move palette loading exclusively into JavaScript or defer selection to an effect: applying a
-theme before Preact renders is not sufficient to guarantee the first document
-paint uses it.
+palette stylesheet paints the document canvas. For an unknown saved ID, CSS
+paints Carbon and the app resolves the active ID to `carbon` before rendering.
+Keep the remaining global styles imported after the application components in
+`main.tsx` to preserve the existing utility-class typography and spacing. Keep
+the bootstrap and palette stylesheet in the head so the selected palette can
+paint before the app bundle loads.
 
-The app controller owns subsequent selection, storage changes, and best-effort
-browser metadata updates. Browser chrome colors come from the active CSS palette,
-not duplicate catalog values. Installed-app launch surfaces and icons still use
-the static manifest/branding defaults; runtime selection cannot promise to
-recolor every operating-system surface.
+The initial HTML declares Carbon's theme color and native scheme. At startup and
+on theme changes, the app controller updates `theme-color` from the active CSS
+`--bg` and `color-scheme` from the computed scheme. Browsers decide where to use
+that metadata. Installed-app launch surfaces and icons use the static manifest
+and branding defaults.
 
 ## Validation
 

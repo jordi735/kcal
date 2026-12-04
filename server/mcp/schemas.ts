@@ -55,9 +55,11 @@ export const weightSchema = z.object({
   pooped: z.boolean().describe('Whether the user pooped before this weigh-in'),
 });
 export const pagination = {
-  limit: z.number().int().min(1).max(500).default(100).describe('Maximum records to return, from 1 to 500'),
+  limit: z.number().int().min(1).max(500).default(100)
+    .describe('Maximum number of weigh-ins to return per page. Use an integer from 1 to 500. Defaults to 100.'),
   offset: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER - 500).default(0)
-    .describe('Offset returned as next_offset by the previous page'),
+    .describe('Number of matching weigh-ins to skip. Defaults to 0 for the first page. '
+      + 'To continue, pass the previous page’s non-null next_offset with the same date filters.'),
 };
 export const annotations = {
   readOnlyHint: true,
@@ -75,15 +77,21 @@ export const positiveId = z.number().int().positive();
 // Keep SQLite's amount * per100 arithmetic finite as well as entry serialization.
 export const amount = z.number().min(MIN_ENTRY_AMOUNT).max(MAX_ENTRY_AMOUNT);
 export const idempotencyKey = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/)
-  .describe('Unique operation key for this account; a UUID is recommended. Reuse the same key and arguments only when retrying this operation.');
+  .describe('Generate a fresh key for each new creation in this KCAL account, across all create tools. A UUID is recommended. '
+    + 'When retrying the same create request, use the same tool with the original key and arguments.');
 export const receiptSchema = z.object({
-  idempotency_key: idempotencyKey,
+  idempotency_key: idempotencyKey.describe('The idempotency_key supplied with the original successful create request. A replay returns the same key.'),
   applied_at: z.iso.datetime(),
   replayed: z.boolean(),
 }) satisfies z.ZodType<McpCreationReceipt>;
+const groupNameNormalization = 'KCAL keeps the supplied case, trims surrounding whitespace, '
+  + 'and replaces every run of internal whitespace with one space. The resulting name must be 1–64 UTF-16 code units.';
 export const entryGroupName = z.string()
   .refine((name) => parseEntryGroupName(name) !== null, 'Use a group name of 1–64 characters after whitespace normalization')
-  .describe('Group name; trim and collapse whitespace, preserve casing, 1–64 characters after normalization');
+  .describe(`Group display name. ${groupNameNormalization}`);
+export const batchGroupName = entryGroupName.optional().describe(
+  `Optional name for a new group containing all entries in this batch. If provided, the batch must contain at least two entries. ${groupNameNormalization}`,
+);
 export const per100Input = z.strictObject({
   kcal: z.number().min(0).max(MAX_PRODUCT_KCAL_PER100),
   protein: z.number().min(0).max(MAX_PRODUCT_MACRO_GRAMS_PER100),
@@ -100,13 +108,14 @@ export const productFields = {
       'Brand exceeds the normalized length limit'),
   unit: z.enum(['g', 'ml']),
   barcode: z.string().max(MAX_PRODUCT_BARCODE_LENGTH).nullable(),
-  high_quality_protein: z.boolean().describe('Whether all protein in this food counts toward the high-quality protein total'),
+  high_quality_protein: z.boolean(),
 };
 export const newProductInput = z.strictObject({
   ...productFields,
   brand: productFields.brand.default(null),
   barcode: productFields.barcode.default(null),
-  high_quality_protein: productFields.high_quality_protein.optional(),
+  high_quality_protein: productFields.high_quality_protein.optional()
+    .describe('If true, all logged protein from this food counts toward the high-quality protein subtotal. Defaults to false.'),
   per100: per100Input,
 });
 export const entryCreateItem = z.union([

@@ -203,9 +203,10 @@ dependency scripts or silently discard the lockfile.
   `created_by`, and settings by authenticated user `id` at the SQL layer. Verify
   product ownership before inserting an entry; never trust a client-supplied user
   identity.
-- The sharing boundary is `barcode = shared, no barcode = private`. Global search
-  may expose only barcoded products, arbitrary-ID adoption must reject null
-  barcodes and temporary sources, and adoption creates a caller-owned saved copy.
+- Global search can show the caller's saved products and other accounts' saved
+  products with barcodes. Temporary products stay private even when barcoded.
+  Arbitrary-ID adoption must reject null barcodes and temporary sources, and
+  adoption creates a caller-owned saved copy.
   Owned barcode lookup and adoption's existing-copy check exclude temporary rows.
   Shared barcode templates omit source IDs, ownership and temporary metadata;
   lookups never adopt or create automatically. The current existing-copy
@@ -233,14 +234,21 @@ dependency scripts or silently discard the lockfile.
   totals. Scale with `(amount * per100) / 100`, matching SQL, and round only for
   display. Existing creation receipt snapshots keep their original arithmetic.
   REST/MCP reject the old `grams` input. Recent portions use
-  `/entries/recent-amounts` and `{ amounts: number[] }`. New product replacements
-  must be owned saved foods; switching units requires an explicit amount, with
-  no conversion. Validate only supplied entry replacements so legacy values
-  remain readable, taggable, deletable and otherwise correctable.
+  `/entries/recent-amounts` and `{ amounts: number[] }`. Entry replacements must be
+  owned saved foods. Replacing an entry's food across g/ml requires an explicit
+  amount in the replacement unit. Editing a product's unit keeps the numeric
+  amounts of existing entries. Validate only supplied entry replacements so
+  legacy values remain readable, taggable, deletable and otherwise correctable.
+- Saved and temporary products store a `high_quality_protein` flag. Creation
+  defaults it to false, partial edits preserve an omitted flag, and barcode
+  templates and adoption carry the source value. The high-quality protein
+  subtotal sums entry protein using the current flag on each product. The
+  regular protein total still includes every entry. Both Home views use the
+  same daily protein goal.
 - Entry groups are day-scoped metadata referenced by nullable `entries.group_id`.
-  Create groups atomically from at least two unique, ungrouped entries owned by
+  Create groups atomically from 2–1,000 unique, ungrouped entries owned by
   the caller on one valid calendar date, derived from the children. Normalize
-  names to 1–64 characters, preserving case. Do not support nesting, silent
+  names to 1–64 UTF-16 code units, preserving case. Do not support nesting, silent
   regrouping, membership replacement, date changes, or group portions/nutrition. Group
   macros and tagged state derive from children, parent tagging is atomic, Ungroup
   preserves entries, and entry/product deletion dissolves groups below two members.
@@ -299,8 +307,7 @@ dependency scripts or silently discard the lockfile.
   MCP-entry projection without `tagged` for every read and write result, including
   text content and output schemas. Food checkmarks remain an app/REST feature;
   MCP mutations preserve existing checkmarks internally. All recorded food counts
-  toward totals; a food record proves neither complete logging nor actual
-  consumption. Product updates preserve omitted metadata/macros. Product deletion
+  toward totals. Product updates preserve omitted metadata/macros. Product deletion
   cascades through the owner's logs and dissolves undersized groups. Controlled
   failures must leave no partial changes; validate MCP output before committing
   the mutation transaction, and emit mutation success logs only after commit.
@@ -313,8 +320,11 @@ dependency scripts or silently discard the lockfile.
   rewrite history. Failed creates consume no key; unreadable receipts fail closed.
   Retain receipts for the account lifetime and do not log replays as new mutations.
   New receipts use schema version 5. Frozen v4 schemas/fingerprints recognize old
-  snapshots and project entry `grams` to `amount` without changing saved bytes,
-  timestamps or macro values. Keep historical fixtures unchanged when renaming code.
+  snapshots and project entry `grams` to `amount`. Older v4 and v5 snapshots
+  without `high_quality_protein` replay with a false flag. Omitted and explicit
+  false flags on creation share a fingerprint. Projection preserves the saved
+  bytes, timestamps and macro values. Keep historical fixtures unchanged when
+  renaming code.
   MCP may offer a more convenient interface, but cannot enable an action or
   stored value forbidden by the UI. Keep explicit creation timestamps, partial
   updates, summaries/pagination, and single-call deletion; UI gestures and
@@ -325,11 +335,12 @@ dependency scripts or silently discard the lockfile.
   (including zero-calorie entries), and compares first/last in-range weights.
   Empty-period averages and changes with fewer than two weights are null;
   summary reads exclude impossible stored dates. Day/range/week reads attach
-  nullable goals per date; summaries return goal periods and paired comparisons
-  only for dates with both logs and known goals. Never attach current goals to
-  historical reads. Read summary daily aggregates, weights and history once each,
-  then derive coverage, periods and comparisons from those same inputs. Keep
-  zero-calorie logged days distinct from missing rows.
+  nullable goals per date. Summary goal periods cover the full requested range.
+  Paired comparisons use only dates with both entries and known goals. Never
+  attach current goals to historical reads. Read summary daily aggregates,
+  weights and history once each, then derive coverage, periods and comparisons
+  from those same inputs. Keep zero-calorie logged days distinct from missing
+  rows.
   `search_products` browses without a query, supports name/recent
   sorting and 1–100-item pages (default 50), or accepts barcode alone. Always return
   `{ user_id, products, template, next_offset }`; library mode is caller-owned and

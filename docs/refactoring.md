@@ -1,9 +1,10 @@
 # Behavior-preserving refactoring
 
-This campaign keeps Preact, Express, SQLite, addressless navigation, REST and
-MCP contracts, session storage keys, and database migrations unchanged. Existing
-read/write helpers remain the business-operation boundary. Each pass is reviewed
-against observable behavior, rather than a target file size.
+The first campaign preserved Preact, Express, SQLite, addressless navigation,
+REST and MCP contracts, session storage keys, and database migrations. It kept the
+read/write helpers as the business-operation boundary and checked each pass
+against observable behavior. Later sections record subsequent changes and their
+verification. See [MCP setup and contracts](mcp.md) for the current tool contract.
 
 ## Baseline and inventory
 
@@ -13,10 +14,10 @@ against observable behavior, rather than a target file size.
   bidirectional-link checks passed.
 - Implementation baseline: `npm test` passed on the unchanged application
   (2026-09-11; 5.7 minutes). Log: `/tmp/kcal-refactor-baseline.log`.
-- Confirmed dead code: `isPositiveFinite`; no runtime callers remain. Its test
-  comments describe the superseded validator. No dead SQL or dependency was found.
-- Live code with stale organization: `mocks.ts` contains production macro scaling
-  and fallback goals; `src/types.ts` contains runtime summation.
+- `isPositiveFinite` had no runtime callers. Its test comments described a
+  superseded validator. No dead SQL or dependency was found.
+- `mocks.ts` contained production macro scaling and fallback goals.
+  `src/types.ts` contained runtime summation.
 - Duplicate paths: macro arithmetic, goal/user mapping, REST write-error handling,
   entry-cache transforms, test login/token helpers, and MCP test support.
 - Large responsibility bundles: App (session, goals, notifications, overlay,
@@ -81,6 +82,8 @@ clears dissolved-group metadata. Week loads merge their response as before.
 
 ## REST/MCP compatibility and parity
 
+This table records the contracts checked during the first campaign.
+
 | Boundary | Contract to preserve | Existing checks |
 | --- | --- | --- |
 | HTTP errors | Existing statuses and `{ error: string }`; unexpected errors forwarded | validation, entry, edit, product, delete |
@@ -116,9 +119,10 @@ camera release on dismissal; barcode cancellation with a populated draft.
 Automated cancellation and pure draft-merge checks do not prove live decoding.
 Barcode scanner internals are unchanged.
 
-Known behavior to leave for separate functional work: product create/adoption/
-barcode/group callbacks guard stale results, whereas product edit/delete callbacks
-currently do not. Do not standardize cancellation in an extraction.
+The first campaign deferred stale-result guards for product edit and delete
+callbacks. Product create, adoption, barcode, and group callbacks already had
+guards at that checkpoint. The app now checks the flow generation before applying
+modal transitions or errors from a product edit or delete response.
 
 Separate future tasks: dependency/runtime and lockfile reproducibility policy,
 test typechecking, framework/router/state-library or ORM migration, OAuth redesign,
@@ -379,8 +383,8 @@ before dividing, matching SQL without rounding intermediate values.
 The query-count characterization measured three aggregate reads and two history
 reads through the public MCP summary before structural consolidation (J-437).
 Frozen baseline fixtures pin product request hashes, old receipt results, tool
-names, and affected public schemas. MCP remains 4.0.0, reminder version remains 4,
-and no database migration or production data change is part of this follow-up.
+names, and affected public schemas. This follow-up kept MCP at 4.0.0 and the
+reminder at version 4. It included no database migration or production data change.
 
 Structural passes are separate from the behavior commit:
 
@@ -438,8 +442,9 @@ checks passed; the production build passed with its existing bundle-size warning
 The full Playwright suite passed all 345 tests in 7.2 minutes, recorded in
 `/tmp/kcal-quality-full-final.log`. Journey duplicate/backlink checks and
 `git diff --check` passed. Tests exercised fresh and upgraded disposable databases;
-production data was untouched. MCP remains 4.0.0 and the reminder remains version
-4. No migration, deployment, or public REST/MCP contract change was included.
+production data was untouched. At this checkpoint, MCP was 4.0.0 and the reminder
+was version 4. No migration, deployment, or public REST/MCP contract change was
+included.
 
 ## MCP v5: amounts, literal word search and entry corrections
 
@@ -514,8 +519,8 @@ data was untouched and no deployment was performed.
 
 ## Behavior-preserving cleanup from `2367ce8`
 
-The October 2026 cleanup keeps the existing public contracts, authentication,
-modal/draft ownership, arithmetic, and design. Work proceeds in six reviewable
+The October 2026 cleanup kept the existing public contracts, authentication,
+modal/draft ownership, arithmetic, and design. Work proceeded in six reviewable
 phases, with characterization before structural extraction and serial validation
 between phases:
 
