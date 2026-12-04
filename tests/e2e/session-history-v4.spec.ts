@@ -8,7 +8,8 @@ const goals: Goals = { kcal: 3000, protein: 150, carbs: 300, fat: 80 };
 const user = (id: number): User => ({ id, email: `account-${id}@test.local`, goal_kcal: goals.kcal, goal_protein: goals.protein, goal_carbs: goals.carbs, goal_fat: goals.fat });
 const snapshot = (): SettingsSnapshot => ({ ...goals, goal_history: [{ effective_date: '2026-10-20', goals: { ...goals, kcal: 2000 } }, { effective_date: today, goals }], mcp_notice_version: null });
 const food = (name = 'Account A food', amount = 100): EntryWithMacros => ({
-  id: 1, product: { id: 1, name, brand: null, barcode: null, unit: 'g', is_temp: false, per100: { kcal: 100, protein: 10, carbs: 10, fat: 2 } },
+  id: 1, product: { id: 1, name, brand: null, barcode: null, unit: 'g', is_temp: false,
+    high_quality_protein: false, per100: { kcal: 100, protein: 10, carbs: 10, fat: 2 } },
   amount, local_date: today, local_time: '12:00', macros: { kcal: amount, protein: amount / 10, carbs: amount / 10, fat: amount / 50 }, tagged: false, group: null,
 });
 

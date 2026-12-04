@@ -9,13 +9,15 @@ import { createServer } from '../../../server/mcp/server.js';
 import type { EntryGroup, McpProductCreateResult, Product } from '../../../shared/types.js';
 import captured from './v4-creation-receipts.json' with { type: 'json' };
 import arithmetic from './quality-legacy-entry-receipt.json' with { type: 'json' };
+import legacyV5 from './v5-legacy-receipts.json' with { type: 'json' };
 
-type Capture = {
+type ReceiptCapture = {
   input: Record<string, unknown>;
-  result: Record<string, unknown>;
   receipt: { tool_name: string; request_hash: string; result_json: string; applied_at: number; schema_version: number };
 };
-const captures: Capture[] = captured.captures;
+const v4Captures: Array<ReceiptCapture & { result: Record<string, unknown> }> = captured.captures;
+const v5Captures: ReceiptCapture[] = legacyV5.captures;
+const captures = [...v4Captures, ...v5Captures];
 const phase = process.env.RECEIPT_TEST_PHASE;
 assert.ok(phase === 'create' || phase === 'replay');
 const insertReceipt = db.prepare(`INSERT INTO mcp_creation_receipts
@@ -33,13 +35,13 @@ if (phase === 'create') {
 
   // Materialize the original resources, then edit and delete them through MCP.
   // Replay must keep working after both operations and after process restart.
-  const product = captures[0]!.result.product as Product;
+  const product = v4Captures[0]!.result.product as Omit<Product, 'high_quality_protein'>;
   db.prepare(`INSERT INTO products (id, created_by, name, brand, unit, barcode, kcal_per100,
     protein_per100, carbs_per100, fat_per100, is_temp, created_at)
     VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`)
     .run(product.id, product.name, product.brand, product.unit, product.barcode,
       product.per100.kcal, product.per100.protein, product.per100.carbs, product.per100.fat);
-  for (const capture of captures.slice(1)) {
+  for (const capture of v4Captures.slice(1)) {
     const group = capture.result.group as EntryGroup;
     db.prepare('INSERT INTO entry_groups (id, user_id, local_date, name, created_at) VALUES (?, 1, ?, ?, 0)')
       .run(group.id, group.local_date, group.name);
@@ -56,15 +58,35 @@ log.info = (message) => { messages.push(message); };
 const server = createServer(1, ['kcal:read', 'kcal:write']);
 const client = new Client({ name: 'v5-receipt-replay', version: '1' });
 const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
-function currentInput(capture: Capture): Record<string, unknown> {
-  if (capture.receipt.tool_name !== 'create_entries') return capture.input;
+function currentInput(capture: ReceiptCapture): Record<string, unknown> {
+  if (capture.receipt.tool_name !== 'create_entries' || capture.receipt.schema_version !== 4) return capture.input;
   return { ...capture.input, entries: (capture.input.entries as Array<{ product_id: number; grams: number }>)
     .map(({ grams, ...entry }) => ({ ...entry, amount: grams })) };
 }
+
+function withCreationClassification(input: Record<string, unknown>, highQuality: boolean): Record<string, unknown> {
+  if (!Array.isArray(input.entries)) return { ...input, high_quality_protein: highQuality };
+  return {
+    ...input,
+    entries: (input.entries as Array<Record<string, unknown>>).map((entry) => 'temp_product' in entry
+      ? { ...entry, temp_product: { ...(entry.temp_product as Record<string, unknown>), high_quality_protein: highQuality } }
+      : entry),
+  };
+}
+
+function expectedProduct(product: unknown) {
+  return { high_quality_protein: false, ...(product as Record<string, unknown>) };
+}
+
 function expectedResult(original: Record<string, unknown>): Record<string, unknown> {
   const expected = structuredClone(original);
+  if ('product' in expected) expected.product = expectedProduct(expected.product);
   if (Array.isArray(expected.entries)) expected.entries = (expected.entries as Array<Record<string, unknown>>)
-    .map(({ grams, ...entry }) => ({ ...entry, amount: grams }));
+    .map(({ grams, product, ...entry }) => ({
+      ...entry,
+      ...(grams === undefined ? {} : { amount: grams }),
+      product: expectedProduct(product),
+    }));
   expected.receipt = { ...(expected.receipt as Record<string, unknown>), replayed: true };
   return expected;
 }
@@ -91,7 +113,8 @@ async function replayAll() {
   const counts = resources();
   messages.length = 0;
   for (const capture of captures) {
-    assert.deepEqual(await call(capture.receipt.tool_name, currentInput(capture)), expectedResult(capture.result));
+    const original = JSON.parse(capture.receipt.result_json) as Record<string, unknown>;
+    assert.deepEqual(await call(capture.receipt.tool_name, currentInput(capture)), expectedResult(original));
   }
   const old = await call('create_entries', {
     ...arithmetic.input,
@@ -99,7 +122,7 @@ async function replayAll() {
   });
   assert.deepEqual(old, expectedResult(arithmetic.result));
   assert.equal((old.totals as { kcal: number }).kcal, 14.499999999999998);
-  assert.deepEqual(messages, Array<string>(4).fill('MCP creation replayed'));
+  assert.deepEqual(messages, Array<string>(captures.length + 1).fill('MCP creation replayed'));
   assert.deepEqual(receiptRows(), before, 'Replay must not rewrite any stored receipt column');
   assert.deepEqual(resources(), counts, 'Replay must not recreate deleted resources');
 }
@@ -110,9 +133,9 @@ try {
   await client.listTools();
   await replayAll();
   if (phase === 'create') {
-    const productCapture = captures[0]!;
-    const batchCapture = captures[1]!;
-    const groupCapture = captures[2]!;
+    const productCapture = v4Captures[0]!;
+    const batchCapture = v4Captures[1]!;
+    const groupCapture = v4Captures[2]!;
     assert.deepEqual(await call('create_product', {
       ...productCapture.input, name: 'Original drink', brand: 'Test Brand', barcode: '0012345000987',
     }), expectedResult(productCapture.result));
@@ -129,8 +152,14 @@ try {
     await reject('create_product', { ...productCapture.input, name: 'Different food' }, 'idempotency_key_conflict');
     await reject('create_entry_group', { ...groupCapture.input, entry_ids: [1, 2] }, 'idempotency_key_conflict');
     await reject('create_product', { ...productCapture.input, idempotency_key: batchCapture.input.idempotency_key }, 'idempotency_key_conflict');
+    for (const capture of [productCapture, ...v5Captures]) {
+      const original = JSON.parse(capture.receipt.result_json) as Record<string, unknown>;
+      assert.deepEqual(await call(capture.receipt.tool_name, withCreationClassification(capture.input, false)),
+        expectedResult(original));
+      await reject(capture.receipt.tool_name, withCreationClassification(capture.input, true), 'idempotency_key_conflict');
+    }
     assert.deepEqual(receiptRows(), beforeConflicts);
-    await call('update_product', { product_id: 1, per100: { kcal: 900 } });
+    await call('update_product', { product_id: 1, high_quality_protein: true, per100: { kcal: 900 } });
     await call('update_entry', { entry_id: 1, amount: 200 });
     await replayAll();
     await call('delete_product', { product_id: 1 });
@@ -149,10 +178,21 @@ try {
     db.prepare('UPDATE mcp_creation_receipts SET result_json = ?, schema_version = ? WHERE idempotency_key = ?')
       .run(batchCapture.receipt.result_json, 4, batchCapture.input.idempotency_key);
 
-    const newProduct = await call('create_product', {
+    const storedProduct = v5Captures[0]!;
+    const malformed = JSON.parse(storedProduct.receipt.result_json) as { product: Record<string, unknown> };
+    malformed.product.high_quality_protein = 'false';
+    const replaceSnapshot = db.prepare('UPDATE mcp_creation_receipts SET result_json = ? WHERE idempotency_key = ?');
+    replaceSnapshot.run(JSON.stringify(malformed), storedProduct.input.idempotency_key);
+    await reject('create_product', storedProduct.input, 'idempotency_replay_unavailable');
+    replaceSnapshot.run(storedProduct.receipt.result_json, storedProduct.input.idempotency_key);
+
+    const productInput = {
       idempotency_key: 'v5-created-product', name: 'New receipt', unit: 'g',
+      high_quality_protein: true,
       per100: { kcal: 50, protein: 10, carbs: 20, fat: 5 },
-    }) as unknown as McpProductCreateResult;
+    };
+    const newProduct = await call('create_product', productInput) as unknown as McpProductCreateResult;
+    assert.equal(newProduct.product.high_quality_protein, true);
     const input = {
       idempotency_key: 'v5-created-entries', entries: [{ product_id: newProduct.product.id, amount: 29 }],
       local_date: '2024-02-29', local_time: '10:30',
@@ -166,10 +206,37 @@ try {
     assert.equal(saved.request_hash, 'bff4ec0d8e05235cdab33330146bf4f1bebc68ca3dfc8f5c8788178aee1c52d7');
     assert.ok(saved.result_json.includes('"amount":29'));
     assert.ok(!saved.result_json.includes('"grams"'));
-    assert.deepEqual(await call('create_entries', input), {
-      ...created, receipt: { ...(created.receipt as Record<string, unknown>), replayed: true },
-    });
+    await call('update_product', { product_id: newProduct.product.id, high_quality_protein: false });
     await call('delete_product', { product_id: newProduct.product.id });
+    assert.deepEqual(await call('create_product', productInput), expectedResult(newProduct));
+    assert.deepEqual(await call('create_entries', input), expectedResult(created));
+
+    const inlineInput = {
+      idempotency_key: 'v5-created-inline', local_date: input.local_date, local_time: input.local_time,
+      entries: [{
+        temp_product: { name: 'Temporary yogurt', unit: 'g', per100: productInput.per100, high_quality_protein: true },
+        amount: 29,
+      }],
+    };
+    const inline = await call('create_entries', inlineInput) as { entries: Array<{ product: Product }> };
+    const temporary = inline.entries[0]!.product;
+    assert.equal(temporary.high_quality_protein, true);
+    await call('delete_product', { product_id: temporary.id });
+
+    const readSnapshot = db.prepare<[string], { result_json: string }>(
+      'SELECT result_json FROM mcp_creation_receipts WHERE idempotency_key = ?',
+    );
+    const { high_quality_protein: _productFlag, ...unflaggedProduct } = newProduct.product;
+    const { high_quality_protein: _tempFlag, ...unflaggedTemp } = temporary;
+    for (const [tool, arguments_, missingFlag] of [
+      ['create_product', productInput, { ...newProduct, product: unflaggedProduct }],
+      ['create_entries', inlineInput, { ...inline, entries: [{ ...inline.entries[0], product: unflaggedTemp }] }],
+    ] as const) {
+      const { result_json: original } = readSnapshot.get(arguments_.idempotency_key)!;
+      replaceSnapshot.run(JSON.stringify(missingFlag), arguments_.idempotency_key);
+      await reject(tool, arguments_, 'idempotency_replay_unavailable');
+      replaceSnapshot.run(original, arguments_.idempotency_key);
+    }
     assert.deepEqual(resources(), [0, 0, 0]);
   } else {
     assert.deepEqual(resources(), [0, 0, 0]);

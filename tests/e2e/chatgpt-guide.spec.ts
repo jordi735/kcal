@@ -47,6 +47,7 @@ for (const [id, temporary] of [['J-262', false], ['J-263', true]] as const) {
     await signInFresh(page, request, `guide-product-${temporary ? 'temp' : 'new'}`);
     await openProduct(page, temporary);
     const sheet = page.locator('.sheet');
+    const checkbox = sheet.getByRole('checkbox', { name: 'High-quality protein', exact: true });
     const fields = {
       name: page.getByPlaceholder('e.g. Peanut Butter'),
       brand: productField(page, 'Brand'),
@@ -57,6 +58,7 @@ for (const [id, temporary] of [['J-262', false], ['J-263', true]] as const) {
     await sheet.getByRole('button', { name: 'Millilitres', exact: true }).tap();
     const nutrition = [['Kcal', '123'], ['Protein', '4.5'], ['Carbs', '6.7'], ['Fat', '8.9']] as const;
     for (const [label, value] of nutrition) await fillNutField(page, label, value);
+    await checkbox.tap();
     const originalInput = await fields.name.elementHandle();
     if (originalInput === null) throw new Error('Product name input missing');
     const save = sheet.getByRole('button', { name: temporary ? 'Add to Day' : 'Save & Continue', exact: true });
@@ -79,6 +81,7 @@ for (const [id, temporary] of [['J-262', false], ['J-263', true]] as const) {
       }
       await expect(sheet.getByText(temporary ? 'Add Temp Item' : 'New Product', { exact: true })).toBeVisible();
       await expect(sheet.getByText('Per 100ml', { exact: true })).toBeVisible();
+      await expect(checkbox).toBeChecked();
       for (const [label, value] of nutrition) {
         await expect(nutritionField(page, label)).toHaveValue(!complete && label === 'Fat' ? '' : value);
       }
@@ -95,6 +98,7 @@ for (const [id, temporary] of [['J-262', false], ['J-263', true]] as const) {
     const saved = await response.json() as Product;
     expect(saved).toMatchObject({
       name: 'E2e guide draft', brand: 'Guide Brand', barcode: raw.barcode.trim(), unit: 'ml', is_temp: temporary,
+      high_quality_protein: true,
       per100: { kcal: 123, protein: 4.5, carbs: 6.7, fat: 8.9 },
     });
     await expect(sheet.getByText('How much?', { exact: true })).toBeVisible();

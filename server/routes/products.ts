@@ -117,11 +117,12 @@ function isPer100(v: unknown): v is { kcal: number; protein: number; carbs: numb
 
 function isProductBaseBody(v: unknown): v is UpdateProductBody {
   if (!isObject(v)) return false;
-  const { name, brand, unit, barcode } = v;
+  const { name, brand, unit, barcode, high_quality_protein } = v;
   if (typeof name !== 'string') return false;
   if (brand !== null && typeof brand !== 'string') return false;
   if (unit !== 'g' && unit !== 'ml') return false;
   if (barcode !== null && typeof barcode !== 'string') return false;
+  if (high_quality_protein !== undefined && typeof high_quality_protein !== 'boolean') return false;
   if (parseProductText({ name, brand, barcode }) === null) return false;
   if (!isPer100(v.per100)) return false;
   return true;

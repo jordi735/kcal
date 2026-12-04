@@ -8,9 +8,10 @@ type MacroBarProps = {
   macroKey: MacroKey;
   consumed: number;
   goal: number | null | undefined;
+  label?: string;
 };
 
-export function MacroBar({ macroKey, consumed, goal }: MacroBarProps) {
+export function MacroBar({ macroKey, consumed, goal, label }: MacroBarProps) {
   const { short, color } = MACRO_META[macroKey];
   const ratio = goal != null && goal > 0 ? consumed / goal : 0;
   const pct = Math.min(100, ratio * 100);
@@ -18,9 +19,9 @@ export function MacroBar({ macroKey, consumed, goal }: MacroBarProps) {
   const barColor = over ? 'var(--danger)' : color;
 
   return (
-    <div className={styles.bar}>
-      <div className={styles.header}>
-        <span className={`mono tiny caps ${styles.label}`}>{short}</span>
+    <span className={styles.bar}>
+      <span className={styles.header}>
+        <span className={`mono tiny caps ${styles.label}`}>{label ?? short}</span>
         <span className={styles.valueBox}>
           <span className={`mono ${styles.current}${over ? ` ${styles.currentOver}` : ''}`}>
             {Math.round(consumed)}
@@ -30,13 +31,13 @@ export function MacroBar({ macroKey, consumed, goal }: MacroBarProps) {
             <span className={`mono ${styles.goal}`}>{Math.round(goal)}</span>
           </>}
         </span>
-      </div>
-      {goal != null && <div className={styles.track}>
-        <div
+      </span>
+      {goal != null && <span className={styles.track}>
+        <span
           className={styles.fill}
           style={cssVars({ '--fill-pct': `${pct}%`, '--bar-color': barColor })}
         />
-      </div>}
-    </div>
+      </span>}
+    </span>
   );
 }

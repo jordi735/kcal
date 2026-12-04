@@ -1,0 +1,60 @@
+{
+  "source_commit": "4186c65",
+  "captures": [
+    {
+      "input": {
+        "idempotency_key": "v5-pre-protein-product",
+        "name": "  Plain yogurt  ",
+        "unit": "g",
+        "per100": {
+          "kcal": 61,
+          "protein": 10.1,
+          "carbs": 4.7,
+          "fat": 0.3
+        }
+      },
+      "receipt": {
+        "tool_name": "create_product",
+        "request_hash": "55a57e47c01eecf25094a4bda3e9e1e9c897b4b6fe5acc7e8f0a2108d8bab60e",
+        "result_json": "{\"user_id\":1,\"product\":{\"id\":1,\"name\":\"Plain yogurt\",\"brand\":null,\"unit\":\"g\",\"barcode\":null,\"per100\":{\"kcal\":61,\"protein\":10.1,\"carbs\":4.7,\"fat\":0.3},\"is_temp\":false},\"receipt\":{\"idempotency_key\":\"v5-pre-protein-product\",\"applied_at\":\"2026-11-22T13:00:00.000Z\",\"replayed\":false}}",
+        "applied_at": 1795352400000,
+        "schema_version": 5
+      }
+    },
+    {
+      "input": {
+        "idempotency_key": "v5-pre-protein-inline",
+        "local_date": "2026-11-21",
+        "local_time": "13:00",
+        "group_name": " Afternoon   snack ",
+        "entries": [
+          {
+            "product_id": 1,
+            "amount": 92.5
+          },
+          {
+            "amount": 29,
+            "temp_product": {
+              "name": "  plain   kefir  ",
+              "brand": "  My   Dairy ",
+              "unit": "ml",
+              "per100": {
+                "kcal": 50,
+                "protein": 4.4,
+                "carbs": 5.1,
+                "fat": 1.5
+              }
+            }
+          }
+        ]
+      },
+      "receipt": {
+        "tool_name": "create_entries",
+        "request_hash": "b70cfd4d335a8a6e53ad4f07394f2c32b812d871f98bad03fdabc1de65274bc1",
+        "result_json": "{\"user_id\":1,\"entries\":[{\"id\":1,\"product\":{\"id\":1,\"name\":\"Plain yogurt\",\"brand\":null,\"unit\":\"g\",\"barcode\":null,\"per100\":{\"kcal\":61,\"protein\":10.1,\"carbs\":4.7,\"fat\":0.3},\"is_temp\":false},\"amount\":92.5,\"local_date\":\"2026-11-21\",\"local_time\":\"13:00\",\"macros\":{\"kcal\":56.425,\"protein\":9.3425,\"carbs\":4.3475,\"fat\":0.2775},\"group\":{\"id\":1,\"name\":\"Afternoon snack\"}},{\"id\":2,\"product\":{\"id\":2,\"name\":\"Plain kefir\",\"brand\":\"My Dairy\",\"unit\":\"ml\",\"barcode\":null,\"per100\":{\"kcal\":50,\"protein\":4.4,\"carbs\":5.1,\"fat\":1.5},\"is_temp\":true},\"amount\":29,\"local_date\":\"2026-11-21\",\"local_time\":\"13:00\",\"macros\":{\"kcal\":14.5,\"protein\":1.276,\"carbs\":1.4789999999999999,\"fat\":0.435},\"group\":{\"id\":1,\"name\":\"Afternoon snack\"}}],\"group\":{\"id\":1,\"name\":\"Afternoon snack\",\"local_date\":\"2026-11-21\"},\"totals\":{\"kcal\":70.925,\"protein\":10.6185,\"carbs\":5.8265,\"fat\":0.7125},\"receipt\":{\"idempotency_key\":\"v5-pre-protein-inline\",\"applied_at\":\"2026-11-22T13:00:00.000Z\",\"replayed\":false}}",
+        "applied_at": 1795352400000,
+        "schema_version": 5
+      }
+    }
+  ]
+}

@@ -12,7 +12,7 @@ import { useSheetSubview } from '../hooks/useSheetSubview';
 import { ArrowRightIcon, BarcodeIcon, ExclamationTriangleIcon, TrashIcon } from '../components/Icon';
 import styles from './NewProductForm.module.css';
 
-export type ProductDraft = NewProductBody;
+export type ProductDraft = NewProductBody & { high_quality_protein: boolean };
 
 type NewProductFormProps = {
   initial?: Partial<ProductDraft>;
@@ -109,6 +109,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
   const [protein, setProtein] = useState<NumField>(toField(initialPer100?.protein));
   const [carbs, setCarbs] = useState<NumField>(toField(initialPer100?.carbs));
   const [fat, setFat] = useState<NumField>(toField(initialPer100?.fat));
+  const [highQualityProtein, setHighQualityProtein] = useState(initial?.high_quality_protein ?? false);
   const [barcode, setBarcode] = useState<string>(initial?.barcode ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
@@ -134,7 +135,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
   // form with the returned draft as `initial`, so anything omitted here resets.
   // Per100 is all-or-nothing because Macros requires all four fields.
   const currentDraft = (): Partial<ProductDraft> => {
-    const draft: Partial<ProductDraft> = { unit };
+    const draft: Partial<ProductDraft> = { unit, high_quality_protein: highQualityProtein };
     if (name.trim()) draft.name = name;
     if (brand.trim()) draft.brand = brand;
     if (barcode.trim()) draft.barcode = barcode;
@@ -168,6 +169,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
         unit,
         barcode: barcode.trim() ? barcode.trim() : null,
         per100,
+        high_quality_protein: highQualityProtein,
         is_temp: isTemp,
       });
     } finally {
@@ -281,6 +283,16 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
               />
             ))}
           </div>
+          <label className={styles.proteinQuality}>
+            <input
+              type="checkbox"
+              checked={highQualityProtein}
+              onChange={(event) => setHighQualityProtein(event.currentTarget.checked)}
+              disabled={submitting || deleting}
+              className={styles.proteinQualityInput}
+            />
+            <span>High-quality protein</span>
+          </label>
           {atwaterMismatch && atwaterExpected !== null && (
             <div className={styles.atwaterWarn}>
               <ExclamationTriangleIcon size={14} />

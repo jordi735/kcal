@@ -153,7 +153,13 @@ Every result has `{ user_id, products, template, next_offset }`:
   Barcode results always have `next_offset: null` and never create/adopt a food.
 
 Nutrition is per 100 of the product's `g` or `ml` unit. Save a shared template
-using `create_product` before logging its returned owned product ID.
+using `create_product` before logging its returned owned product ID. Carry over
+the template's `high_quality_protein` flag unless the user chooses another value.
+
+Products and shared barcode templates return a `high_quality_protein` boolean.
+For high-quality protein intake, sum `macros.protein` from entries in `get_day`
+or `get_meals` whose product flag is `true`. `totals.protein` includes all
+logged protein.
 
 ### Dated goals in the app and MCP
 
@@ -205,8 +211,8 @@ connections can discover them without a new scope or additional consent.
 | `create_entries` | `idempotency_key`, `entries`, `local_date`, `local_time`; optional `group_name` | New `entries`, nullable `group`, their `totals`, and `receipt` |
 | `update_entry` | `entry_id`; at least one of `amount`, `product_id`, `local_time` | Updated `entry` |
 | `delete_entry` | `entry_id` | `ok: true`, `entry_id`, nullable `dissolved_group_id` |
-| `create_product` | `idempotency_key`, `name`, `unit`, complete `per100`; optional nullable `brand`, `barcode` | Saved `product` and `receipt` |
-| `update_product` | `product_id`, supplied changes to `name`, `brand`, `unit`, `barcode`, or individual `per100` values | Updated `product` |
+| `create_product` | `idempotency_key`, `name`, `unit`, complete `per100`, optional nullable `brand` and `barcode`, optional `high_quality_protein` | Saved `product` and `receipt` |
+| `update_product` | `product_id` and changes to `name`, `brand`, `unit`, `barcode`, `high_quality_protein`, or individual `per100` values | Updated `product` |
 | `delete_product` | `product_id` | `ok: true`, `product_id`, `deleted_entry_count` |
 | `create_entry_group` | `idempotency_key`, `name`, `entry_ids` | `group`, grouped `entries`, and `receipt` |
 | `update_entry_group` | `group_id`, `name` | Renamed `group`, `entries` |
@@ -220,12 +226,20 @@ food or asks to keep it out of the library. An unsuccessful search alone does
 not express that preference. All referenced IDs must belong to the connected
 account. Find entry IDs with `get_day` or `get_meals`.
 
+`high_quality_protein` accepts `true` or `false` and defaults to `false` on
+creation. An update that omits it preserves the stored value. For a fresh food,
+the client can set `true` for clear sources like plain yogurt, milk, eggs, or
+tuna. Leave mixed or uncertain foods unchecked unless the user specifies a value.
+Use existing products with their saved classification until the user asks to
+change it. Changing a product's flag applies to all food logs referencing it.
+
 `create_entries` accepts 1–50 items at one explicit local date and time. Each
 item supplies an `amount` and exactly one food source.
 
 - `product_id` references an owned saved food.
 - `temp_product` defines a fresh one-off food with `name`, `unit` (`g` or `ml`),
-  complete `per100` nutrition, and optional nullable `brand` and `barcode`.
+  complete `per100` nutrition, optional nullable `brand` and `barcode`, and
+  optional `high_quality_protein`.
   As with `create_product`, omitted brand and barcode default to `null` and
   product names and brands use the app's normalization. Nutrition limits match.
   The returned entry contains the new product with `is_temp: true`. TEMP foods
@@ -323,6 +337,9 @@ result with `replayed: true`, even after its entities were edited or deleted.
 Use read tools for current state; a replay never restores deleted records.
 The receipt and business mutation commit atomically, and failed attempts do not
 consume keys. Receipts survive restarts and are retained for the account lifetime.
+For product creation and inline TEMP definitions, omitted and explicit `false`
+are equivalent fingerprint inputs. Snapshots written before the protein flag was
+introduced replay their product flags as `false`, preserving stored receipt bytes.
 An unreadable saved receipt returns `idempotency_replay_unavailable` without
 executing the create again. Logging occurs only after commit; replay is not a new
 business mutation. Caller permissions are checked before replay or creation.
@@ -340,6 +357,12 @@ offer a more convenient interface, but cannot enable an otherwise forbidden
 action or stored value. Explicit creation dates/times, partial edits, read
 summaries and pagination, and single-call deletion remain available; UI gestures
 and confirmation steps are not protocol requirements.
+
+### High-quality protein compatibility
+
+Refresh the existing KCAL connection in ChatGPT to load the protein flag in the
+updated input and output definitions. SDK clients can call `listTools()` again
+and replace their cached definitions. Existing OAuth permissions apply.
 
 ### Version 5.1.0 compatibility and rollout
 

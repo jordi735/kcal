@@ -56,6 +56,7 @@ export function productToDraft(product: Product): Partial<ProductDraft> {
     unit: product.unit,
     barcode: product.barcode,
     per100: product.per100,
+    high_quality_protein: product.high_quality_protein,
   };
 }
 

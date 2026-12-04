@@ -7,7 +7,7 @@ import { db } from './db.js';
 import { statements } from './statements.js';
 import { WriteError } from './errors.js';
 import type { McpCreationReceipt, McpCreationReceiptRow } from './types.js';
-import { decodeV4Receipt, v4FingerprintInput } from './mcp/legacyReceipts.js';
+import { decodeV4Receipt, projectLegacyProductQuality, v4FingerprintInput } from './mcp/legacyReceipts.js';
 
 const RECEIPT_SCHEMA_VERSION = 5;
 
@@ -43,7 +43,8 @@ export function createWithReceipt<T extends { receipt: McpCreationReceipt }>(
       if (saved.request_hash !== matchingHash) throw new WriteError(409, 'idempotency_key_conflict');
       try {
         const snapshot: unknown = JSON.parse(saved.result_json);
-        const result = schema.parse(saved.schema_version === 4 ? decodeV4Receipt(toolName, snapshot) : snapshot);
+        const decoded = saved.schema_version === 4 ? decodeV4Receipt(toolName, snapshot) : snapshot;
+        const result = schema.parse(projectLegacyProductQuality(toolName, decoded, normalizedInput));
         if (result.receipt.idempotency_key !== key
           || result.receipt.applied_at !== new Date(saved.applied_at).toISOString()) {
           throw new Error('Invalid saved receipt metadata');

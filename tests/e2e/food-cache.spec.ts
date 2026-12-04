@@ -62,6 +62,7 @@ test('[J-497] product edits and deletes refresh only the active window after zer
 
 test('[J-498] retained historical days apply product edits and deletion without resurrecting rows or singleton groups', async ({ page }) => {
   const state = await bootFood(page);
+  const protein = page.getByRole('button', { name: 'High-quality protein', exact: true });
   const pair = { id: 10, name: 'Cached pair' };
   const trio = { id: 11, name: 'Cached trio' };
   state.rows.set(HISTORY, [food(HISTORY, ORIGINAL, 1, pair), food(HISTORY, OTHER, 2, pair),
@@ -70,9 +71,12 @@ test('[J-498] retained historical days apply product edits and deletion without 
     await shiftWeeks(page, -4);
     await selectMonday(page);
     await expect(consumed(page)).toContainText('350');
+    await protein.tap();
+    await expect(protein.getByText('0', { exact: true })).toBeVisible();
     await shiftWeeks(page, 4);
     await selectMonday(page, true);
     await openProduct(page);
+    await page.locator('.sheet').getByRole('checkbox', { name: 'High-quality protein', exact: true }).tap();
     await submitProduct(page);
     await expect(page.locator('.sheet').getByText('Edit entry', { exact: true })).toBeVisible();
     await dismiss(page);
@@ -82,6 +86,7 @@ test('[J-498] retained historical days apply product edits and deletion without 
     await selectMondayWithHeldReads(state);
     await editedDay.started.promise;
     await expect(consumed(page)).toContainText('550');
+    await expect(protein.getByText('20', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Expand Cached pair', exact: true }).tap();
     await page.getByRole('button', { name: 'Expand Cached trio', exact: true }).tap();
     const updated = page.locator('.food-row').filter({ hasText: 'Edited cache food' });
@@ -104,6 +109,7 @@ test('[J-498] retained historical days apply product edits and deletion without 
     await expect(page.locator('.food-row')).toHaveCount(1);
     await expect(page.locator('.food-row')).toContainText('Other food');
     await expect(consumed(page)).toContainText('150');
+    await expect(protein.getByText('0', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Expand Cached trio', exact: true }).tap();
     await expect(page.locator('.food-row')).toHaveCount(3);
     await expect(page.locator('.food-row').filter({ hasText: 'Edited cache food' })).toHaveCount(0);

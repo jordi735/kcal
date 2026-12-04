@@ -10,7 +10,7 @@ export const TODAY = '2030-01-07';
 export const HISTORY = '2029-12-10';
 export const GOALS: Macros = { kcal: 1000, protein: 100, carbs: 200, fat: 50 };
 export const ORIGINAL: Product = { id: 1, name: 'Cache food', brand: 'Original brand', unit: 'g', barcode: null,
-  is_temp: false, per100: { kcal: 100, protein: 10, carbs: 10, fat: 2 } };
+  is_temp: false, high_quality_protein: false, per100: { kcal: 100, protein: 10, carbs: 10, fat: 2 } };
 export const OTHER: Product = { ...ORIGINAL, id: 2, name: 'Other food', brand: null,
   per100: { kcal: 50, protein: 5, carbs: 5, fat: 1 } };
 

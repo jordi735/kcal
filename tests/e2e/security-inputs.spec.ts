@@ -10,6 +10,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const food: Product = {
   id: 1, name: 'Bounded food', brand: null, barcode: null, unit: 'g', is_temp: false,
+  high_quality_protein: false,
   per100: { kcal: 100, protein: 10, carbs: 10, fat: 2 },
 };
 

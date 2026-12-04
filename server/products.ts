@@ -18,6 +18,7 @@ export function rowToProduct(row: ProductRow): Product {
       carbs: row.carbs_per100,
       fat: row.fat_per100,
     },
+    high_quality_protein: row.high_quality_protein === 1,
     is_temp: row.is_temp === 1,
   };
 }
@@ -87,6 +88,7 @@ export function lookupBarcode(userId: number, barcode: string): {
         carbs: shared.carbs_per100,
         fat: shared.fat_per100,
       },
+      high_quality_protein: shared.high_quality_protein === 1,
     },
   };
 }
@@ -116,6 +118,7 @@ export function adoptProduct(userId: number, sourceId: number): ProductAdoptionR
     source.protein_per100,
     source.carbs_per100,
     source.fat_per100,
+    source.high_quality_protein,
     0,
     userId,
     Date.now(),

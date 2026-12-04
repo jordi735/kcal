@@ -147,6 +147,29 @@
   gap: 10px;
 }
 
+.proteinQuality {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.proteinQualityInput {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  color-scheme: inherit;
+  cursor: inherit;
+}
+
+.proteinQualityInput:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .atwaterWarn {
   display: flex;
   align-items: center;

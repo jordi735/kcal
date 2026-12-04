@@ -352,7 +352,10 @@ function Tracker({ session }: { session: AuthenticatedSession }) {
     if (modal.kind !== 'edit-product') return;
     const productId = modal.product.id;
     const myGen = flowGenRef.current;
-    const { is_temp: _unused, ...putBody } = draft;
+    const { is_temp: _unused, high_quality_protein, ...fields } = draft;
+    const putBody = high_quality_protein === modal.product.high_quality_protein
+      ? fields
+      : { ...fields, high_quality_protein };
     try {
       const saved = await updateProduct(productId, putBody);
       if (myGen === flowGenRef.current) {

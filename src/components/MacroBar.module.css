@@ -12,6 +12,8 @@
 
 .label {
   color: var(--fg-dim);
+  text-decoration: var(--macro-label-decoration, none);
+  text-underline-offset: 3px;
 }
 
 .valueBox {

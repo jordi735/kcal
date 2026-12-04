@@ -31,6 +31,7 @@ export const productSchema = z.object({
   barcode: z.string().nullable(),
   per100: macrosSchema,
   is_temp: z.boolean(),
+  high_quality_protein: z.boolean(),
 });
 export const productTemplateSchema = productSchema.omit({ id: true, is_temp: true });
 export const entryGroupSchema = z.object({
@@ -99,11 +100,13 @@ export const productFields = {
       'Brand exceeds the normalized length limit'),
   unit: z.enum(['g', 'ml']),
   barcode: z.string().max(MAX_PRODUCT_BARCODE_LENGTH).nullable(),
+  high_quality_protein: z.boolean().describe('Whether all protein in this food counts toward the high-quality protein total'),
 };
 export const newProductInput = z.strictObject({
   ...productFields,
   brand: productFields.brand.default(null),
   barcode: productFields.barcode.default(null),
+  high_quality_protein: productFields.high_quality_protein.optional(),
   per100: per100Input,
 });
 export const entryCreateItem = z.union([

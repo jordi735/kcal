@@ -240,6 +240,7 @@ export function createProduct(userId: number, body: NewProductBody): Product {
       body.per100.protein,
       body.per100.carbs,
       body.per100.fat,
+      Number(body.high_quality_protein ?? false),
       body.is_temp ? 1 : 0,
       userId,
       Date.now(),
@@ -271,6 +272,7 @@ export function updateProduct(userId: number, productId: number, body: ProductPa
       body.per100?.protein ?? current.protein_per100,
       body.per100?.carbs ?? current.carbs_per100,
       body.per100?.fat ?? current.fat_per100,
+      Number(body.high_quality_protein ?? current.high_quality_protein),
       userId,
       productId,
     );

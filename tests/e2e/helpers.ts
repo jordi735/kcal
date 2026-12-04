@@ -55,6 +55,7 @@ export async function seedProductAndLog(
   macros: { kcal: string; protein: string; carbs: string; fat: string },
   amount: string,
   barcode?: string,
+  options: { highQualityProtein?: boolean } = {},
 ) {
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
   await page.getByRole('button', { name: 'Add New' }).tap();
@@ -73,6 +74,11 @@ export async function seedProductAndLog(
   await fillNutField(page, 'Protein', macros.protein);
   await fillNutField(page, 'Carbs', macros.carbs);
   await fillNutField(page, 'Fat', macros.fat);
+  if (options.highQualityProtein !== undefined) {
+    const checkbox = page.locator('.sheet').getByRole('checkbox', { name: 'High-quality protein', exact: true });
+    await expect(checkbox).not.toBeChecked();
+    if (options.highQualityProtein) await checkbox.tap();
+  }
   await page.getByRole('button', { name: /Save & Continue/ }).tap();
   // AmountPicker's sheet transitions in — sync on its heading before touching
   // the spinbutton, otherwise fill() fires against NewProductForm's inputs

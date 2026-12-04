@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runServerFixture } from './server-fixture';
 
-test('[J-440] v4 receipts replay through the amount rename after edits deletion and process restart', async () => {
+test('[J-440] v4 and legacy v5 receipts preserve snapshots across edits, deletion, and restart', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'kcal-v5-receipts-'));
   try {
     for (const phase of ['create', 'replay']) {

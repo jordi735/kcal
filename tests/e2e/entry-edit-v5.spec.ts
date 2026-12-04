@@ -29,6 +29,7 @@ test('[J-460] product picker labels liquid nutrition per 100ml', async ({ page, 
 const DATE = '2030-01-07';
 const milk: Product = {
   id: 1, name: 'Morning milk', brand: null, barcode: null, unit: 'ml', is_temp: false,
+  high_quality_protein: false,
   per100: { kcal: 50, protein: 3, carbs: 5, fat: 2 },
 };
 const oatMilk: Product = {

@@ -73,7 +73,10 @@ test('[J-205] MCP write scopes advertise mutation schemas and deny writes to rea
       { additionalProperties: false, required: ['product_id', 'amount'] },
       {
         additionalProperties: false, required: ['temp_product', 'amount'],
-        properties: { temp_product: { additionalProperties: false, required: ['name', 'unit', 'per100'] } },
+        properties: { temp_product: {
+          additionalProperties: false, required: ['name', 'unit', 'per100'],
+          properties: { high_quality_protein: { type: 'boolean' } },
+        } },
       },
     ] },
   });
@@ -99,7 +102,7 @@ test('[J-205] MCP write scopes advertise mutation schemas and deny writes to rea
       ['update_entry', { entry_id: entry.id, amount: 50 }],
       ['delete_entry', { entry_id: entry.id }],
       ['create_product', { name: `MCP denied ${account.user.id}`, unit: 'g', per100: NUTRITION }],
-      ['update_product', { product_id: product.id, name: 'Denied' }],
+      ['update_product', { product_id: product.id, high_quality_protein: true }],
       ['delete_product', { product_id: product.id }],
       ['create_entry_group', { name: 'Denied group', entry_ids: ungrouped.map((item) => item.id) }],
       ['update_entry_group', { group_id: group.id, name: 'Denied rename' }],
@@ -115,11 +118,13 @@ test('[J-205] MCP write scopes advertise mutation schemas and deny writes to rea
 
 test('[J-206] MCP product creates and partial edits match REST and recalculate logged nutrition', async ({ request, mcp, account }) => {
   const name = `MCP PRODUCT ${account.user.id}`;
-  const created = await call<ProductResult>(mcp, 'create_product', { name: `  ${name}  `, unit: 'g', per100: NUTRITION });
+  const created = await call<ProductResult>(mcp, 'create_product', {
+    name: `  ${name}  `, unit: 'g', per100: NUTRITION, high_quality_protein: true,
+  });
   const product = created.product;
   expect(created.user_id).toBe(account.user.id);
   expect(product).toEqual({ id: expect.any(Number), name: `Mcp product ${account.user.id}`,
-    brand: null, barcode: null, unit: 'g', per100: NUTRITION, is_temp: false });
+    brand: null, barcode: null, unit: 'g', per100: NUTRITION, is_temp: false, high_quality_protein: true });
   expect(await rest<Product[]>(request, account.token, 'get', '/products/all')).toEqual([product]);
   const entry = await rest<EntryWithMacros>(request, account.token, 'post', '/entries', {
     product_id: product.id, amount: 150, local_date: '2024-02-29', local_time: '08:15',
@@ -149,6 +154,14 @@ test('[J-206] MCP product creates and partial edits match REST and recalculate l
   const blank = await call<ProductResult>(mcp, 'update_product', { product_id: product.id, brand: '   ', barcode: '   ' });
   expect(blank).toEqual(cleared);
   expect(await rest<Product[]>(request, account.token, 'get', '/products/all')).toEqual([cleared.product]);
+
+  const unchecked = await call<ProductResult>(mcp, 'update_product', {
+    product_id: product.id, high_quality_protein: false,
+  });
+  expect(unchecked.product).toEqual({ ...cleared.product, high_quality_protein: false });
+  expect(await call<McpDayResult>(mcp, 'get_day', { date: entry.local_date })).toMatchObject({
+    entries: [{ product: unchecked.product }], totals: day.totals,
+  });
 });
 
 test('[J-207] MCP entry create update and delete match REST and preserve or dissolve groups', async ({ request, mcp, account }) => {
@@ -290,6 +303,7 @@ test('[J-209] MCP write validation rejects malformed and unsupported inputs with
     ['create_product', { ...newProduct, per100: { ...NUTRITION, kcal: -1 } }],
     ['create_product', { ...newProduct, per100: { ...NUTRITION, fibre: 2 } }],
     ['create_product', { ...newProduct, is_temp: true }],
+    ['create_product', { ...newProduct, high_quality_protein: 'false' }],
     ['create_product', { ...newProduct, user_id: account.user.id }],
     ['create_product', { ...newProduct, created_by: account.user.id }],
     ['update_product', { product_id: product.id }],
@@ -301,6 +315,7 @@ test('[J-209] MCP write validation rejects malformed and unsupported inputs with
     ['update_product', { product_id: product.id, per100: { kcal: 300, fibre: 2 } }],
     ['update_product', { product_id: product.id, brand: 123 }],
     ['update_product', { product_id: product.id, barcode: 123 }],
+    ['update_product', { product_id: product.id, high_quality_protein: null }],
     ['update_product', { product_id: product.id, name: 'Invalid', is_temp: true }],
     ['update_product', { product_id: product.id, name: 'Invalid', user_id: account.user.id }],
     ['delete_product', { product_id: 1.5 }],

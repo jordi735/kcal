@@ -30,7 +30,12 @@ import {
 
 function normalizeNewProduct(input: z.output<typeof newProductInput>) {
   // The input schema has already validated every field through this policy.
-  return { ...input, ...parseProductText(input)! };
+  const { high_quality_protein, ...product } = input;
+  return {
+    ...product, ...parseProductText(product)!,
+    // Omitted and false both create an unchecked food. Keep their fingerprints compatible with earlier receipts.
+    ...(high_quality_protein === true ? { high_quality_protein } : {}),
+  };
 }
 
 export function registerWriteTools(server: McpServer, user_id: number, canWrite: boolean): void {
@@ -68,7 +73,7 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
 
   if (canWrite) {
     server.registerTool('create_entries', {
-      description: 'Atomically log 1–50 foods at one explicit local date and time. Use product_id for an owned saved food. Use temp_product only when the user explicitly asks for a temporary or one-off food. A failed library search is never a reason to use TEMP. Each temp_product creates a fresh private food outside the library, even with a barcode. Supply its name, g or ml unit and all four per100 nutrition values. Brand and barcode are optional. Each item requires amount in the food’s unit (at least 1, decimals allowed). Repeated items create distinct entries in input order. Optional group_name groups all new entries and requires at least two items. Reuse idempotency_key and the same arguments to retry. Totals describe only the new entries.',
+      description: 'Atomically log 1–50 foods at one explicit local date and time. Use product_id for an owned saved food. Use temp_product only when the user explicitly asks for a temporary or one-off food. A failed library search is never a reason to use TEMP. Each temp_product creates a fresh private food outside the library, even with a barcode. Supply its name, g or ml unit and all four per100 nutrition values. Brand and barcode are optional. Optional high_quality_protein defaults to false. Each item requires amount in the food’s unit (at least 1, decimals allowed). Repeated items create distinct entries in input order. Optional group_name groups all new entries and requires at least two items. Reuse idempotency_key and the same arguments to retry. Totals describe only the new entries.',
       inputSchema: z.strictObject({
         idempotency_key: idempotencyKey,
         entries: z.array(entryCreateItem).min(1).max(50),
@@ -116,7 +121,7 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     }, ({ entry_id }) => writeResult('delete_entry', entryDeleteSchema, () => ({ user_id, ...deleteEntry(user_id, entry_id) })));
 
     server.registerTool('create_product', {
-      description: 'Create one saved food in the connected account’s library. Specify its name, g or ml unit, and all four nutrition values per 100 units. Brand and barcode default to null. Names/brands are normalized like the app. Barcoded foods can appear in the app’s shared catalog; foods without barcodes are private. Reuse idempotency_key with the same arguments to retry; a new key creates a new food.',
+      description: 'Create one saved food in the connected account’s library. Specify its name, g or ml unit, and all four nutrition values per 100 units. Brand and barcode default to null. Optional high_quality_protein defaults to false. Honor an explicit user choice or copy the flag from a shared barcode template. For a fresh food, set true when the source is clear and leave mixed or uncertain foods unchecked. Names/brands are normalized like the app. Barcoded foods can appear in the app’s shared catalog; foods without barcodes are private. Reuse idempotency_key with the same arguments to retry; a new key creates a new food.',
       inputSchema: z.strictObject({ idempotency_key: idempotencyKey, ...newProductInput.shape }),
       outputSchema: productCreateSchema,
       annotations: createAnnotations,
@@ -128,21 +133,23 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     });
 
     server.registerTool('update_product', {
-      description: 'Edit an owned food’s name, brand, unit, barcode, or individual per100 nutrition values. Supply only changes; omitted fields and macros are preserved. Explicit null clears brand/barcode. Nutrition edits recalculate all past food logs and totals using this food. Adding a barcode to a saved food makes it eligible for the app’s shared catalog. Temporary foods stay private.',
+      description: 'Edit an owned food’s name, brand, unit, barcode, high_quality_protein flag, or individual per100 nutrition values. Supply only changes; omitted fields and macros are preserved. Set high_quality_protein to true or false when the user asks to change its classification. Explicit null clears brand/barcode. Nutrition edits recalculate all past food logs and totals using this food. Adding a barcode to a saved food makes it eligible for the app’s shared catalog. Temporary foods stay private.',
       inputSchema: z.strictObject({
         product_id: positiveId,
         name: productFields.name.optional(), brand: productFields.brand.optional(),
         unit: productFields.unit.optional(), barcode: productFields.barcode.optional(),
+        high_quality_protein: productFields.high_quality_protein.optional(),
         per100: per100Input.partial()
           .refine((values) => Object.values(values).some((value) => value !== undefined), 'Supply at least one macro').optional(),
       }).refine(({ product_id: _id, ...patch }) => Object.values(patch).some((value) => value !== undefined), 'Supply at least one product change'),
       outputSchema: productWriteSchema,
       annotations: changeAnnotations,
-    }, ({ product_id, name, brand, unit, barcode, per100 }) => writeResult('update_product', productWriteSchema, () => ({
+    }, ({ product_id, name, brand, unit, barcode, high_quality_protein, per100 }) => writeResult('update_product', productWriteSchema, () => ({
       user_id,
       product: updateProduct(user_id, product_id, {
         ...(name !== undefined ? { name } : {}), ...(brand !== undefined ? { brand } : {}),
         ...(unit !== undefined ? { unit } : {}), ...(barcode !== undefined ? { barcode } : {}),
+        ...(high_quality_protein !== undefined ? { high_quality_protein } : {}),
         ...(per100 !== undefined ? { per100: {
           ...(per100.kcal !== undefined ? { kcal: per100.kcal } : {}),
           ...(per100.protein !== undefined ? { protein: per100.protein } : {}),

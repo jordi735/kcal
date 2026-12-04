@@ -1,6 +1,7 @@
 import { E2E_USER2_STATE, E2E_USER_STATE } from './test-config';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { tokenFrom } from './auth-helpers';
+import type { Product } from '../../shared/types';
 
 // Cross-user barcode catalog. Per AGENTS.md: "barcode = shared, no barcode =
 // private" — barcoded products surface across users via the ?global=1 search
@@ -33,6 +34,7 @@ test.use({ storageState: E2E_USER2_STATE });
 type SeedInput = {
   name: string;
   barcode: string | null;
+  high_quality_protein?: boolean;
   per100: { kcal: number; protein: number; carbs: number; fat: number };
 };
 
@@ -108,6 +110,7 @@ test('[J-035] adopt is idempotent on (created_by, barcode)', async ({ page, requ
   const sourceA = await seedAsUserA(request, {
     name,
     barcode,
+    high_quality_protein: true,
     per100: { kcal: 200, protein: 20, carbs: 20, fat: 4 },
   });
 
@@ -121,20 +124,35 @@ test('[J-035] adopt is idempotent on (created_by, barcode)', async ({ page, requ
     const res = await request.post(`/products/adopt/${sourceA.id}`, {
       headers: { Authorization: `Bearer ${tokenB}` },
     });
-    return { status: res.status(), body: (await res.json()) as { id: number } };
+    return { status: res.status(), body: (await res.json()) as Product };
   };
 
   const first = await adopt();
+  expect(first.status).toBe(201);
+  expect(first.body.high_quality_protein).toBe(true);
+  const { id, brand, unit, per100 } = first.body;
+  const updated = await request.put(`/products/${id}`, {
+    headers: { Authorization: `Bearer ${tokenB}` },
+    data: { name, brand, unit, barcode, per100, high_quality_protein: false },
+  });
+  expect(updated.ok(), await updated.text()).toBe(true);
   const second = await adopt();
   // 201 then 200 distinguishes "fresh insert" from "fast path returned the
   // existing row". Mutation: if the existing branch were dropped, the
   // second call would also be 201 with a NEW id — both assertions catch it.
-  expect(first.status).toBe(201);
   expect(second.status).toBe(200);
   expect(second.body.id).toBe(first.body.id);
+  expect(second.body.high_quality_protein).toBe(false);
   // Sanity: the adopted copy is a NEW row (not user A's), so its id differs
   // from the source.
   expect(first.body.id).not.toBe(sourceA.id);
+  const ownerLookup = await request.get(`/products/barcode/${barcode}`, {
+    headers: { Authorization: `Bearer ${tokenFrom(E2E_USER_STATE)}` },
+  });
+  expect(ownerLookup.ok(), await ownerLookup.text()).toBe(true);
+  expect(await ownerLookup.json()).toMatchObject({
+    kind: 'own', product: { id: sourceA.id, high_quality_protein: true },
+  });
 });
 
 test('[J-036] non-barcoded products never cross users (privacy invariant, UI search)', async ({
@@ -149,6 +167,7 @@ test('[J-036] non-barcoded products never cross users (privacy invariant, UI sea
   await seedAsUserA(request, {
     name,
     barcode: null,
+    high_quality_protein: true,
     per100: { kcal: 100, protein: 10, carbs: 10, fat: 2 },
   });
 

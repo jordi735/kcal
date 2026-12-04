@@ -12,11 +12,11 @@ import type {
 } from './types.js';
 
 const PRODUCT_COLS =
-  'id, name, brand, unit, barcode, kcal_per100, protein_per100, carbs_per100, fat_per100, is_temp';
+  'id, name, brand, unit, barcode, kcal_per100, protein_per100, carbs_per100, fat_per100, high_quality_protein, is_temp';
 
 // Same columns as PRODUCT_COLS, qualified for product queries joining entries.
 const PRODUCT_COLS_P =
-  'p.id, p.name, p.brand, p.unit, p.barcode, p.kcal_per100, p.protein_per100, p.carbs_per100, p.fat_per100, p.is_temp';
+  'p.id, p.name, p.brand, p.unit, p.barcode, p.kcal_per100, p.protein_per100, p.carbs_per100, p.fat_per100, p.high_quality_protein, p.is_temp';
 
 // Columns for the entries-JOIN-products shape, with `p_` prefixes so the
 // result row can be deserialised into EntryJoinRow without collisions.
@@ -25,11 +25,12 @@ const ENTRY_WITH_PRODUCT_COLS = `
   e.tagged AS tagged,
   g.id AS group_id, g.name AS group_name,
   p.id AS p_id, p.name AS p_name, p.brand AS p_brand, p.unit AS p_unit, p.barcode AS p_barcode,
-  p.kcal_per100    AS p_kcal_per100,
-  p.protein_per100 AS p_protein_per100,
-  p.carbs_per100   AS p_carbs_per100,
-  p.fat_per100     AS p_fat_per100,
-  p.is_temp        AS p_is_temp
+  p.kcal_per100          AS p_kcal_per100,
+  p.protein_per100       AS p_protein_per100,
+  p.carbs_per100         AS p_carbs_per100,
+  p.fat_per100           AS p_fat_per100,
+  p.high_quality_protein AS p_high_quality_protein,
+  p.is_temp              AS p_is_temp
 `;
 
 const ENTRY_JOIN_FROM = `
@@ -187,7 +188,7 @@ export const statements = {
       WITH candidates AS (
         SELECT id, name, brand, unit, barcode,
                kcal_per100, protein_per100, carbs_per100, fat_per100,
-               is_temp, created_by, created_at
+               high_quality_protein, is_temp, created_by, created_at
         FROM products
         WHERE is_temp = 0
           AND NOT EXISTS (
@@ -208,7 +209,7 @@ export const statements = {
         FROM candidates
       )
       SELECT id, name, brand, unit, barcode,
-             kcal_per100, protein_per100, carbs_per100, fat_per100, is_temp,
+             kcal_per100, protein_per100, carbs_per100, fat_per100, high_quality_protein, is_temp,
              (created_by = ?) AS is_mine
       FROM ranked
       WHERE rn = 1
@@ -244,10 +245,11 @@ export const statements = {
       FROM products
       WHERE id = ?
     `),
-    // (name, brand, unit, barcode, kcal, protein, carbs, fat, is_temp, user_id, created_at)
+    // (name, brand, unit, barcode, kcal, protein, carbs, fat, high_quality_protein, is_temp, user_id, created_at)
     insert: db.prepare<ProductInsertBindings>(`
-      INSERT INTO products (name, brand, unit, barcode, kcal_per100, protein_per100, carbs_per100, fat_per100, is_temp, created_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO products (name, brand, unit, barcode, kcal_per100, protein_per100, carbs_per100, fat_per100,
+        high_quality_protein, is_temp, created_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `),
     // (user_id, id)
     selectById: db.prepare<[userId: number, id: number], ProductRow>(`
@@ -255,11 +257,11 @@ export const statements = {
       FROM products
       WHERE created_by = ? AND id = ?
     `),
-    // (name, brand, unit, barcode, kcal, protein, carbs, fat, user_id, id)
+    // (name, brand, unit, barcode, kcal, protein, carbs, fat, high_quality_protein, user_id, id)
     update: db.prepare<ProductUpdateBindings>(`
       UPDATE products
       SET name = ?, brand = ?, unit = ?, barcode = ?,
-          kcal_per100 = ?, protein_per100 = ?, carbs_per100 = ?, fat_per100 = ?
+          kcal_per100 = ?, protein_per100 = ?, carbs_per100 = ?, fat_per100 = ?, high_quality_protein = ?
       WHERE created_by = ? AND id = ?
     `),
     // (user_id, id) — lightweight ownership existence check.

@@ -1,12 +1,19 @@
 // Bottom macros summary — kcal headline, big kcal bar, 3 macro bars, action row
 
-import { useMemo } from 'preact/hooks';
+import { useEffect, useId, useMemo, useState } from 'preact/hooks';
 import { sumMacros, type EntryWithMacros, type Goals } from '../types';
-import { MACRO_KEYS } from '../macros';
+import { MACRO_KEYS, MACRO_META } from '../macros';
 import { cssVars } from '../styles';
 import { MacroBar } from './MacroBar';
 import { CogIcon, PlusIcon, WeightIcon } from './Icon';
 import styles from './MacroSummary.module.css';
+
+const PROTEIN_DISPLAY_STORAGE_KEY = 'kcal_protein_display';
+type ProteinDisplay = 'total' | 'high_quality';
+
+function readProteinDisplay(): ProteinDisplay {
+  return localStorage.getItem(PROTEIN_DISPLAY_STORAGE_KEY) === 'high_quality' ? 'high_quality' : 'total';
+}
 
 type MacroSummaryProps = {
   entries: EntryWithMacros[];
@@ -18,6 +25,36 @@ type MacroSummaryProps = {
 
 export function MacroSummary({ entries, goals, onSettings, onWeights, onAdd }: MacroSummaryProps) {
   const totals = useMemo(() => sumMacros(entries), [entries]);
+  const highQualityProtein = useMemo(
+    () => entries.reduce((sum, entry) => entry.product.high_quality_protein ? sum + entry.macros.protein : sum, 0),
+    [entries],
+  );
+  const [proteinDisplay, setProteinDisplay] = useState<ProteinDisplay>(() => {
+    try { return readProteinDisplay(); }
+    catch { return 'total'; }
+  });
+  const proteinDescriptionId = useId();
+  const showHighQuality = proteinDisplay === 'high_quality';
+  const protein = showHighQuality ? highQualityProtein : totals.protein;
+  const proteinGoal = goals?.protein;
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== PROTEIN_DISPLAY_STORAGE_KEY && event.key !== null) return;
+      try {
+        if (event.storageArea === window.localStorage) setProteinDisplay(readProteinDisplay());
+      } catch { /* Keep the current mode when storage access is unavailable. */ }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const toggleProtein = () => {
+    const next = showHighQuality ? 'total' : 'high_quality';
+    setProteinDisplay(next);
+    try { localStorage.setItem(PROTEIN_DISPLAY_STORAGE_KEY, next); }
+    catch { /* The toggle still works for the mounted page. */ }
+  };
 
   const kcalLeft = goals == null ? 0 : Math.max(0, goals.kcal - totals.kcal);
   const kcalOver = goals != null && totals.kcal > goals.kcal;
@@ -53,9 +90,23 @@ export function MacroSummary({ entries, goals, onSettings, onWeights, onAdd }: M
       </div>}
 
       <div className={styles.macroGrid}>
-        {MACRO_KEYS.map((k) => (
-          <MacroBar key={k} macroKey={k} consumed={totals[k]} goal={goals?.[k]} />
-        ))}
+        {MACRO_KEYS.map((k) => k === 'protein' ? (
+          <button
+            key={k}
+            type="button"
+            className={styles.proteinToggle}
+            onClick={toggleProtein}
+            aria-label="High-quality protein"
+            aria-pressed={showHighQuality}
+            aria-describedby={proteinDescriptionId}
+          >
+            <MacroBar macroKey={k} consumed={protein} goal={proteinGoal} label={showHighQuality ? 'HQ P' : MACRO_META[k].short} />
+            <span className="visually-hidden" id={proteinDescriptionId}>
+              {showHighQuality ? 'High-quality protein' : 'Total protein'}, {Math.round(protein)} grams.
+              {proteinGoal != null && <> Daily goal {Math.round(proteinGoal)} grams.</>}
+            </span>
+          </button>
+        ) : <MacroBar key={k} macroKey={k} consumed={totals[k]} goal={goals?.[k]} />)}
       </div>
 
       <div className={styles.actions}>

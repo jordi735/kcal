@@ -8,7 +8,7 @@ import type {
 } from '../../shared/types';
 import contracts from './fixtures/quality-backend-contracts.json' with { type: 'json' };
 import legacyEntry from './fixtures/quality-legacy-entry-receipt.json' with { type: 'json' };
-import { call, createMcpTest, rest } from './mcp-helpers';
+import { call, createMcpTest, reject, rest } from './mcp-helpers';
 import { runServerFixture } from './server-fixture';
 
 const test = createMcpTest({ emailPrefix: 'quality-backend', scope: 'kcal:read kcal:write' });
@@ -99,19 +99,22 @@ test('[J-432] product creation keeps pre-cleanup normalized fingerprints and equ
     const created = await call<McpProductCreateResult>(mcp, 'create_product', {
       ...baseline.input, idempotency_key: baseline.key,
     });
-    expect(created.product).toMatchObject(baseline.normalized);
+    expect(created.product).toMatchObject({ ...baseline.normalized, high_quality_protein: false });
     const receipt = withFixtureDb((db) => db.prepare(`SELECT request_hash FROM mcp_creation_receipts
       WHERE user_id = ? AND idempotency_key = ?`).get(account.user.id, baseline.key)) as { request_hash: string };
     expect(receipt.request_hash).toBe(baseline.hash);
     expect(await call<McpProductCreateResult>(mcp, 'create_product', {
-      ...baseline.input, ...baseline.normalized, idempotency_key: baseline.key,
+      ...baseline.input, ...baseline.normalized, high_quality_protein: false, idempotency_key: baseline.key,
     })).toEqual({ ...created, receipt: { ...created.receipt, replayed: true } });
+    await reject(mcp, 'create_product', {
+      ...baseline.input, high_quality_protein: true, idempotency_key: baseline.key,
+    }, 'idempotency_key_conflict');
   }
 });
 
 test('[J-433] receipts from the pre-cleanup fingerprint format replay without recreating deleted foods', async ({ request, account, mcp }) => {
   for (const [index, baseline] of PRODUCT_BASELINES.entries()) {
-    const original: McpProductCreateResult = {
+    const original = {
       user_id: account.user.id,
       product: { id: 1_000_000 + index, ...baseline.normalized, unit: 'g', per100: NUTRITION, is_temp: false },
       receipt: { idempotency_key: baseline.key, applied_at: new Date(APPLIED_AT).toISOString(), replayed: false },
@@ -122,7 +125,11 @@ test('[J-433] receipts from the pre-cleanup fingerprint format replay without re
       .run(account.user.id, baseline.key, baseline.hash, JSON.stringify(original), APPLIED_AT));
     expect(await call<McpProductCreateResult>(mcp, 'create_product', {
       ...baseline.input, idempotency_key: baseline.key,
-    })).toEqual({ ...original, receipt: { ...original.receipt, replayed: true } });
+    })).toEqual({
+      ...original,
+      product: { ...original.product, high_quality_protein: false },
+      receipt: { ...original.receipt, replayed: true },
+    });
   }
   expect(await rest<Product[]>(request, account.token, 'get', '/products/all')).toEqual([]);
 });
@@ -131,9 +138,34 @@ test('[J-434] product and summary cleanup preserves MCP discovery and public inp
   const { tools } = await mcp.listTools();
   expect(tools.map((tool) => tool.name).sort()).toEqual(contracts.tool_names);
   const affected = new Set(contracts.contracts.map((tool) => tool.name));
+  const expected = contracts.contracts.map((tool) => {
+    const product = tool.outputSchema.properties.product;
+    if (product === undefined) return tool;
+    return {
+      ...tool,
+      inputSchema: {
+        ...tool.inputSchema,
+        properties: {
+          ...tool.inputSchema.properties,
+          high_quality_protein: { type: 'boolean', description: 'Whether all protein in this food counts toward the high-quality protein total' },
+        },
+      },
+      outputSchema: {
+        ...tool.outputSchema,
+        properties: {
+          ...tool.outputSchema.properties,
+          product: {
+            ...product,
+            properties: { ...product.properties, high_quality_protein: { type: 'boolean' } },
+            required: [...product.required, 'high_quality_protein'],
+          },
+        },
+      },
+    };
+  });
   expect(tools.filter((tool) => affected.has(tool.name)).map((tool) => ({
     name: tool.name, inputSchema: tool.inputSchema, outputSchema: tool.outputSchema, annotations: tool.annotations,
-  })).sort((a, b) => a.name.localeCompare(b.name))).toEqual(contracts.contracts);
+  })).sort((a, b) => a.name.localeCompare(b.name))).toEqual(expected);
 });
 
 test('[J-435] summary characterization covers unknown and zero goals missing logs legacy dates and weights', async ({ page, request, account, mcp }) => {
@@ -204,7 +236,9 @@ test('[J-436] pre-cleanup entry receipts retain their original arithmetic after 
     entries: legacyEntry.input.entries.map(({ grams, ...entry }) => ({ ...entry, amount: grams })),
   })).toEqual({
     ...original,
-    entries: original.entries.map(({ grams, ...entry }) => ({ ...entry, amount: grams })),
+    entries: original.entries.map(({ grams, ...entry }) => ({
+      ...entry, amount: grams, product: { ...entry.product, high_quality_protein: false },
+    })),
     receipt: { ...original.receipt, replayed: true },
   });
   expect(original.totals.kcal).toBe(14.499999999999998);

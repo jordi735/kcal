@@ -142,14 +142,20 @@ test('[J-335] batch output validation rolls back entries group and receipt befor
 
 test('[J-336] damaged or unsupported receipts fail closed without repeating creation', async ({ page, mcp, account }) => {
   const input = { ...FOOD, idempotency_key: `damaged:${account.user.id}` };
-  await call(mcp, 'create_product', input);
+  const created = await call<McpProductCreateResult>(mcp, 'create_product', input);
   await page.close();
-  editFixture((db) => { db.prepare('UPDATE mcp_creation_receipts SET result_json = ? WHERE user_id = ? AND idempotency_key = ?').run('{broken', account.user.id, input.idempotency_key); });
-  let before = storedRecords();
-  await reject(mcp, 'create_product', input, 'idempotency_replay_unavailable');
-  expect(storedRecords()).toEqual(before);
-  editFixture((db) => { db.prepare('UPDATE mcp_creation_receipts SET schema_version = ? WHERE user_id = ? AND idempotency_key = ?').run(999, account.user.id, input.idempotency_key); });
-  before = storedRecords();
+  const invalidQuality = { ...created, product: { ...created.product, high_quality_protein: null } };
+  for (const snapshot of ['{broken', JSON.stringify(invalidQuality)]) {
+    editFixture((db) => { db.prepare('UPDATE mcp_creation_receipts SET result_json = ? WHERE user_id = ? AND idempotency_key = ?').run(snapshot, account.user.id, input.idempotency_key); });
+    const before = storedRecords();
+    await reject(mcp, 'create_product', input, 'idempotency_replay_unavailable');
+    expect(storedRecords()).toEqual(before);
+  }
+  editFixture((db) => {
+    db.prepare('UPDATE mcp_creation_receipts SET schema_version = ?, result_json = ? WHERE user_id = ? AND idempotency_key = ?')
+      .run(999, JSON.stringify(created), account.user.id, input.idempotency_key);
+  });
+  const before = storedRecords();
   await reject(mcp, 'create_product', input, 'idempotency_replay_unavailable');
   expect(storedRecords()).toEqual(before);
 });

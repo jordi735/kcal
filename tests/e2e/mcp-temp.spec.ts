@@ -21,15 +21,16 @@ test('[J-535] mixed MCP meals log distinct temporary foods in order and keep the
   });
   const meal = await call<McpEntriesCreateResult>(mcp, 'create_entries', {
     ...WHEN, group_name: 'Lunch', entries: [
-      { temp_product: soup, amount: 12.5 }, { product_id: bread.id, amount: 50 }, { temp_product: soup, amount: 37.5 },
+      { temp_product: { ...soup, high_quality_protein: true }, amount: 12.5 },
+      { product_id: bread.id, amount: 50 }, { temp_product: soup, amount: 37.5 },
     ],
   });
   expect(meal.user_id).toBe(account.user.id);
   expect(meal.group).toEqual({ id: expect.any(Number), name: 'Lunch', local_date: WHEN.local_date });
   expect(meal.entries.map(({ product, amount }) => [product, amount])).toEqual([
-    [{ ...soup, id: expect.any(Number), is_temp: true, brand: null }, 12.5],
+    [{ ...soup, id: expect.any(Number), is_temp: true, brand: null, high_quality_protein: true }, 12.5],
     [bread, 50],
-    [{ ...soup, id: expect.any(Number), is_temp: true, brand: null }, 37.5],
+    [{ ...soup, id: expect.any(Number), is_temp: true, brand: null, high_quality_protein: false }, 37.5],
   ]);
   expect(new Set(meal.entries.map((entry) => entry.product.id)).size).toBe(3);
   for (const entry of meal.entries) {
@@ -75,6 +76,7 @@ test('[J-536] invalid temporary batches roll back all rows and the same key can 
   for (const invalid of [
     { amount: 50 }, { ...item, product_id: saved.id }, { ...item, amount: 0 },
     { ...item, temp_product: { ...SOUP, is_temp: false } }, { ...item, temp_product: { ...SOUP, name: ' ' } },
+    { ...item, temp_product: { ...SOUP, high_quality_protein: 1 } },
     { ...item, temp_product: { ...SOUP, per100: { ...NUTRITION, fat: -1 } } },
     { ...item, temp_product: { ...SOUP, per100: { kcal: 100 } } },
   ]) {
@@ -95,18 +97,18 @@ test('[J-536] invalid temporary batches roll back all rows and the same key can 
 
 test('[J-537] normalized temporary batches replay original snapshots and changed inputs conflict', async ({ mcp, page, account }) => {
   const input = { ...WHEN, idempotency_key: `temp-replay:${account.user.id}`, entries: [
-    { temp_product: { ...SOUP, name: '  SOUP  OF THE DAY ', brand: '  cafe\u0301  BISTRO  ', barcode: ' 123 ' }, amount: 50 },
+    { temp_product: { ...SOUP, name: '  SOUP  OF THE DAY ', brand: '  cafe\u0301  BISTRO  ', barcode: ' 123 ', high_quality_protein: true }, amount: 50 },
     { temp_product: SOUP, amount: 25 },
   ] };
   const result = await call<McpEntriesCreateResult>(mcp, 'create_entries', input);
   expect(result.receipt.replayed).toBe(false);
-  expect(result.entries[0]!.product).toMatchObject({ name: SOUP.name, brand: 'Café Bistro', barcode: '123', is_temp: true });
-  expect(result.entries[1]!.product).toMatchObject({ name: SOUP.name, brand: null, barcode: null, is_temp: true });
+  expect(result.entries[0]!.product).toMatchObject({ name: SOUP.name, brand: 'Café Bistro', barcode: '123', is_temp: true, high_quality_protein: true });
+  expect(result.entries[1]!.product).toMatchObject({ name: SOUP.name, brand: null, barcode: null, is_temp: true, high_quality_protein: false });
   const canonical = [
-    { temp_product: { ...SOUP, brand: 'Café Bistro', barcode: '123' }, amount: 50 },
-    { temp_product: { ...SOUP, brand: null, barcode: null }, amount: 25 },
+    { temp_product: { ...SOUP, brand: 'Café Bistro', barcode: '123', high_quality_protein: true }, amount: 50 },
+    { temp_product: { ...SOUP, brand: null, barcode: null, high_quality_protein: false }, amount: 25 },
   ] as const;
-  await call(mcp, 'update_product', { product_id: result.entries[0]!.product.id, per100: { kcal: 0 } });
+  await call(mcp, 'update_product', { product_id: result.entries[0]!.product.id, per100: { kcal: 0 }, high_quality_protein: false });
   await call(mcp, 'delete_product', { product_id: result.entries[1]!.product.id });
   await page.close();
   const before = storedRecords();
@@ -115,6 +117,9 @@ test('[J-537] normalized temporary batches replay original snapshots and changed
   await reject(mcp, 'create_entries', { ...input, entries: [...canonical].reverse() }, 'idempotency_key_conflict');
   await reject(mcp, 'create_entries', { ...input, entries: [
     { ...canonical[0], temp_product: { ...canonical[0].temp_product, unit: 'g' } }, canonical[1],
+  ] }, 'idempotency_key_conflict');
+  await reject(mcp, 'create_entries', { ...input, entries: [
+    { ...canonical[0], temp_product: { ...canonical[0].temp_product, high_quality_protein: false } }, canonical[1],
   ] }, 'idempotency_key_conflict');
   expect(storedRecords()).toEqual(before);
 });

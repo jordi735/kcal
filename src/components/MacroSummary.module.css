@@ -93,6 +93,22 @@
   margin-bottom: 20px;
 }
 
+.proteinToggle {
+  --macro-label-decoration: underline dotted;
+  margin-block: -12px;
+  padding-block: 12px;
+  border-radius: 6px;
+}
+
+.proteinToggle:active {
+  background: var(--bg-elev-2);
+}
+
+.proteinToggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .actions {
   display: flex;
   gap: 10px;

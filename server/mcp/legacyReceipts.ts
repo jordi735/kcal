@@ -1,7 +1,9 @@
-// Frozen v4 receipt contracts. Decode historical snapshots without consulting
-// current products/entries or recomputing their original nutrition arithmetic.
+// Decode historical snapshots without consulting current products/entries or
+// recomputing their original nutrition arithmetic.
 import { z } from 'zod';
+import { isObject } from '../guards.js';
 
+// Frozen v4 receipt contracts.
 const macros = z.object({ kcal: z.number(), protein: z.number(), carbs: z.number(), fat: z.number() });
 const product = z.object({
   id: z.number().int(), name: z.string(), brand: z.string().nullable(),
@@ -38,6 +40,39 @@ export function decodeV4Receipt(toolName: string, value: unknown): unknown {
     return { ...original, entries: original.entries.map(renameEntryAmount) };
   }
   throw new Error('Unsupported v4 receipt tool');
+}
+
+function productWithoutQuality(value: unknown): value is Record<string, unknown> {
+  return isObject(value) && !Array.isArray(value) && !Object.hasOwn(value, 'high_quality_protein');
+}
+
+function entryWithoutProductQuality(value: unknown): value is { product: Record<string, unknown> } {
+  return isObject(value) && productWithoutQuality(value.product);
+}
+
+function createsFlaggedProduct(toolName: string, input: unknown): boolean {
+  if (!isObject(input)) return false;
+  if (toolName === 'create_product') return input.high_quality_protein === true;
+  return toolName === 'create_entries' && Array.isArray(input.entries)
+    && input.entries.some((entry: unknown) => isObject(entry)
+      && isObject(entry.temp_product) && entry.temp_product.high_quality_protein === true);
+}
+
+export function projectLegacyProductQuality(toolName: string, value: unknown, normalizedInput: unknown): unknown {
+  // A matching fingerprint with true proves the snapshot was stored after the flag was introduced.
+  if (!isObject(value) || createsFlaggedProduct(toolName, normalizedInput)) return value;
+  if (toolName === 'create_product' && productWithoutQuality(value.product)) {
+    return { ...value, product: { ...value.product, high_quality_protein: false } };
+  }
+  // Historical batches had no flags. Leave partially present or malformed flags for current validation.
+  if ((toolName === 'create_entries' || toolName === 'create_entry_group')
+    && Array.isArray(value.entries) && value.entries.every(entryWithoutProductQuality)) {
+    return {
+      ...value,
+      entries: value.entries.map((entry) => ({ ...entry, product: { ...entry.product, high_quality_protein: false } })),
+    };
+  }
+  return value;
 }
 
 // The v4 hash included the old field name. Derive that exact input shape from

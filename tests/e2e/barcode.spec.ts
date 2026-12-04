@@ -214,7 +214,7 @@ for (const [id, status, description] of [
         kind: 'own',
         product: {
           id: 1, name: 'Cancelled scanned food', brand: null, barcode: '5901234123457',
-          unit: 'g', is_temp: false, per100: { kcal: 100, protein: 10, carbs: 10, fat: 2 },
+          unit: 'g', is_temp: false, high_quality_protein: false, per100: { kcal: 100, protein: 10, carbs: 10, fat: 2 },
         },
       } : { error: status === 404 ? 'not_found' : 'cancelled_lookup_failed' } });
     });

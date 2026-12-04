@@ -28,10 +28,10 @@ async function account(page: Page) {
   });
 }
 
-async function product(request: APIRequestContext, token: string, name: string): Promise<Product> {
+async function product(request: APIRequestContext, token: string, name: string, highQualityProtein = false): Promise<Product> {
   const response = await request.post('/products', {
     headers: { Authorization: `Bearer ${token}` },
-    data: { name, brand: null, barcode: null, unit: 'g', is_temp: false,
+    data: { name, brand: null, barcode: null, unit: 'g', is_temp: false, high_quality_protein: highQualityProtein,
       per100: { kcal: 400, protein: 10, carbs: 20, fat: 5 } },
   });
   expect(response.status()).toBe(201);
@@ -129,7 +129,7 @@ for (const [id, mode] of [['J-226', 'new'], ['J-227', 'temp'], ['J-228', 'edit']
     await signInFresh(page, request, `parity-scan-${mode}`);
     if (mode === 'edit') {
       const { token } = await account(page);
-      const saved = await product(request, token, 'E2E Parity Scanner Saved');
+      const saved = await product(request, token, 'E2E Parity Scanner Saved', true);
       await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
       await page.locator('.sheet').getByRole('button').filter({ hasText: saved.name }).tap();
       await page.locator('.sheet').getByRole('button', { name: 'Edit product', exact: true }).tap();
@@ -139,11 +139,15 @@ for (const [id, mode] of [['J-226', 'new'], ['J-227', 'temp'], ['J-228', 'edit']
     }
     const name = `E2E Parity ${mode} Draft`;
     await fillDraft(page, name);
+    const checkbox = page.locator('.sheet').getByRole('checkbox', { name: 'High-quality protein', exact: true });
+    await expect(checkbox).toBeChecked({ checked: mode === 'edit' });
+    await checkbox.tap();
     await page.locator('.sheet').getByRole('button', { name: 'Scan barcode', exact: true }).tap();
     await expect(page.getByText('SCAN BARCODE', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '×', exact: true }).tap();
     await expect(page.getByText('SCAN BARCODE', { exact: true })).toHaveCount(0);
     await expectDraft(page, name);
+    await expect(checkbox).toBeChecked({ checked: mode !== 'edit' });
     await expect(page.locator('.sheet').getByText(mode === 'edit' ? 'Edit Product' : mode === 'temp' ? 'Add Temp Item' : 'New Product', { exact: true })).toBeVisible();
     await page.locator('.sheet').getByRole('button', { name: 'Cancel', exact: true }).tap();
     await expect(page.locator('.sheet').getByText(mode === 'edit' ? 'How much?' : 'Add Food', { exact: true })).toBeVisible();
@@ -157,6 +161,8 @@ test('[J-235] barcode scanner snapshots keep complete nutrition and raw metadata
   const raw = { name: '  E2E Raw  Draft  ', brand: '  Draft  Brand  ', barcode: `  967${Date.now()}  ` };
   await fillDraft(page, raw.name);
   const sheet = page.locator('.sheet');
+  const checkbox = sheet.getByRole('checkbox', { name: 'High-quality protein', exact: true });
+  await checkbox.tap();
   const fields = {
     name: page.getByPlaceholder('e.g. Peanut Butter'),
     brand: sheet.locator('label').filter({ hasText: /^Brand$/ }).locator('..').getByRole('textbox'),
@@ -184,6 +190,7 @@ test('[J-235] barcode scanner snapshots keep complete nutrition and raw metadata
       await expect(fields[key]).toHaveValue(raw[key]);
     }
     await expect(sheet.getByText('Per 100ml', { exact: true })).toBeVisible();
+    await expect(checkbox).toBeChecked();
     for (const [label, value] of nutrition) {
       await expect(sheet.locator('label').filter({ hasText: new RegExp(`^${label}$`) })
         .locator('..').getByRole('spinbutton')).toHaveValue(complete ? value : '');
@@ -199,12 +206,14 @@ test('[J-235] barcode scanner snapshots keep complete nutrition and raw metadata
   await save.tap();
   expect((await submitted).postDataJSON()).toEqual({
     name: 'E2E Raw  Draft', brand: 'Draft  Brand', barcode: raw.barcode.trim(),
-    unit: 'ml', is_temp: false, per100: { kcal: 123, protein: 4.5, carbs: 6.7, fat: 8.9 },
+    unit: 'ml', is_temp: false, high_quality_protein: true,
+    per100: { kcal: 123, protein: 4.5, carbs: 6.7, fat: 8.9 },
   });
   const response = await created;
   expect(response.status()).toBe(201);
   expect(await response.json()).toMatchObject({
     name: 'E2e raw draft', brand: 'Draft Brand', barcode: raw.barcode.trim(), unit: 'ml', is_temp: false,
+    high_quality_protein: true,
   });
   await expect(sheet.getByText('How much?', { exact: true })).toBeVisible();
   expect(writes).toBe(1);
@@ -322,14 +331,14 @@ test('[J-234] barcode results preserve typed metadata and change only the barcod
   // they do not claim to exercise camera decoding.
   const draft = {
     name: 'My typed name', brand: 'My typed brand', barcode: 'old-code',
-    unit: 'g' as const, is_temp: true,
+    unit: 'g' as const, is_temp: true, high_quality_protein: false,
     per100: { kcal: 100, protein: 1, carbs: 2, fat: 3 },
   };
   const original = structuredClone(draft);
   expect(barcodeFillReturnState({ kind: 'barcode-scanner-fill', returnTo: 'new', draftSoFar: draft }, 'new-code'))
     .toEqual({ kind: 'new-product', initial: { ...original, barcode: 'new-code' } });
 
-  const saved: Product = { ...draft, id: 12, is_temp: false };
+  const saved: Product = { ...draft, id: 12, is_temp: false, high_quality_protein: true };
   const entry: EntryWithMacros = {
     id: 34, product: saved, amount: 50, local_date: '2031-02-03', local_time: '12:30',
     tagged: true, group: null, macros: { kcal: 50, protein: 0.5, carbs: 1, fat: 1.5 },

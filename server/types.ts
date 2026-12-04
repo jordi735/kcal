@@ -145,6 +145,7 @@ export type ProductRow = {
   protein_per100: number;
   carbs_per100: number;
   fat_per100: number;
+  high_quality_protein: number;
   is_temp: number;
 };
 
@@ -164,13 +165,13 @@ export type ProductAdoptionResult = {
 export type ProductInsertBindings = [
   name: string, brand: string | null, unit: string, barcode: string | null,
   kcal: number, protein: number, carbs: number, fat: number,
-  isTemp: number, userId: number, createdAt: number,
+  highQualityProtein: number, isTemp: number, userId: number, createdAt: number,
 ];
 
 export type ProductUpdateBindings = [
   name: string, brand: string | null, unit: string, barcode: string | null,
   kcal: number, protein: number, carbs: number, fat: number,
-  userId: number, productId: number,
+  highQualityProtein: number, userId: number, productId: number,
 ];
 
 export type ProductPatch = Partial<Omit<UpdateProductBody, 'per100'>> & {
@@ -196,6 +197,7 @@ export type EntryJoinRow = {
   p_protein_per100: number;
   p_carbs_per100: number;
   p_fat_per100: number;
+  p_high_quality_protein: number;
   p_is_temp: number;
 };
 

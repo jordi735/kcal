@@ -73,7 +73,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-227 · Cancelling barcode scanning preserves a temporary product draft and its temporary status
 - J-228 · Cancelling barcode scanning preserves an edited product draft and its AmountPicker return destination
 - J-234 · Barcode results preserve typed metadata, temporary status and edit context while replacing only the barcode
-- J-235 · Barcode scanner snapshots keep complete nutrition and raw metadata, omit incomplete nutrition, and trim metadata only when submitting
+- J-235 · Barcode scanner snapshots keep the protein checkbox, complete nutrition and raw metadata, omit incomplete nutrition, and trim metadata only when submitting
 - J-256 · Real EAN-13 video decoding returns the exact barcode once and releases the camera before lookup completion
 - J-257 · Real UPC-A video decoding preserves its 12 digits, delivers one result, and releases the camera
 - J-258 · Cancelling a live barcode camera releases its track; reopening scans on a new stream and preserves the product draft
@@ -132,6 +132,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-167 · Goals saved on another device appear after reload through authoritative boot revalidation from `GET /settings`
 
 - J-225 · Goal boot revalidation and saves update cached goals without repeating day/week reads
+- J-547 · The daily protein toggle defaults to total protein, persists across reloads, syncs across tabs, and adds checked portions before rounding. Editing the checkbox updates logged portions while total protein and the goal stay the same
 
 # 7. Multi-select & bulk operations
 
@@ -182,7 +183,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 # 9. Cross-user catalog (barcode adopt)
 
 - J-034 · Barcoded product auto-adopts on tap from global search
-- J-035 · Adopt is idempotent on `(created_by, barcode)` (201 then 200)
+- J-035 · A fresh barcode adoption copies the protein classification. Repeated adoption reuses the caller's row and preserves its independent classification
 - J-036 · Non-barcoded products never appear in another user's global search
 - J-048 · `POST /products/adopt/:id` rejects a non-barcoded source row with 400 `not_adoptable`
 - J-049 · `POST /products/adopt/:id` rejects an unknown id with 404 `not_found`
@@ -281,8 +282,8 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-202 · Summaries support calendar boundaries and 366-day periods without truncating weight history to a page
 - J-203 · MCP product search matches owned saved foods by name and brand, preserves nutrition and units, and excludes temporary and cross-user products
 - J-204 · MCP product search defaults to 50 alphabetically ordered results with a continuation offset and supports narrowing the query
-- J-205 · MCP write scopes advertise both saved and one-off entry inputs and deny writes to read-only tokens
-- J-206 · MCP product creates and partial edits match REST and recalculate logged nutrition
+- J-205 · MCP tool discovery advertises saved and one-off entry inputs and protein classification. Read-only tokens cannot write
+- J-206 · MCP product creates and partial edits match REST, preserve omitted protein classification, support explicit true and false, and recalculate logged nutrition
 - J-207 · One-item MCP batch creation and entry update/delete match REST, hide and preserve app checkmarks, and preserve or dissolve groups
 - J-208 · MCP writes reject foreign and missing products and entries without mutation
 - J-209 · MCP write validation rejects malformed and unsupported inputs without mutation
@@ -298,9 +299,9 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-222 · MCP groups support existing temporary children and individual edits, dissolve below two members, and delete whole groups while preserving products
 - J-223 · MCP and REST enforce the UI amount minimum and allow fractional amounts above it; legacy reads remain available and REST preserves tag-only edits
 - J-224 · MCP blocks temporary-food reuse while preserving UI temporary-food creation and existing temporary log edits and deletion
-- J-535 · Mixed MCP meals log distinct temporary foods in order and keep them outside product discovery
-- J-536 · Invalid temporary batches roll back all rows and the same key can log fifty temporary foods
-- J-537 · Normalized temporary batches replay original snapshots and changed inputs conflict
+- J-535 · Mixed MCP meals log distinct temporary foods in order, carry their protein classification, and keep them outside product discovery
+- J-536 · Invalid temporary batches, including non-boolean protein classifications, roll back all rows and the same key can log fifty temporary foods
+- J-537 · Normalized temporary batches replay original snapshots, including the protein classification. Changed inputs conflict
 - J-538 · One-day and 31-day meal ranges each read entries and goal history once and match the individual diary days
 - J-539 · Ungrouping small and large groups reads the children once and returns their persisted, ungrouped state
 - J-261 · MCP includes breakfast, three wraps, and dinner regardless of app checkmarks and preserves day, week, and summary totals
@@ -322,8 +323,8 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 
 # 18. ChatGPT connection guide
 
-- J-262 · Opening and returning from the guide preserves a new product's raw metadata, unit and incomplete nutrition; completed values save correctly
-- J-263 · Opening and returning from the guide preserves a temporary product's raw metadata, unit and incomplete nutrition; the saved product remains temporary
+- J-262 · Opening and returning from the guide preserves a new product's raw metadata, unit, incomplete nutrition and protein checkbox. Completed values save correctly
+- J-263 · Opening and returning from the guide preserves a temporary product's raw metadata, unit, incomplete nutrition and protein checkbox. The saved product remains temporary
 - J-264 · Settings goals survive guide navigation, persist on Save and remain unchanged on Cancel
 - J-265 · The guide copies the production MCP URL and opens ChatGPT and official setup documentation in new tabs
 - J-266 · Clipboard denial shows a manual-copy fallback and leaves the server URL available
@@ -355,7 +356,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-333 · Batch logging preserves duplicate input order and group totals and replays the original logs
 - J-334 · Invalid batch members and bounds roll back all rows and failed attempts leave keys reusable
 - J-335 · Batch output validation rolls back the TEMP product, entries, group, and receipt before an identical retry succeeds
-- J-336 · Damaged or unsupported receipts fail closed without repeating creation
+- J-336 · Damaged or unsupported receipts, including malformed protein classifications, fail closed without repeating creation
 - J-337 · Concurrent creates share one receipt while another account can reuse the same key
 - J-338 · Dated goals and comparisons distinguish unknown history, missing logs, and zero-calorie logs
 - J-339 · Accounts without initialized goal history can read and create, and calendar overflow fails cleanly
@@ -363,7 +364,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-360 · MCP browses and paginates the complete owned saved library with stable name ties
 - J-361 · App and MCP product searches match literal symbols and Unicode name or brand casing
 - J-362 · Recent product pages use log creation time with stable ties and exclude unlogged or temporary foods
-- J-363 · Barcode lookup prefers the newest owned saved copy and returns safe shared templates without writes
+- J-363 · Barcode lookup prefers the newest owned saved copy and returns safe shared templates with their protein classification without writing
 - J-364 · Global search does not merge private IDs with real barcode strings
 - J-365 · Adoption skips owned temporary copies, rejects temporary sources, and preserves exact legacy source values with sequential reuse
 - J-366 · Product normalization is stable for Unicode expansions and enforces final stored length
@@ -409,7 +410,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 - J-426 · Portion increments stop at the maximum and blank Enter never logs food
 - J-430 · REST, MCP and the UI agree on half-calorie portion arithmetic
 - J-431 · Multiple fractional portions are summed before display rounding
-- J-432 · Product creation preserves baseline fingerprints and normalized-equivalent retries
+- J-432 · Product creation preserves baseline fingerprints and normalized-equivalent retries, including omitted versus false protein classification
 - J-433 · Pre-cleanup product receipts replay without recreating deleted foods
 - J-434 · Product and summary cleanup preserves published MCP schemas and discovery
 - J-435 · Summary output preserves unknown/zero goals, missing logs, legacy filtering and weights
@@ -419,7 +420,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 
 # 21. MCP v5 amounts, search and entry corrections
 
-- J-440 · V4 receipts replay through the amount rename after edits deletion and process restart
+- J-440 · V4 receipts replay through the amount rename, and pre-feature v5 product and inline TEMP receipts retain their snapshots after edits, deletion and process restart
 - J-450 · App and MCP search require every term across name and brand in any order
 - J-451 · Multi-term searches preserve literal punctuation and meaningful Unicode accents
 - J-452 · Token search filters before pagination and preserves alphabetical ID ties
@@ -464,7 +465,7 @@ Source-of-truth list of user flows covered by the Playwright e2e suite under `te
 # 24. Food cache refresh scope
 
 - J-497 · Product edits and deletes refresh only selected day, today, and the visible carousel window after zero, ten, or fifty week visits
-- J-498 · Retained historical days project product edits and deletion without resurrecting food rows or singleton groups
+- J-498 · Retained historical days project product edits and deletion into the high-quality protein total without resurrecting food rows or singleton groups
 - J-499 · Obsolete off-screen day and week responses neither retry nor resurrect a deleted product
 - J-500 · A delayed product completion refreshes the latest view and preserves a newer form draft
 - J-501 · Queued food writes wait for active refresh reads but do not wait for an obsolete historical response

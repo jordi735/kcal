@@ -26,6 +26,7 @@ export type NewProductBody = {
   unit: 'g' | 'ml';
   barcode: string | null;
   per100: Macros;
+  high_quality_protein?: boolean;
   is_temp: boolean;
 };
 
@@ -58,6 +59,7 @@ export type Product = {
   unit: 'g' | 'ml';
   barcode: string | null;
   per100: Macros;
+  high_quality_protein: boolean;
   is_temp: boolean;
   // Only set on /products/search rows — undefined elsewhere.
   is_mine?: boolean;
@@ -70,6 +72,7 @@ export type ProductTemplate = {
   unit: 'g' | 'ml';
   barcode: string | null;
   per100: Macros;
+  high_quality_protein: boolean;
 };
 
 export type BarcodeLookupResponse =

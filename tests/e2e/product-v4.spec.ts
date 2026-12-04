@@ -12,7 +12,7 @@ writeTest.use({ storageState: { cookies: [], origins: [] } });
 const NUTRITION = { kcal: 100, protein: 5, carbs: 10, fat: 3 };
 
 function saveProduct(request: APIRequestContext, token: string, name: string,
-  fields: Partial<Pick<Product, 'brand' | 'barcode' | 'unit' | 'is_temp'>> = {}) {
+  fields: Partial<Pick<Product, 'brand' | 'barcode' | 'unit' | 'is_temp' | 'high_quality_protein'>> = {}) {
   return rest<Product>(request, token, 'post', '/products', {
     name, brand: null, barcode: null, unit: 'g', is_temp: false, per100: NUTRITION, ...fields,
   });
@@ -91,10 +91,14 @@ test('[J-363] barcode lookup prefers the newest owned saved copy and returns saf
   try {
     const other = await freshUser(await context.newPage(), request, 'barcode-v4-other');
     const barcode = `000-v4-${account.user.id}`;
-    const shared = await saveProduct(request, other.token, 'Shared barcode food', { barcode, unit: 'ml', brand: 'Maker' });
+    const shared = await saveProduct(request, other.token, 'Shared barcode food', {
+      barcode, unit: 'ml', brand: 'Maker', high_quality_protein: true,
+    });
     await saveProduct(request, other.token, `Other private ${account.user.id}`);
     await saveProduct(request, account.token, 'Temporary barcode food', { barcode, is_temp: true });
-    const template = { name: shared.name, brand: shared.brand, barcode, unit: shared.unit, per100: shared.per100 };
+    const template = {
+      name: shared.name, brand: shared.brand, barcode, unit: shared.unit, per100: shared.per100, high_quality_protein: true,
+    };
     expect(await call(mcp, 'search_products', { barcode: ` ${barcode} ` })).toEqual({
       user_id: account.user.id, products: [], template, next_offset: null,
     });

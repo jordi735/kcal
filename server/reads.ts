@@ -26,6 +26,7 @@ export function rowToEntry(r: EntryJoinRow): EntryWithMacros {
         carbs: r.p_carbs_per100,
         fat: r.p_fat_per100,
       },
+      high_quality_protein: r.p_high_quality_protein === 1,
       is_temp: r.p_is_temp === 1,
     },
     amount: r.amount,
