@@ -19,10 +19,9 @@ using the committed lockfile before releasing an upgrade. Restore the matching
 manifest and lockfile together when rolling back an upgrade checkpoint.
 
 `@types/node` follows Node 24 rather than npm's newest Node declaration major.
-`@openai/codex` remains a development-only maintenance tool; normal app startup
-and tests do not require Codex authentication. Its review script is checked with
-shell syntax and CLI compatibility probes, without launching the autonomous
-editing loop as validation.
+The optional `scripts/review-e2e.sh` maintenance loop uses an authenticated Codex
+CLI installed on `PATH`. Validate the script with shell syntax and CLI
+compatibility checks.
 
 The backend launchers explicitly select development or production mode. The
 test harness selects test mode. Raw server execution defaults to production,

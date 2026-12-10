@@ -14,7 +14,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 STATE_DIR="/tmp/kcal-e2e-review"
-CODEX_BIN="$REPO_ROOT/node_modules/.bin/codex"
 
 if [[ "${1:-}" == "--reset" ]]; then
   rm -rf "$STATE_DIR"
@@ -24,8 +23,8 @@ fi
 
 cd "$REPO_ROOT"
 
-if [[ ! -x "$CODEX_BIN" ]]; then
-  echo "Codex CLI not found at $CODEX_BIN. Run npm ci first." >&2
+if ! CODEX_BIN=$(type -P codex); then
+  echo "Codex CLI not found on PATH. Install the standalone Codex CLI." >&2
   exit 1
 fi
 

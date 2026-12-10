@@ -8,9 +8,9 @@ The client uses Preact 11, Vite 8, and TypeScript with `strict`,
 `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and
 `verbatimModuleSyntax` enabled in `tsconfig.json`. The server uses Express 5,
 better-sqlite3, and tsx. Postmark sends email, and MCP serves ChatGPT and Codex
-connections. The @openai/codex development dependency powers the E2E
-review script only. A Playwright E2E suite exists; no unit-test or lint command
-exists, so do not invent one.
+connections. The optional E2E review script uses the Codex CLI on `PATH`.
+Use the Playwright E2E suite. The repo has no unit-test or lint command, so do
+not invent one.
 
 ================================================================================
 PRAGMATISM GATE — APPLIES TO EVERY FINDING IN BOTH PHASES

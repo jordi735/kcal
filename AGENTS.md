@@ -65,8 +65,8 @@ Run commands from the repository root.
 - `npm run icons` regenerates tracked PWA/social PNGs from `kcal-logo-blue.png`
   and requires ImageMagick's `convert`.
 - `./scripts/review-e2e.sh` runs the resumable Codex E2E-maintenance loop. It
-  requires the repository-local Codex CLI development dependency to be
-  authenticated; `--reset` clears only its `/tmp/kcal-e2e-review` state.
+  requires an authenticated Codex CLI on `PATH`. `--reset` clears only its
+  `/tmp/kcal-e2e-review` state.
 
 There is no configured lint, formatter, or unit-test command. Do not invent one
 in validation reports. The backend loads root `.env`; use `.env.example` as the
