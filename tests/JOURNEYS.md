@@ -148,7 +148,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 # 7. Multi-select & bulk operations
 
 - J-023 · Long-press on a row enters selection mode
-- J-024 · Tapping a second row adds it to the selection; SelectionBar sums kcal
+- J-024 · Tapping a second row shows combined calories and macros clear of the Group button, including on narrow phones
 - J-025 · Tapping an already-selected row deselects it
 - J-026 · Clear-selection button exits selection mode
 - J-027 · Multi-delete removes all selected rows

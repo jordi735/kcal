@@ -214,7 +214,8 @@ A zero-calorie entry counts as a [logged day](server/reads.ts) even without a do
 - Tap the body to edit an entry or expand a group. **Long-press to select.**
   Further body taps change the selection. Show a raised fill, a 3px accent
   edge and a [selection subtotal](src/components/SelectionBar.tsx) above the
-  dock. The leading circle still works independently.
+  dock. Let the subtotal wrap before it overlaps Group or the other
+  actions on narrow phones. The leading circle still works independently.
 - A check in Add Food means **logged today**, even when browsing another
   date. The product remains available to log again.
 

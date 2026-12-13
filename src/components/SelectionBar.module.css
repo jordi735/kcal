@@ -34,6 +34,7 @@
 
 .totals {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 4px;
 }
@@ -45,12 +46,13 @@
 }
 
 .kcalUnit {
+  margin-right: 6px;
   font-size: 11px;
   color: var(--fg-dimmer);
 }
 
-.macrosOffset {
-  margin-left: 6px;
+.macros {
+  flex-wrap: wrap;
 }
 
 .actions {
@@ -112,4 +114,10 @@
 
 .deleteBtn:active {
   transform: scale(0.98);
+}
+
+@media (max-width: 395px) {
+  .bar { padding-inline: 12px; }
+  .actions { gap: 4px; }
+  .tagBtn, .clearBtn, .deleteBtn { padding-inline: 10px; }
 }

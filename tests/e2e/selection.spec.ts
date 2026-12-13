@@ -72,6 +72,15 @@ test('[J-024] tap after long-press adds a second row; bar sums kcal AND macros',
   await expect(bar).toContainText('P30');
   await expect(bar).toContainText('C30');
   await expect(bar).toContainText('F6');
+
+  // The Group button must leave the entire subtotal readable on small phones.
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 640 });
+    const fat = await bar.getByText('F6', { exact: true }).boundingBox();
+    const group = await bar.getByRole('button', { name: 'Group 2 selected' }).boundingBox();
+    if (!fat || !group) throw new Error('Expected the fat subtotal and Group action');
+    expect(fat.x + fat.width, `subtotal at ${width}px`).toBeLessThanOrEqual(group.x);
+  }
 });
 
 test('[J-025] tapping an already-selected row deselects it', async ({ page }) => {

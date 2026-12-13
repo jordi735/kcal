@@ -77,7 +77,7 @@ export function SelectionBar({
         <div className={styles.totals}>
           <span className={`mono ${styles.kcal}`}>{Math.round(totals.kcal)}</span>
           <span className={`mono ${styles.kcalUnit}`}>kcal</span>
-          <MacroBreakdown macros={totals} className={styles.macrosOffset} />
+          <MacroBreakdown macros={totals} className={styles.macros} />
         </div>
       </div>
       <div className={styles.actions}>
