@@ -42,8 +42,4 @@ export type {
 
 import type { Macros } from '../shared/types.js';
 
-// Preserve the existing import surface while keeping runtime calculations in
-// the macro module.
-export { sumMacros } from './macros';
-
 export type Goals = Macros;

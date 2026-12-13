@@ -3,27 +3,9 @@ import { expect, test } from '@playwright/test';
 import { tokenFrom } from './auth-helpers';
 import { seedProductAndLog } from './helpers';
 
-// AddPicker search — server-side LIKE on (name, brand) + scope toggle (My
-// Library vs Global) + idle Recent/All sections + clear-X reset. Implementation:
-//   - AddPicker.tsx — debounced /products/search with optional &global=1
-//   - server/routes/products.ts — /products/search handler + scope gate
-//   - server/statements.ts — `searchOwn` (own only) vs blended `search`
-//
-// Coverage in this spec:
-//   J-118 — Clear-X resets q to '' and restores idle Recent/All
-//   J-119 — Default scope is My Library (no &global=1); Global re-queries
-//   J-120 — My Library hides barcoded cross-user; Global surfaces them
-//   J-121 — Section header pluralization "1 result" vs "2 results"
-//   J-122 — Idle list dedup: a logged product appears under Recent only
-//   J-123 — Search matches against `brand` LIKE pattern, not just `name`
-//   J-124 — addedProductIds CheckIcon also renders in search-results section
-//   J-125 — GET /products/search short-circuits empty/whitespace q to []
-//   J-126 — GET /products/search global flag is strict-equality '1'
-//   J-127 — Blended results sort caller's own row before another user's
-//
-// J-120 / J-126 / J-127 need a barcoded row owned by user B; auth.setup2.ts
-// wrote that token to user2.json. We seed via direct API as user B and drive
-// the spec as user A (default storageState) — same pattern as adopt.spec.ts.
+// AddPicker toggles between saved foods in My Library and a global catalog
+// that also exposes other accounts' saved foods with barcodes. Cross-account
+// cases seed a product as user B and exercise the picker as user A.
 
 test('[J-118] Clear-X resets the search query and restores the idle Recent/All view', async ({
   page,
@@ -100,11 +82,6 @@ test('[J-120] My Library scope hides barcoded cross-user rows; Global surfaces t
   page,
   request,
 }) => {
-  // statements.ts searchOwn filters strictly by created_by; its blended
-  // search opens up to barcoded cross-user rows via
-  // `created_by = ? OR barcode IS NOT NULL`. The scope toggle is the only path
-  // between them. Seed a barcoded row OWNED BY USER B and verify both sides
-  // of the gate as user A.
   const tokenB = tokenFrom(E2E_USER2_STATE);
   const barcode = `593${Date.now()}`;
   const name = `E2E SearchCross ${Date.now()}`;
@@ -126,9 +103,7 @@ test('[J-120] My Library scope hides barcoded cross-user rows; Global surfaces t
   const search = page.getByPlaceholder('Search products...');
   const picker = page.locator('.sheet').filter({ has: search });
 
-  // My Library scope: emptySearch fires because user B's row is filtered out
-  // by created_by. Negative-path scoped to button-role catches a regression
-  // where searchOwn lost its created_by filter.
+  // The other user's barcoded food stays hidden in My Library.
   await search.fill(name);
   await expect(page.getByText('not in your library yet.')).toBeVisible();
   await expect(picker.getByRole('button').filter({ hasText: name })).toHaveCount(0);
@@ -231,11 +206,8 @@ test('[J-122] Idle list dedup: a logged product appears under Recent only, never
 });
 
 test('[J-123] Search matches against brand, not just name', async ({ page, request }) => {
-  // statements.ts — both `searchOwn` and the blended `search` include
-  // `(name LIKE ? OR (brand IS NOT NULL AND brand LIKE ?))`. Mutation:
-  // dropping the brand branch would render zero results when searching by
-  // brand alone. API seed since the journey is server-side LIKE behavior,
-  // not the NewProductForm Brand input.
+  // The query occurs only in the brand. Literal matching must check both
+  // fields for each term before pagination.
   const tokenA = tokenFrom(E2E_USER_STATE);
   const brandUnique = `Zebra${Date.now()}`;
   const productName = `E2E BrandSearch ${Date.now()}`;
@@ -255,7 +227,7 @@ test('[J-123] Search matches against brand, not just name', async ({ page, reque
   await page.goto('/');
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
   // Searching by the brand alone — `productName` does NOT contain `brandUnique`,
-  // so a name-only LIKE branch wouldn't surface this row.
+  // so a name-only search wouldn't surface this row.
   await page.getByPlaceholder('Search products...').fill(brandUnique);
 
   const picker = page.locator('.sheet').filter({
@@ -318,19 +290,12 @@ test('[J-124] addedProductIds check icon also renders in search-results rows (pa
 test('[J-125] GET /products/search short-circuits empty / whitespace q to []', async ({
   request,
 }) => {
-  // products.ts — the route trims `q` and returns [] before ever
-  // touching SQL when it's empty. Mutation: dropping the early-return would
-  // feed pattern='%%' into LIKE and surface every product the user has —
-  // both a perf concern (full-table scan) and, on the global branch, a
-  // privacy-adjacent issue (pulls the entire cross-user catalog).
+  // An empty REST search returns no matches in either scope.
   const token = tokenFrom(E2E_USER_STATE);
   const cases = [
     '/products/search',
     '/products/search?q=',
     '/products/search?q=%20%20', // whitespace-only after URL decode
-    // Same short-circuit must apply on the global branch — products.ts orders
-    // q-trim BEFORE the global gate, so any of these stays []. A re-ordering
-    // mutation would break this.
     '/products/search?q=&global=1',
     '/products/search?global=1',
   ];
@@ -406,11 +371,8 @@ test('[J-126] GET /products/search global flag is strict-equality "1" (not truth
 test("[J-127] Blended search results sort the caller's own row before another user's (is_mine DESC)", async ({
   request,
 }) => {
-  // statements.ts — `ORDER BY is_mine DESC, name COLLATE NOCASE ASC`.
-  // Pick names so alphabetical alone would put user B's row first
-  // (`A ...` < `Z ...`); only the is_mine DESC clause can flip the order so
-  // user A's `Z ...` comes first. Mutation: dropping is_mine DESC → results
-  // alphabetize and the index assertion below fails.
+  // Choose names that sort B first alphabetically. Ownership takes
+  // precedence over the normalized name and ID tie-breakers.
   const tokenA = tokenFrom(E2E_USER_STATE);
   const tokenB = tokenFrom(E2E_USER2_STATE);
   // Names must round-trip unchanged through normalizeProductName (sentence

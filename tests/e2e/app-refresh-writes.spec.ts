@@ -1,6 +1,8 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { deferred, frame, readCycle, resume } from './app-refresh-helpers';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import type { EntryGroup, EntryWithMacros, Product } from '../../shared/types';
+import { CORE_READS, deferred, frame, readCycle, resume } from './app-refresh-helpers';
 import { seedProductAndLog, signInFresh } from './helpers';
+import { rest } from './mcp-helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -128,4 +130,89 @@ test('[J-249] deleting an entry during refresh cannot resurrect its row or week 
     week.first.release.resolve();
     week.second.release.resolve();
   }
+});
+
+async function seedGroup(page: Page, request: APIRequestContext) {
+  // Wednesday is today. Visit Tuesday before opening Monday so both a cached
+  // historical day and today would be caught by an over-broad reconciliation.
+  await page.clock.setFixedTime(new Date(2030, 0, 9, 12));
+  await readCycle(page, () => signInFresh(page, request, 'refresh-group'));
+  const token = await page.evaluate(() => localStorage.getItem('kcal_session_token')!);
+  const product = await rest<Product>(request, token, 'post', '/products', {
+    name: `Refresh food ${Date.now()}`, brand: null, barcode: null, unit: 'g', is_temp: false,
+    per100: { kcal: 400, protein: 10, carbs: 20, fat: 5 },
+  });
+  const entries: EntryWithMacros[] = [];
+  for (const amount of [100, 200]) {
+    entries.push(await rest<EntryWithMacros>(request, token, 'post', '/entries', {
+      product_id: product.id, amount, local_date: DATE, local_time: '12:30',
+    }));
+  }
+  const group = await rest<EntryGroup>(request, token, 'post', '/entries/groups', {
+    name: `Refresh group ${product.id}`, entry_ids: entries.map(entry => entry.id),
+  });
+  for (const name of ['T 8', 'M 7']) {
+    await readCycle(page, () => page.getByRole('button', { name, exact: true }).tap(), 2);
+  }
+  const parent = page.locator('.entry-group').filter({ hasText: group.name });
+  await expect(parent).toContainText('2 items');
+  await expect(page.getByText('1200 kcal', { exact: true })).toBeVisible();
+  return { group, parent, entries };
+}
+
+async function writeGroupDuringRefresh(page: Page, trigger: Locator, path: string) {
+  // Hold the real mutation before it reaches Express. The foreground cycle
+  // must apply the old group state before the write commits.
+  const started = deferred();
+  const release = deferred();
+  await page.route(`**${path}`, async route => {
+    started.resolve();
+    await release.promise;
+    await route.continue();
+  });
+  try {
+    await trigger.tap();
+    await started.promise;
+    await readCycle(page, () => resume(page), 6);
+    await expect(dayDot(page)).toHaveCSS('opacity', '0.5');
+
+    const reads: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (request.method() === 'GET' && CORE_READS.has(url.pathname)) reads.push(url.pathname + url.search);
+    });
+    const write = page.waitForResponse(`**${path}`);
+    const day = page.waitForResponse(DAY_URL);
+    release.resolve();
+    expect((await write).ok()).toBe(true);
+    const rows = await (await day).json() as EntryWithMacros[];
+    await frame(page);
+    expect(reads).toEqual([`/entries?date=${DATE}`]);
+    await expect(page.getByText('1200 kcal', { exact: true })).toBeVisible();
+    await expect(dayDot(page)).toHaveCSS('opacity', '0.5');
+    return rows;
+  } finally {
+    release.resolve();
+  }
+}
+
+test('[J-552] tagging a group during refresh reconciles only its day and preserves totals', async ({ page, request }) => {
+  const { group, parent, entries } = await seedGroup(page, request);
+  const tag = parent.getByRole('button', { name: `Mark ${group.name} as eaten`, exact: true });
+  const rows = await writeGroupDuringRefresh(page, tag, `/entries/groups/${group.id}/tagged`);
+  expect(rows).toEqual(entries.map(entry => ({ ...entry, tagged: true, group: { id: group.id, name: group.name } })));
+  await expect(parent.getByRole('button', { name: `Mark ${group.name} as not eaten`, exact: true }))
+    .toHaveAttribute('aria-pressed', 'true');
+});
+
+test('[J-553] ungrouping during refresh reconciles only its day and preserves both entries', async ({ page, request }) => {
+  const { group, parent, entries } = await seedGroup(page, request);
+  await parent.getByRole('button', { name: `Edit group ${group.name}`, exact: true }).tap();
+  const sheet = page.locator('.sheet');
+  const ungroup = sheet.getByRole('button', { name: 'Ungroup', exact: true });
+  const rows = await writeGroupDuringRefresh(page, ungroup, `/entries/groups/${group.id}`);
+  expect(rows).toEqual(entries);
+  await expect(sheet).toHaveCount(0);
+  await expect(parent).toHaveCount(0);
+  await expect(page.locator('.food-row')).toHaveCount(2);
 });

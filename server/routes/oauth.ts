@@ -52,7 +52,8 @@ if (env.PUBLIC_ORIGIN) {
     try {
       const request = pendingConsent(req, typeof req.query.request === 'string' ? req.query.request : '');
       const client = await oauthProvider.clientsStore.getClient(request.client_id);
-      const user = statements.users.selectEmailById.get(req.userId!) as { email: string };
+      const user = statements.users.selectEmailById.get(req.userId!);
+      if (user === undefined) throw new Error('Missing consent account');
       const result: OAuthConsent = {
         client_name: client?.client_name ?? 'MCP client',
         redirect_host: new URL(request.redirect_uri).host, email: user.email,

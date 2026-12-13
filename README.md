@@ -1,15 +1,18 @@
 # kcal
 
 A food, nutrition, and weight tracker built with Preact, Express, and SQLite.
-The app also exposes a scoped MCP connection for ChatGPT.
+The app also exposes a scoped MCP connection for ChatGPT and Codex.
 
 ## Local development
 
-Use Node.js 24 and install the committed dependency tree with `npm ci`. Copy `.env.example`
-to `.env` and fill in the required settings; never commit credentials. Keep
-`PORT=3000` for the development API.
+Use Node.js 24 and install the committed dependency tree with `npm ci`. For
+local development, copy [the environment example](.env.example) to `.env`
+and fill in the required settings. Keep credentials out of version control.
+Use `PORT=3000` for the development API.
+Sign-in sends real email through Postmark even when debug logging is enabled.
+Leave `PUBLIC_ORIGIN` blank to run without OAuth and MCP.
 
-Run these in separate terminals:
+Run Express and Vite in separate terminals.
 
 ```sh
 npm run server:dev
@@ -19,13 +22,15 @@ npm run dev
 Vite serves the app on `http://localhost:5173` and proxies API requests to Express.
 For the production topology, `npm start` builds the frontend and starts Express,
 which serves both the app and API on the configured port.
-Use `npm ci --include=dev` when installing a release: the current build/start
-workflow needs development tooling, including `tsx`. Keep the committed
-lockfile with the release rather than resolving dependencies on each startup.
+Install a release with `npm ci --include=dev`. Both the build and startup
+require development tooling, including `tsx`. Keep the committed lockfile with
+the release.
 
 ## Checks
 
-Before the first E2E run, install Chromium with `npx playwright install chromium`.
+The checks and Playwright suite run without a local `.env` or real Postmark
+credentials. Install the matching browser with `npx playwright install chromium`
+before the first run and after upgrading Playwright.
 
 ```sh
 npm run check
@@ -36,7 +41,8 @@ npm test
 `check` runs the frontend, backend, and test TypeScript checks and validates the
 journey catalogue against discovered Playwright test titles. It does not execute
 the tests. `npm test` builds the production app and starts a fresh test backend.
-Run Playwright commands sequentially: they share port 3001 and
+To run one spec, use `npx playwright test tests/e2e/sheet.spec.ts`. Run
+Playwright commands sequentially because they share port 3001 and
 `/tmp/kcal-e2e.db`, which is reset before each run.
 
 ## Project guidance

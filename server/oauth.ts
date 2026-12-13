@@ -10,7 +10,7 @@ import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, Inv
 import { db } from './db.js';
 import { env } from './env.js';
 import { statements } from './statements.js';
-import type { OAuthGrantRow, OAuthRequestRow, OAuthTokenRow } from './types.js';
+import type { OAuthGrantRow, OAuthRequestRow } from './types.js';
 
 export const MCP_SCOPE = 'kcal:read';
 export const MCP_WRITE_SCOPE = 'kcal:write';
@@ -62,7 +62,7 @@ function cleanup(): void {
 
 const clientsStore: OAuthRegisteredClientsStore = {
   getClient(clientId) {
-    const row = sql.client.get(clientId) as { metadata: string } | undefined;
+    const row = sql.client.get(clientId);
     return row ? JSON.parse(row.metadata) as OAuthClientInformationFull : undefined;
   },
   registerClient(metadata) {
@@ -100,7 +100,7 @@ const clientsStore: OAuthRegisteredClientsStore = {
 };
 
 function codeRequest(clientId: string, code: string): OAuthRequestRow {
-  const row = sql.code.get(clientId, hash(code), Date.now()) as OAuthRequestRow | undefined;
+  const row = sql.code.get(clientId, hash(code), Date.now());
   if (!row || row.user_id === null) throw new InvalidGrantError('Invalid or expired authorization code');
   return row;
 }
@@ -171,7 +171,7 @@ export const oauthProvider: OAuthServerProvider = {
     if (resource !== undefined) checkResource(resource);
     if (!client.grant_types?.includes('refresh_token')) throw new InvalidGrantError('Refresh is not enabled');
     const tokens = db.transaction(() => {
-      const row = sql.token.get(hash(refreshToken)) as OAuthTokenRow | undefined;
+      const row = sql.token.get(hash(refreshToken));
       if (!row || row.kind !== 'refresh' || row.client_id !== client.client_id
         || row.revoked || row.expires_at <= Date.now() || row.token_expires_at <= Date.now()
         || row.resource !== MCP_RESOURCE) {
@@ -196,7 +196,7 @@ export const oauthProvider: OAuthServerProvider = {
     return tokens;
   },
   async verifyAccessToken(token): Promise<AuthInfo> {
-    const row = sql.token.get(hash(token)) as OAuthTokenRow | undefined;
+    const row = sql.token.get(hash(token));
     if (!row || row.kind !== 'access' || row.revoked || row.token_expires_at <= Date.now()
       || row.expires_at <= Date.now() || row.resource !== MCP_RESOURCE
       || row.token_scopes.split(' ').some((scope) => !row.scopes.split(' ').includes(scope))) {
@@ -209,7 +209,7 @@ export const oauthProvider: OAuthServerProvider = {
     };
   },
   async revokeToken(client: OAuthClientInformationFull, request: OAuthTokenRevocationRequest) {
-    const row = sql.token.get(hash(request.token)) as OAuthTokenRow | undefined;
+    const row = sql.token.get(hash(request.token));
     if (row?.client_id === client.client_id) sql.revokeGrant.run(client.client_id, row.id);
   },
 };
@@ -217,7 +217,7 @@ export const oauthProvider: OAuthServerProvider = {
 export function pendingConsent(req: Request, id: string): OAuthRequestRow {
   const browser = browserCookie(req);
   const row = NONCE_RE.test(id) && browser
-    ? sql.pendingRequest.get(hash(id), hash(browser), Date.now()) as OAuthRequestRow | undefined
+    ? sql.pendingRequest.get(hash(id), hash(browser), Date.now())
     : undefined;
   if (!row) throw new InvalidRequestError('This connection request has expired. Start again from your client.');
   return row;

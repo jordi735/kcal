@@ -1,5 +1,6 @@
 // Read-only MCP tools. Their account comes from verified OAuth credentials.
 
+import { sumMacros } from '../../shared/macros.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_PRODUCT_BARCODE_LENGTH, MAX_PRODUCT_SEARCH_QUERY_LENGTH } from '../../shared/constraints.js';
@@ -8,7 +9,7 @@ import { resolveGoals } from '../../shared/goals.js';
 import { readGoalHistory } from '../goals.js';
 import { lookupBarcode, searchProductPage } from '../products.js';
 import {
-  readDailyTotals, readDayEntries, readEntriesByDate, readSummary, readWeightPage, sumMacros,
+  readDailyTotals, readDayEntries, readEntriesByDate, readSummary, readWeightPage,
 } from '../reads.js';
 import type {
   McpDayResult, McpMealsResult, McpProductSearchResult, McpSummaryResult, McpWeekResult, McpWeighinsResult,

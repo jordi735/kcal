@@ -7,6 +7,21 @@ export type EntryCache = {
   loadedDates: Set<string>;
 };
 
+export function insertEntry(entries: readonly EntryWithMacros[], created: EntryWithMacros): EntryWithMacros[] {
+  if (entries.some(entry => entry.id === created.id)) return [...entries];
+  return [...entries, created].sort((a, b) => a.id - b.id);
+}
+
+export function removeEntry(
+  entries: readonly EntryWithMacros[],
+  id: number,
+  dissolvedGroupId: number | null,
+): EntryWithMacros[] {
+  const retained = entries.filter(entry => entry.id !== id);
+  if (dissolvedGroupId === null) return retained;
+  return retained.map(entry => entry.group?.id === dissolvedGroupId ? { ...entry, group: null } : entry);
+}
+
 // Derivation eligibility comes from the calling mutation's loaded-date snapshot.
 // Keep it explicit so a day loaded during a request does not change that policy.
 export function updateCachedDay(

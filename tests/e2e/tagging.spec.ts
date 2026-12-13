@@ -20,7 +20,7 @@ import { seedProductAndLog } from './helpers';
 const MACROS = { kcal: '100', protein: '10', carbs: '10', fat: '2' };
 
 test('[J-031] dot toggle flips aria-pressed both ways', async ({ page }) => {
-  const name = 'E2E Tag Toggle';
+  const name = `E2E Tag Toggle ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -35,7 +35,7 @@ test('[J-031] dot toggle flips aria-pressed both ways', async ({ page }) => {
 });
 
 test('[J-032] tagged state persists across reload', async ({ page }) => {
-  const name = 'E2E Tag Persist';
+  const name = `E2E Tag Persist ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -60,7 +60,7 @@ test('[J-032] tagged state persists across reload', async ({ page }) => {
 });
 
 test('[J-033] aria-label flips with tagged state', async ({ page }) => {
-  const name = 'E2E Tag Aria';
+  const name = `E2E Tag Aria ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -166,7 +166,7 @@ test('[J-151] dot tap does not change MacroSummary kcal totals', async ({ page }
   // would shift these numbers; this test pins the invariant. Other tests in
   // this spec have already seeded entries for today, so we snapshot the
   // MacroSummary's text BEFORE tap and assert it is byte-identical after.
-  const name = 'E2E Tag Macros';
+  const name = `E2E Tag Macros ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '200');
 
@@ -199,7 +199,7 @@ test('[J-152] tagged flag survives an amount edit', async ({ page }) => {
   // and rowToEntry maps r.tagged === 1 back into the response. A mutation
   // that re-derived `tagged: false` after amount-edit (or that mismapped the
   // column) would land here.
-  const name = 'E2E Tag Survives';
+  const name = `E2E Tag Survives ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -269,7 +269,7 @@ test('[J-154] dot tap issues exactly one PATCH per toggle (not two)', async ({ p
   // network-counter test pins that the dot is a one-PATCH-per-tap surface
   // and that a regression doubling the request (or duplicating the loop
   // body) lands red.
-  const name = 'E2E Tag Counter';
+  const name = `E2E Tag Counter ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 

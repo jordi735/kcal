@@ -1,6 +1,5 @@
-import { E2E_DATABASE_PATH } from './test-config';
+import { withTestDb } from './test-db';
 import { expect } from '@playwright/test';
-import Database from 'better-sqlite3';
 import { runServerFixture } from './server-fixture';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,11 +17,6 @@ const NUTRITION = { kcal: 200, protein: 10, carbs: 20, fat: 5 };
 const ZERO = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
 const DATE = '2024-02-29';
 const FOOD = { name: 'Receipt food', unit: 'g', per100: NUTRITION };
-function editFixture(edit: (db: Database.Database) => void) {
-  const db = new Database(E2E_DATABASE_PATH);
-  try { edit(db); } finally { db.close(); }
-}
-
 // Use the SDK directly here: the fixture convenience helper supplies fresh keys.
 test('[J-330] all MCP creates require bounded valid operation keys and singular logging is removed', async ({ page, mcp }) => {
   await page.close();
@@ -125,14 +119,14 @@ test('[J-334] invalid batch members and bounds roll back all rows and failed att
 test('[J-335] batch output validation rolls back entries group and receipt before identical retry succeeds', async ({ page, mcp, account }) => {
   const product = (await call<McpProductCreateResult>(mcp, 'create_product', FOOD)).product;
   await page.close();
-  editFixture((db) => { db.prepare('UPDATE products SET kcal_per100 = ? WHERE created_by = ? AND id = ?').run(1e308, account.user.id, product.id); });
+  withTestDb((db) => { db.prepare('UPDATE products SET kcal_per100 = ? WHERE created_by = ? AND id = ?').run(1e308, account.user.id, product.id); });
   const input = { idempotency_key: `output:${account.user.id}`, entries: [
     { temp_product: FOOD, amount: 1000 }, { product_id: product.id, amount: 1000 },
   ], local_date: DATE, local_time: '12:00', group_name: 'Must roll back' };
   const before = storedRecords();
   await reject(mcp, 'create_entries', input, 'write_failed');
   expect(storedRecords()).toEqual(before);
-  editFixture((db) => { db.prepare('UPDATE products SET kcal_per100 = ? WHERE created_by = ? AND id = ?').run(200, account.user.id, product.id); });
+  withTestDb((db) => { db.prepare('UPDATE products SET kcal_per100 = ? WHERE created_by = ? AND id = ?').run(200, account.user.id, product.id); });
   const created = await call<McpEntriesCreateResult>(mcp, 'create_entries', input);
   expect(created.entries).toHaveLength(2);
   expect(created.entries.map((entry) => entry.product.is_temp)).toEqual([true, false]);
@@ -146,12 +140,12 @@ test('[J-336] damaged or unsupported receipts fail closed without repeating crea
   await page.close();
   const invalidQuality = { ...created, product: { ...created.product, high_quality_protein: null } };
   for (const snapshot of ['{broken', JSON.stringify(invalidQuality)]) {
-    editFixture((db) => { db.prepare('UPDATE mcp_creation_receipts SET result_json = ? WHERE user_id = ? AND idempotency_key = ?').run(snapshot, account.user.id, input.idempotency_key); });
+    withTestDb((db) => { db.prepare('UPDATE mcp_creation_receipts SET result_json = ? WHERE user_id = ? AND idempotency_key = ?').run(snapshot, account.user.id, input.idempotency_key); });
     const before = storedRecords();
     await reject(mcp, 'create_product', input, 'idempotency_replay_unavailable');
     expect(storedRecords()).toEqual(before);
   }
-  editFixture((db) => {
+  withTestDb((db) => {
     db.prepare('UPDATE mcp_creation_receipts SET schema_version = ?, result_json = ? WHERE user_id = ? AND idempotency_key = ?')
       .run(999, JSON.stringify(created), account.user.id, input.idempotency_key);
   });
@@ -194,7 +188,7 @@ test('[J-338] dated goals and comparisons distinguish unknown history missing lo
   await page.close();
   const firstGoals = { kcal: 2000, protein: 100, carbs: 200, fat: 60 };
   const laterGoals = { kcal: 2400, protein: 120, carbs: 240, fat: 80 };
-  editFixture((db) => {
+  withTestDb((db) => {
     const insert = db.prepare('INSERT INTO goal_history (user_id, effective_date, kcal, protein, carbs, fat, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0)');
     for (const [date, goals] of [['2000-01-02', firstGoals], ['2000-01-04', laterGoals]] as const) insert.run(account.user.id, date, goals.kcal, goals.protein, goals.carbs, goals.fat);
   });
@@ -223,7 +217,7 @@ test('[J-338] dated goals and comparisons distinguish unknown history missing lo
 
 test('[J-339] accounts without initialized goal history can read and create and calendar overflow fails cleanly', async ({ page, mcp, account }) => {
   await page.close();
-  editFixture((db) => { db.prepare('DELETE FROM goal_history WHERE user_id = ?').run(account.user.id); });
+  withTestDb((db) => { db.prepare('DELETE FROM goal_history WHERE user_id = ?').run(account.user.id); });
   const created = await call<McpProductCreateResult>(mcp, 'create_product', FOOD);
   await call(mcp, 'create_entries', { entries: [{ product_id: created.product.id, amount: 100 }], local_date: DATE, local_time: '12:00' });
   expect((await call<McpDayResult>(mcp, 'get_day', { date: DATE })).daily_goals).toBeNull();

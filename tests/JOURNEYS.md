@@ -15,7 +15,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-002 · Sign out clears the server session and returns to Login
 - J-003 · Wrong code shows error and keeps user on the code step
 - J-004 · Five wrong codes lock the input and reset to the email step
-- J-005 · Requesting a new code invalidates the previous one
+- J-005 · After a resend, the previous digits are rejected and the distinct replacement signs the user in
 - J-006 · Unknown email reaches the code screen (no enumeration leak)
 - J-007 · Malformed email disables the "Send sign-in code" button
 - J-052 · Code auto-submits at exactly 6 digits, never at 5 (boundary)
@@ -65,7 +65,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-067 · Edit-mode `PUT /products/:id` rejects kcal > 2000 cap; form stays open
 - J-068 · `PUT /products/:id` with unknown id returns 404 `not_found`
 - J-069 · `PUT /products/:id` with malformed id (zero, negative, non-numeric) returns 400 `invalid_id`
-- J-074 · Cancel in product-edit form returns to AmountPicker without issuing a PUT
+- J-074 · Cancelling Edit Product returns to an interactive amount editor without issuing a PUT
 - J-086 · NewProductForm Save & Continue is disabled until name and all four macros are filled (and re-disables when any one is cleared)
 - J-109 · Unit toggle to "ml" flips the macro-card label to "Per 100ml" and the saved product round-trips through `/products/all` with `unit: "ml"`
 - J-110 · The saved brand appears as "Atlas Farms" in FoodRow and "ATLAS FARMS" in AddPicker
@@ -84,6 +84,8 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-256 · Real EAN-13 video decoding returns the exact barcode once and releases the camera before lookup completion
 - J-257 · Real UPC-A video decoding preserves its 12 digits, delivers one result, and releases the camera
 - J-258 · Cancelling a live barcode camera releases its track; reopening scans on a new stream and preserves the product draft
+- J-549 · Cancelling while the decoder loads avoids camera access until the scanner reopens
+- J-550 · A failed decoder download explains recovery and preserves the product draft
 - J-259 · Denied camera permission shows the scanner error and closes back to Add Food
 - J-260 · A missing camera shows the scanner error and closes back to Add Food
 
@@ -110,7 +112,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-089 · `-` button in AmountPicker decreases amount by 10 and updates portion nutrition and the daily projection
 - J-090 · `-` button in AmountPicker clamps amount at 1 (cannot go to 0 or below)
 - J-091 · Quick-value pill tap in AmountPicker sets amount and updates portion nutrition and the daily projection
-- J-092 · Recent amount replace the default quick row and update portion nutrition separately from the existing daily total
+- J-092 · Recent amounts replace the default quick row and update portion nutrition separately from the existing daily total
 - J-093 · Add-mode AmountPicker shows the pencil (`Edit product`, escalation to product-edit) but hides the trash (`Delete entry` is edit-only)
 - J-094 · Protein/carbs/fat GoalRow projections render with one-decimal formatting (not integer)
 - J-168 · Future-day entries stay in insertion order: a pre-log remains above next-morning and later additions before and after reload
@@ -139,6 +141,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-167 · Goals saved on another device appear after reload through authoritative boot revalidation from `GET /settings`
 
 - J-225 · Goal boot revalidation and saves update cached goals without repeating day/week reads
+- J-554 · Macro percentages stay nonnegative when two shares round up and all three are zero for an empty split
 - J-547 · The daily protein toggle defaults to total protein, persists across reloads, syncs across tabs, and adds checked portions before rounding. Editing the checkbox updates logged portions while total protein and the goal stay the same
 
 # 7. Multi-select & bulk operations
@@ -182,7 +185,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-033 · Dot `aria-label` flips between "Mark as eaten" and "Mark as not eaten"
 - J-149 · `PATCH /entries/:id` rejects non-boolean `tagged` (`'true'` / `1` / `null`) with 400 `invalid_entry`
 - J-150 · `PATCH /entries/:id` from another user returns 404 `not_found` and never flips the owner's flag (per-user isolation)
-- J-151 · Dot tap does not change MacroSummary kcal totals (`tagged` is purely a UI marker; macros come from amount × per100)
+- J-151 · Tagging an entry leaves its contribution to daily calories unchanged (`amount × per100 / 100`)
 - J-152 · Tagged flag survives an amount edit (amount-only PATCH must not clear `tagged`)
 - J-153 · Two rows tag/untag independently (per-row state isolation; no shared mutation)
 - J-154 · Dot tap issues exactly one PATCH per toggle (network counter; `App.onMarkTagged` skip-when-equal guard)
@@ -204,7 +207,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-120 · "My Library" scope hides barcoded cross-user rows; toggling to "Global" surfaces them
 - J-121 · Search section header pluralizes "1 result" / "2 results" based on the result count
 - J-122 · Idle list dedup: a logged product appears under "Recent" only, never under "All"
-- J-123 · `/products/search` matches against `brand` LIKE pattern, not just `name`
+- J-123 · A literal brand match finds a product even when its name does not contain the query
 - J-124 · `addedProductIds` CheckIcon also renders next to today-logged products in the search-results section (parity with idle Recent)
 - J-125 · `GET /products/search` short-circuits an empty / whitespace-only `q` to `[]`, regardless of the `global` flag
 - J-126 · `GET /products/search` `global` flag is strict-equality `'1'`: any other value (`true`, `0`, missing) keeps default My Library scope
@@ -217,7 +220,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-039 · Drag starting on an input is ignored; sheet stays open
 - J-046 · Swipe-down on a stacked sheet (NewProductForm over AddPicker) clears the whole stack to none
 - J-142 · Backdrop tap dismisses the sheet (`registerClose` is wired to `requestDismiss`, not `requestClose`)
-- J-143 · Cancel button on stacked NewProductForm back-navs to AddPicker (`onClose` route — distinct from gesture/backdrop dismiss)
+- J-143 · Cancel on New Product returns to Add Food with a tappable backdrop
 - J-144 · Backdrop tap on a stacked sheet clears the whole stack to none (`onDismiss` route — counterpart to J-046's drag, ruling out the back-nav outcome)
 - J-145 · Drag exactly 80 px dismisses (`>=` boundary; mutation guard for `>` vs `>=`)
 - J-146 · Drag exactly 79 px snaps back (symmetric pin for the threshold)
@@ -246,14 +249,14 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-095 · Enter on empty AmountPicker input is a no-op (sheet stays open; no entry mutated; input remains alive)
 - J-096 · Enter on invalid email is a no-op (still on email step; submit button stays disabled; no `/auth/request-code` request)
 
-# 14. Modal-hijack guard (flowGenRef race)
+# 14. Pending saves and modal dismissal
 
-- J-047 · `onProductSave`: dismiss while `POST /products` is in-flight does NOT pop AmountPicker after the response lands
-- J-113 · `onProductSave`: without dismissal, AmountPicker DOES open after a slow `POST /products` resolves (positive control for J-047 — pins the comparator direction)
-- J-114 · `onProductSave`: dismiss mid-save followed by a server 500 suppresses the error toast (catch-branch `flowGenRef` gate)
-- J-115 · `onPick`: dismiss while `POST /products/adopt/:id` is in-flight does NOT pop AmountPicker after the response lands
-- J-116 · `onPick`: dismiss mid-adopt followed by a server 500 suppresses the error toast (catch-branch `flowGenRef` gate)
-- J-117 · `onProductSave`: without dismissal, a server 500 DOES surface the error toast and leaves the form mounted for retry (positive control for J-114 — pins the catch-branch comparator)
+- J-047 · A delayed product save cannot reopen the amount picker after dismissal
+- J-113 · A delayed product save opens the amount picker when the form remains open
+- J-114 · A failed product save shows no error after the form was dismissed
+- J-115 · A delayed adoption cannot reopen the amount picker after dismissal
+- J-116 · A failed adoption shows no error after the picker was dismissed
+- J-117 · A failed product save shows an error and keeps the open form available for retry
 
 - J-230 · A replacement error receives its full notification lifetime
 
@@ -269,6 +272,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-215 · Touch checkboxes toggle independently, persist all four combinations in history and edits, reset for new dates, and discard cancelled edits
 - J-216 · Weight API supplies omitted checkbox defaults, preserves omitted flags on edits, and rejects non-boolean values without partial writes
 - J-217 · Weight checkbox migration backfills every owner with Peed true and Pooped false, preserves legacy records and notes, and enforces defaults and constraints
+- J-551 · A failed weigh-in readback rolls back the insert or edit and allows the requested date to be retried
 
 # 16. MCP and OAuth
 
@@ -327,6 +331,8 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-247 · A newer foreground goals read supersedes an older response
 - J-248 · A successful local entry write survives older in-flight day and week responses and retries affected reads
 - J-249 · Deleting an entry during a refresh cannot resurrect its row or week progress
+- J-552 · A group checkmark change overlapping a refresh reconciles only the group's day and preserves totals
+- J-553 · Ungrouping during a refresh reconciles only the group's day, preserving individual entries and totals
 
 # 18. ChatGPT connection guide
 
@@ -386,7 +392,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-385 · Auth limits enforce cooldown and independent email/IP budgets with expiry
 - J-386 · REST rejects overflowing amounts and impossible new food and weight dates
 - J-387 · Initialization racing a save preserves new goals, ignores client effective dates, and login compatibility reads current history
-- J-388 · Server-clock goal dates honor timezone boundaries and DST, unchanged saves stay sparse, zero goals remain valid, and backward travel is rejected
+- J-388 · Goal dates honor timezone boundaries and DST, unchanged saves reuse a single history read, zero goals remain valid, and backward travel is rejected even for unchanged goals
 
 # 20. Verified consistency fixes
 
@@ -412,8 +418,8 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-421 · Search failures preserve query and scope without showing unrelated results
 - J-422 · Partial library failures retain usable sections and recover on Retry
 - J-423 · Failed foreground searches retain only matching cached results
-- J-424 · Oversized portions cannot submit by button; corrected decimals remain valid
-- J-425 · Oversized portions cannot submit with Enter; the exact maximum remains valid
+- J-424 · A button tap rejects amounts outside the allowed range and preserves the input for a decimal correction
+- J-425 · Invalid amounts contribute zero to the preview and cannot submit with Enter. The exact maximum is valid
 - J-426 · Portion increments stop at the maximum and blank Enter never logs food
 - J-430 · REST, MCP and the UI agree on half-calorie portion arithmetic
 - J-431 · Multiple fractional portions are summed before display rounding
@@ -424,6 +430,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-436 · Old entry receipts retain their original floating-point snapshots after resource deletion
 - J-437 · Instrumented MCP summaries read daily aggregates, goal history and weights once each
 - J-438 · Product validation preserves separate raw-length and normalized-length diagnostics
+- J-555 · Oversized Unicode barcodes fail before storage and the corrected product can reuse the same idempotency key
 
 # 21. MCP v5 amounts, search and entry corrections
 
@@ -445,6 +452,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-468 · Time and same-unit food corrections preserve an untouched legacy amount
 - J-469 · Amount-only correction preserves an untouched invalid legacy clock time
 - J-470 · Dismissing a product form wins over a save completed during its closing fade
+- J-548 · An entry correction below 1 stays editable and sends no change until a valid amount is supplied
 - J-480 · REST and MCP use amount for g and ml and reject legacy grams inputs
 - J-481 · Food and clock corrections preserve grouped entry identity and update all nutrition reads
 - J-482 · Cross-unit food replacements require an explicit amount and reject atomically
@@ -480,13 +488,46 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-503 · Pure product cache transforms protect newer snapshots, partial-day totals, and complete group membership
 - J-504 · Committed product refresh failures preserve drafts, release queued writes, and recover without resubmission
 
+# 25. Security hardening
+
+- J-505 · Login bounds raw and normalized UTF-8 email length before issuing codes
+- J-506 · REST search caps raw queries at 512 UTF-16 code units and MCP at 512 Unicode code points
+- J-507 · Group creation caps membership without stranding larger stored groups
+- J-508 · Email and search controls enforce bounds for keyboard and injected input
+- J-509 · Oversized selections retain their rows and show the existing notification
+- J-510 · Guesses without an issued code cannot spend the account verification allowance
+- J-511 · Failed delivery and unverified sign-in requests do not create permanent accounts
+- J-512 · Failed delivery invalidates only its own issued code across overlapping resends
+- J-513 · Source quotas are reserved once before malformed auth JSON is parsed
+- J-514 · IPv6 subnet aliases and mapped IPv4 share source quotas with independent adjacent subnets
+- J-515 · Code attempts and resend budgets remain bounded while expired codes cannot poison a fresh login
+- J-516 · Failed session creation rolls back a new account without resurrecting its consumed code
+- J-520 · HTTP parsers reject compressed and oversized requests while retaining availability
+- J-521 · Patched compressed-body parsing survives trailing decoder errors in an isolated process
+- J-522 · MCP bounds validation work before mutation and accepts the maximum valid batch
+- J-523 · Production and development test mode are rejected before creating the database
+- J-524 · Missing or blank application mode defaults to production and unknown modes are rejected
+- J-525 · Production debug remains unavailable even to an explicitly allowlisted caller
+- J-526 · Production debug-level email logs omit the live sign-in code while delivery succeeds
+- J-527 · Parser, authorization, and unknown-API errors retain privacy and security headers
+- J-528 · Credential and authenticated responses are not stored while static cache policies remain intact
+- J-529 · Unexpected failures return a generic error, omit sensitive diagnostics, and preserve later requests
+- J-530 · Replacing the session releases a live camera before passive cleanup and suppresses later decoding
+- J-531 · Production CSP hashes the served bootstrap and preserves every palette before app execution
+- J-532 · CSP mode defaults enforce outside development and production cannot disable protection
+- J-533 · Enforced CSP blocks unauthorized inline scripts, event handlers and eval
+- J-534 · The clean production build contains no source maps or source-map references
+- J-540 · Existing app bearers survive hashing migration and repeated process restarts
+- J-541 · New app sessions persist only hashes and stored credentials cannot authenticate
+- J-542 · Logout revokes only the presented bearer after migration regardless of body-selected tokens
+- J-543 · Hashing preserves active session metadata and accounts while retaining expired-session cleanup
+- J-544 · A partially failing session-hash migration rolls back schema data and its marker before recovery
+- J-545 · Bind addresses accept IP literals and reject invalid values before database creation
+- J-546 · Configured loopback binding is used while unset and blank retain Node defaults
+
 # Verification
 
-Run from the repo root:
-
-```bash
-npm run check:journeys
-```
+Run `npm run check:journeys` from the repository root.
 
 The checker uses Playwright's actual discovered test and setup titles, including
 parameterized cases. It requires a journey prefix and description on every title,
@@ -497,46 +538,3 @@ catalog entries. Discovery errors and empty reports fail the check.
 This command does not build the app, start the test server, run setup, or execute
 tests. Run the suite to verify the assertions themselves. `npm run check` combines
 this catalog check with all three TypeScript checks.
-
-## Security hardening
-
-- J-505 · Login bounds raw and normalized UTF-8 email length before issuing codes
-- J-506 · REST and MCP searches enforce the raw query-length boundary
-- J-507 · Group creation caps membership without stranding larger stored groups
-- J-508 · Email and search controls enforce bounds for keyboard and injected input
-- J-509 · Oversized selections retain their rows and show the existing notification
-- J-520 · HTTP parsers reject compressed and oversized requests while retaining availability
-- J-521 · Patched compressed-body parsing survives trailing decoder errors in an isolated process
-- J-522 · MCP bounds validation work before mutation and accepts the maximum valid batch
-
-- J-510 · Guesses without an issued code cannot spend the account verification allowance
-- J-511 · Failed delivery and unverified sign-in requests do not create permanent accounts
-- J-512 · Failed delivery invalidates only its own issued code across overlapping resends
-
-- J-513 · Source quotas are reserved once before malformed auth JSON is parsed.
-- J-514 · IPv6 subnet aliases and mapped IPv4 share source quotas with independent adjacent subnets.
-- J-515 · Code attempts and resend budgets remain bounded while expired codes cannot poison a fresh login.
-- J-516 · Failed session creation rolls back a new account without resurrecting its consumed code.
-
-- J-523 · Production and development test mode are rejected before creating the database
-- J-524 · Missing or blank application mode defaults to production and unknown modes are rejected
-- J-525 · Production debug remains unavailable even to an explicitly allowlisted caller
-- J-526 · Production debug-level email logs omit the live sign-in code while delivery succeeds
-- J-527 · Parser, authorization, and unknown-API errors retain privacy and security headers
-- J-528 · Credential and authenticated responses are not stored while static cache policies remain intact
-- J-529 · Unexpected failures return a generic error, omit sensitive diagnostics, and preserve later requests
-
-- J-530 · Replacing the session releases a live camera before passive cleanup and suppresses later decoding
-
-- J-540 · Existing app bearers survive hashing migration and repeated process restarts
-- J-541 · New app sessions persist only hashes and stored credentials cannot authenticate
-- J-542 · Logout revokes only the presented bearer after migration regardless of body-selected tokens
-- J-543 · Hashing preserves active session metadata and accounts while retaining expired-session cleanup
-- J-544 · A partially failing session-hash migration rolls back schema data and its marker before recovery
-- J-545 · Bind addresses accept IP literals and reject invalid values before database creation
-- J-546 · Configured loopback binding is used while unset and blank retain Node defaults
-
-- J-531 · Production CSP hashes the served bootstrap and preserves every palette before app execution
-- J-532 · CSP mode defaults enforce outside development and production cannot disable protection
-- J-533 · Enforced CSP blocks unauthorized inline scripts, event handlers and eval
-- J-534 · The clean production build contains no source maps or source-map references

@@ -1,5 +1,6 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import type { VerifyCodeResponse } from '../../shared/types';
 
 type StorageState = {
   origins: Array<{ localStorage: Array<{ name: string; value: string }> }>;
@@ -21,9 +22,27 @@ export async function startSignIn(
   interaction: 'click' | 'tap',
 ): Promise<void> {
   await page.goto('/');
-  // ClearableField's label is not htmlFor-bound; use its placeholder.
-  await page.getByPlaceholder('you@example.com').fill(email);
-  await page.getByRole('button', { name: 'Send sign-in code' })[interaction]();
+  await requestSignInCode(page, email, interaction);
+}
+
+// OAuth login starts on the consent URL and must preserve its request ID.
+export async function requestSignInCode(
+  page: Page,
+  email: string,
+  interaction: 'click' | 'tap',
+): Promise<void> {
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Send sign-in code', exact: true })[interaction]();
+  // The code lookup uses a separate HTTP client and could otherwise beat issuance.
+  await expect(page.getByLabel('6-digit sign-in code')).toBeVisible();
+}
+
+export async function lastSignInCode(request: APIRequestContext, email: string): Promise<string> {
+  const res = await request.get(`/auth/test/last-code/${encodeURIComponent(email)}`);
+  expect(res.status()).toBe(200);
+  const { code } = await res.json() as { code: string };
+  expect(code).toMatch(/^\d{6}$/);
+  return code;
 }
 
 export async function submitSignInCode(
@@ -31,9 +50,16 @@ export async function submitSignInCode(
   request: APIRequestContext,
   email: string,
 ): Promise<void> {
-  const res = await request.get(`/auth/test/last-code/${email}`);
-  expect(res.ok()).toBeTruthy();
-  const { code } = (await res.json()) as { code: string };
+  const code = await lastSignInCode(request, email);
   // Login automatically submits when the sixth digit is filled.
   await page.getByLabel('6-digit sign-in code').fill(code);
+}
+
+export async function signInViaApi(request: APIRequestContext, email: string): Promise<VerifyCodeResponse> {
+  const issued = await request.post('/auth/request-code', { data: { email } });
+  expect(issued.status()).toBe(200);
+  const code = await lastSignInCode(request, email);
+  const verified = await request.post('/auth/verify-code', { data: { email, code } });
+  expect(verified.status()).toBe(200);
+  return verified.json();
 }

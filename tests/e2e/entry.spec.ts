@@ -46,7 +46,7 @@ test('[J-015] pick existing product from AddPicker, log to day', async ({ page }
   // J-015 is the "log a product I've used before" flow — distinct from J-010,
   // which always goes through Add New. Seed once via the helper, then re-log
   // through the existing-product search path.
-  const name = 'E2E Existing Log';
+  const name = `E2E Existing Log ${Date.now()}`;
   const macros = { kcal: '100', protein: '10', carbs: '10', fat: '2' };
   await page.goto('/');
   await seedProductAndLog(page, name, macros, '100');
@@ -149,7 +149,7 @@ test('[J-085] re-logging an existing product pre-fills amount from recent histor
   // forever, regardless of past logs. Use 175g — distinct from the default
   // (100) and the legacy DEFAULT_QUICK_VALUES so a coincidence can't paper
   // over the regression.
-  const name = 'E2E Recent Amount';
+  const name = `E2E Recent Amount ${Date.now()}`;
   const macros = { kcal: '120', protein: '8', carbs: '12', fat: '3' };
   await page.goto('/');
   await seedProductAndLog(page, name, macros, '175');
@@ -195,22 +195,14 @@ test('[J-086] Save & Continue is disabled until name and all four macros are fil
   // NutField wires onFocus={() => onChange('')} (NewProductForm.tsx) so
   // refocusing kcal alone clears just that field. Button must flip back to
   // disabled — proves kcal !== '' is load-bearing in the `valid` expression.
-  await page
-    .locator('label')
-    .filter({ hasText: /^Kcal$/ })
-    .locator('..')
-    .getByRole('spinbutton')
-    .focus();
+  await page.locator('.sheet').getByRole('spinbutton', { name: 'Kcal', exact: true }).focus();
   await expect(submit).toBeDisabled();
 });
 
 test('[J-079] POST /entries with malformed body returns 400 invalid_entry', async ({
   request,
 }) => {
-  // entries.ts → isNewEntryBody chains four guards: product_id positive
-  // int, amount accepted by isEntryAmount, local_date matches DATE_RE, local_time matches
-  // TIME_RE. Each malformed body below fails exactly one branch, so all four
-  // guard mutations are caught.
+  // Check each field independently, including calendar and clock validity.
   const token = tokenFrom(E2E_USER_STATE);
   const today = new Date().toISOString().slice(0, 10);
   const cases: Array<{ label: string; body: unknown }> = [
@@ -222,10 +214,10 @@ test('[J-079] POST /entries with malformed body returns 400 invalid_entry', asyn
     { label: 'amount=0', body: { product_id: 1, amount: 0, local_date: today, local_time: '12:00' } },
     // amount negative — isEntryAmount rejects negatives.
     { label: 'amount=-5', body: { product_id: 1, amount: -5, local_date: today, local_time: '12:00' } },
-    // Bad date format — DATE_RE requires \d{4}-\d{2}-\d{2}.
     { label: 'local_date=2026/01/01', body: { product_id: 1, amount: 100, local_date: '2026/01/01', local_time: '12:00' } },
-    // Bad time format — TIME_RE requires \d{2}:\d{2}.
     { label: 'local_time=25-00', body: { product_id: 1, amount: 100, local_date: today, local_time: '25-00' } },
+    { label: 'impossible date', body: { product_id: 1, amount: 100, local_date: '2025-02-29', local_time: '12:00' } },
+    { label: 'impossible time', body: { product_id: 1, amount: 100, local_date: today, local_time: '24:00' } },
     // Empty body — isObject({}) is true, but every field guard fails.
     { label: 'empty body', body: {} },
   ];

@@ -282,14 +282,15 @@ test('[J-407] fractional goals show field validation and never issue a settings 
 test('[J-408] goal bounds reject oversized input and plus buttons stop at the shared maximum', async ({ page }) => {
   const state = await boot(page);
   await openSettings(page);
-  for (const index of [0, 1, 2, 3]) {
-    const input = fields(page).nth(index);
-    const max = index === 3 ? MAX_GOAL_KCAL : MAX_GOAL_MACRO_GRAMS;
+  const sheet = page.locator('.sheet');
+  for (const label of ['Protein', 'Carbs', 'Fat', 'Kcal']) {
+    const input = sheet.getByRole('spinbutton', { name: label, exact: true });
+    const max = label === 'Kcal' ? MAX_GOAL_KCAL : MAX_GOAL_MACRO_GRAMS;
     await input.fill(String(max + 1));
     await expect(saveButton(page)).toBeDisabled();
     await input.fill(String(max));
     await expect(saveButton(page)).toBeEnabled();
-    await input.locator('xpath=../..').getByRole('button').last().tap();
+    await sheet.getByRole('button', { name: `Increase ${label} by` }).tap();
     await expect(input).toHaveValue(String(max));
   }
   await saveButton(page).tap();

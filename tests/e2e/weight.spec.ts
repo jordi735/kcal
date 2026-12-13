@@ -2,7 +2,9 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { WeightEntry } from '../../shared/types';
+import type { WeightEntry, WeightInput } from '../../shared/types';
+import { signInViaApi } from './auth-helpers';
+import { runServerFixture } from './server-fixture';
 import { signInFresh } from './helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -18,27 +20,14 @@ async function bearerFromPage(page: import('@playwright/test').Page): Promise<st
 
 async function createApiUser(request: APIRequestContext, prefix: string): Promise<string> {
   const email = `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
-  const requested = await request.post('/auth/request-code', { data: { email } });
-  expect(requested.ok(), await requested.text()).toBeTruthy();
-  const codeResponse = await request.get(`/auth/test/last-code/${email}`);
-  expect(codeResponse.ok(), await codeResponse.text()).toBeTruthy();
-  const { code } = (await codeResponse.json()) as { code: string };
-  const verified = await request.post('/auth/verify-code', { data: { email, code } });
-  expect(verified.ok(), await verified.text()).toBeTruthy();
-  const data = (await verified.json()) as { session_token: string };
-  return data.session_token;
+  const session = await signInViaApi(request, email);
+  return session.session_token;
 }
 
 async function createWeight(
   request: APIRequestContext,
   token: string,
-  data: {
-    local_date: string;
-    weight_kg: number;
-    note: string | null;
-    peed?: boolean;
-    pooped?: boolean;
-  },
+  data: WeightInput,
 ) {
   const response = await request.post('/weights', {
     headers: { Authorization: `Bearer ${token}` },
@@ -601,4 +590,9 @@ test('[J-217] weight checkbox migration backfills all owners while preserving le
   } finally {
     db.close();
   }
+});
+
+test('[J-551] a failed weigh-in readback rolls back inserts and edits and permits a retry', () => {
+  const result = runServerFixture(new URL('./fixtures/weight-rollback.ts', import.meta.url), ':memory:');
+  expect(result.status, result.stdout + result.stderr).toBe(0);
 });

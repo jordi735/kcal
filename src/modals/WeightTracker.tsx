@@ -1,13 +1,14 @@
 // Weight history and its small add/edit flow, kept inside one dismissible Sheet.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import {
   isWeightAmount, MAX_WEIGHT_KG, MAX_WEIGHT_NOTE_LENGTH, MIN_WEIGHT_KG, WEIGHT_STEP_KG,
 } from '../../shared/constraints';
-import { api, ApiError, captureSession, isSessionCurrent } from '../api';
+import { ApiError } from '../api';
 import { Sheet, useSheetClose } from '../components/Sheet';
 import { ArrowRightIcon, PlusIcon, TrashIcon, WeightIcon } from '../components/Icon';
 import { toLocalDateString } from '../dates';
+import { useWeightHistory } from '../hooks/useWeightHistory';
 import { cssVars } from '../styles';
 import type { WeightEntry, WeightInput } from '../types';
 import styles from './WeightTracker.module.css';
@@ -24,10 +25,6 @@ type View =
   | { kind: 'edit'; entry: WeightEntry };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function sortEntries(entries: WeightEntry[]): WeightEntry[] {
-  return [...entries].sort((a, b) => b.local_date.localeCompare(a.local_date));
-}
 
 function formatDate(localDate: string): string {
   const [year, month, day] = localDate.split('-');
@@ -53,68 +50,11 @@ function WeightTrackerInner({
   onRefreshError,
 }: Omit<WeightTrackerProps, 'onClose'>) {
   const close = useSheetClose();
-  const [entries, setEntries] = useState<WeightEntry[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
-  const [reloadVersion, setReloadVersion] = useState(0);
   const [view, setView] = useState<View>({ kind: 'history' });
-  const hasLoaded = useRef(false);
-  const previousRefreshVersion = useRef(refreshVersion);
-  const readGeneration = useRef(0);
-  const appliedReadVersion = useRef(0);
-  const pendingRead = useRef<number | null>(null);
-  const session = useRef(captureSession()).current;
-  const mounted = useRef(true);
-  const refreshError = useRef(onRefreshError);
-  refreshError.current = onRefreshError;
-
-  useLayoutEffect(() => () => {
-    mounted.current = false;
-    readGeneration.current++;
-    pendingRead.current = null;
-  }, []);
-
-  const loadWeights = useCallback(async (isRefresh: boolean): Promise<void> => {
-    const generation = ++readGeneration.current;
-    pendingRead.current = generation;
-    const reportRefreshError = refreshError.current;
-    setLoadError(false);
-    try {
-      const list = await api<WeightEntry[]>('/weights', { session });
-      if (mounted.current && generation === readGeneration.current) {
-        appliedReadVersion.current++;
-        hasLoaded.current = true;
-        setEntries(sortEntries(list));
-      }
-    } catch {
-      if (mounted.current && isSessionCurrent(session) && generation === readGeneration.current) {
-        if (!hasLoaded.current) setLoadError(true);
-        if (isRefresh) reportRefreshError();
-      }
-    } finally {
-      if (pendingRead.current === generation) pendingRead.current = null;
-    }
-  }, [session]);
-
-  useEffect(() => {
-    const isRefresh = hasLoaded.current || previousRefreshVersion.current !== refreshVersion;
-    previousRefreshVersion.current = refreshVersion;
-    void loadWeights(isRefresh);
-  }, [reloadVersion, refreshVersion, loadWeights]);
-
-  const finishMutation = async (readVersion: number, apply: () => void): Promise<void> => {
-    if (!mounted.current || !isSessionCurrent(session)) return;
-    const hadPendingRead = pendingRead.current !== null;
-    const newerReadApplied = readVersion !== appliedReadVersion.current;
-    // Fence older reads immediately. A completed refresh can be newer than
-    // this write's delayed response, so keep it and reconcile after commit.
-    ++readGeneration.current;
-    pendingRead.current = null;
-    if (!newerReadApplied) apply();
-    hasLoaded.current = true;
-    if (hadPendingRead || newerReadApplied) await loadWeights(true);
-    // A failed read is a refresh failure; the mutation still succeeded.
-    if (mounted.current && isSessionCurrent(session)) setView({ kind: 'history' });
-  };
+  const showHistory = () => setView({ kind: 'history' });
+  const { entries, loadError, retry, save, remove } = useWeightHistory(
+    refreshVersion, onRefreshError, showHistory,
+  );
 
   const openAdd = () => {
     if (entries === null) return;
@@ -123,39 +63,12 @@ function WeightTrackerInner({
     setView(existing === undefined ? { kind: 'create' } : { kind: 'edit', entry: existing });
   };
 
-  const save = async (input: WeightInput, existingId: number | null): Promise<void> => {
-    const collision = entries?.find(
-      (entry) => entry.local_date === input.local_date && entry.id !== existingId,
-    );
-    if (collision !== undefined) throw new ApiError('weight_exists', 409);
-
-    const readVersion = appliedReadVersion.current;
-    const saved = await api<WeightEntry>(
-      existingId === null ? '/weights' : `/weights/${existingId}`,
-      {
-        method: existingId === null ? 'POST' : 'PUT',
-        body: input,
-        session,
-      },
-    );
-    await finishMutation(readVersion, () => setEntries((current) =>
-      sortEntries([...(current ?? []).filter((entry) => entry.id !== saved.id), saved]),
-    ));
-  };
-
-  const remove = async (entry: WeightEntry): Promise<void> => {
-    const readVersion = appliedReadVersion.current;
-    await api<{ ok: true }>(`/weights/${entry.id}`, { method: 'DELETE', session });
-    await finishMutation(readVersion, () =>
-      setEntries((current) => (current ?? []).filter((item) => item.id !== entry.id)));
-  };
-
   if (view.kind !== 'history') {
     return (
       <WeightForm
         mode={view.kind}
         {...(view.kind === 'edit' ? { entry: view.entry } : {})}
-        onCancel={() => setView({ kind: 'history' })}
+        onCancel={showHistory}
         onSave={save}
         onDelete={remove}
       />
@@ -183,7 +96,7 @@ function WeightTrackerInner({
             <button
               type="button"
               className={`btn-secondary ${styles.retryBtn}`}
-              onClick={() => setReloadVersion((version) => version + 1)}
+              onClick={retry}
             >
               Retry
             </button>

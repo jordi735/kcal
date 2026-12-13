@@ -138,36 +138,44 @@ async function openAmount(page: Page) {
   return { state, sheet, input: sheet.getByRole('spinbutton') };
 }
 
-test('[J-424] an oversized amount cannot submit by button and correcting it preserves decimal portions', async ({ page }) => {
+test('[J-424] invalid amounts stay editable after a button tap and corrected decimal portions save', async ({ page }) => {
   const { state, sheet, input } = await openAmount(page);
-  await input.fill(String(MAX_ENTRY_AMOUNT + 1));
-  await sheet.getByRole('button', { name: 'Add to day', exact: false }).tap();
-  await frame(page);
-  expect(state.amounts).toEqual([]);
-  await expect(sheet.getByText(/Amount must be/)).toBeVisible();
+  for (const raw of [String(MAX_ENTRY_AMOUNT + 1), '0.5', '0']) {
+    await input.fill(raw);
+    await sheet.getByRole('button', { name: 'Add to day' }).tap();
+    await frame(page);
+    expect(state.amounts).toEqual([]);
+    await expect(input).toHaveValue(raw);
+    await expect(sheet.getByRole('alert')).toContainText('Amount must be');
+  }
   await input.fill('29.5');
   await sheet.getByRole('button', { name: 'Add to day', exact: false }).tap();
   await expect.poll(() => state.amounts).toEqual([29.5]);
   await expect(sheet).toHaveCount(0);
 });
 
-test('[J-425] an oversized amount cannot submit with Enter and the exact maximum remains valid', async ({ page }) => {
+test('[J-425] out-of-range amounts leave the preview at zero and Enter accepts the exact maximum', async ({ page }) => {
   const { state, sheet, input } = await openAmount(page);
-  await input.fill(String(MAX_ENTRY_AMOUNT + 1));
-  await input.press('Enter');
-  await frame(page);
-  expect(state.amounts).toEqual([]);
-  await expect(sheet.getByText(/Amount must be/)).toBeVisible();
+  const portion = sheet.getByRole('region', { name: 'This portion' });
+  for (const raw of ['-100', String(MAX_ENTRY_AMOUNT + 1), '0.5']) {
+    await input.fill(raw);
+    await input.press('Enter');
+    await frame(page);
+    expect(state.amounts).toEqual([]);
+    await expect(input).toHaveValue(raw);
+    await expect(sheet.getByRole('alert')).toContainText('Amount must be');
+    await expect(portion.getByRole('definition')).toHaveText(['0', '0.0 g', '0.0 g', '0.0 g']);
+  }
   await input.fill(String(MAX_ENTRY_AMOUNT));
   await input.press('Enter');
   await expect.poll(() => state.amounts).toEqual([MAX_ENTRY_AMOUNT]);
 });
 
 test('[J-426] amount increments clamp at the maximum and blank Enter does not log food', async ({ page }) => {
-  const { state, input } = await openAmount(page);
+  const { state, sheet, input } = await openAmount(page);
   await input.fill(String(MAX_ENTRY_AMOUNT));
   await frame(page);
-  await input.locator('../..').getByRole('button').last().tap();
+  await sheet.getByRole('button', { name: 'Increase amount by 10 g', exact: true }).tap();
   await frame(page);
   await expect(input).toHaveValue(String(MAX_ENTRY_AMOUNT));
   await input.fill('');

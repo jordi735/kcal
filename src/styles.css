@@ -96,7 +96,10 @@ input[type="number"] {
 
 /* hide scrollbars */
 .no-scroll::-webkit-scrollbar { display: none; }
-.no-scroll { scrollbar-width: none; }
+.no-scroll {
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
 
 /* slide-up modal */
 @keyframes slideUp {
@@ -155,8 +158,6 @@ input[type="number"] {
 
 .week-strip--snap { transition: transform 0.3s ease; }
 
-.no-scroll { overscroll-behavior: contain; }
-
 /* Exit animations. Overlay + fullscreen modals fade via keyframes; the
    sheet's slide-off is driven by inline styles in Sheet.tsx (beginExit)
    so the animation starts from wherever the sheet currently is (the
@@ -167,10 +168,7 @@ input[type="number"] {
   to   { opacity: 0; }
 }
 
-.overlay.exiting {
-  animation: fadeOut 0.3s ease forwards;
-  pointer-events: none;
-}
+.overlay.exiting,
 .fullscreen-exit {
   animation: fadeOut 0.3s ease forwards;
   pointer-events: none;

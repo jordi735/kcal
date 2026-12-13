@@ -42,30 +42,26 @@ type DayListItem =
 
 function buildDayList(entries: EntryWithMacros[]): DayListItem[] {
   const byGroup = new Map<number, EntryWithMacros[]>();
-  for (const entry of entries) {
-    if (entry.group === null) continue;
-    const members = byGroup.get(entry.group.id) ?? [];
-    members.push(entry);
-    byGroup.set(entry.group.id, members);
-  }
-
-  const seenGroups = new Set<number>();
   const result: DayListItem[] = [];
   for (const entry of entries) {
     if (entry.group === null) {
       result.push({ kind: 'entry', entry });
       continue;
     }
-    if (seenGroups.has(entry.group.id)) continue;
-    seenGroups.add(entry.group.id);
+
+    // The first member fixes the group's position. Later members append to
+    // that same row even when other foods were logged in between.
+    const members = byGroup.get(entry.group.id);
+    if (members) {
+      members.push(entry);
+      continue;
+    }
+    const first = [entry];
+    byGroup.set(entry.group.id, first);
     result.push({
       kind: 'group',
-      group: {
-        id: entry.group.id,
-        name: entry.group.name,
-        local_date: entry.local_date,
-      },
-      entries: byGroup.get(entry.group.id) ?? [entry],
+      group: { ...entry.group, local_date: entry.local_date },
+      entries: first,
     });
   }
   return result;
@@ -117,15 +113,6 @@ export function Home({
   );
   const dayList = useMemo(() => buildDayList(entries), [entries]);
 
-  const toggleSelect = (entry: EntryWithMacros) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(entry.id)) next.delete(entry.id);
-      else next.add(entry.id);
-      return next;
-    });
-  };
-
   const clearSelection = () => setSelectedIds(new Set());
 
   const toggleSelectMany = (members: EntryWithMacros[]) => {
@@ -140,6 +127,8 @@ export function Home({
     });
   };
 
+  const toggleSelect = (entry: EntryWithMacros) => toggleSelectMany([entry]);
+
   const toggleExpanded = (groupId: number) => {
     setExpandedGroupIds((prev) => {
       const next = new Set(prev);
@@ -151,12 +140,12 @@ export function Home({
 
   const handleDelete = () => {
     onDeleteEntries(selectedEntries);
-    setSelectedIds(new Set());
+    clearSelection();
   };
 
   const handleToggleTagged = (tagged: boolean) => {
     onMarkTagged(selectedEntries, tagged);
-    setSelectedIds(new Set());
+    clearSelection();
   };
 
   const canGroup =

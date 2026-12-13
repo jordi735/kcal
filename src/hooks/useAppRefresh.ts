@@ -6,14 +6,12 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 const RESUME_DELAY_MS = 100;
 
 export function useAppRefresh(
-  userId: number | undefined,
   reportError: (message: string) => void,
 ) {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const errorVersion = useRef<number | null>(null);
 
   useEffect(() => {
-    if (userId === undefined) return;
     let timer: number | null = null;
     // Initial focus belongs to boot, which already loads the data.
     let focusNeedsRefresh = false;
@@ -71,7 +69,7 @@ export function useAppRefresh(
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('online', schedule);
     };
-  }, [userId]);
+  }, []);
 
   const onRefreshError = useCallback(() => {
     // All consumers share one notification per refresh, even when several

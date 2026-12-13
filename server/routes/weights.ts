@@ -3,12 +3,12 @@
 import { Router } from 'express';
 import { isWeightAmount, isLocalDate, MAX_WEIGHT_NOTE_LENGTH } from '../../shared/constraints.js';
 import { authMiddleware } from '../auth.js';
-import { isObject } from '../guards.js';
+import { isObject, parsePositiveInt } from '../guards.js';
 import { log } from '../log.js';
-import { statements } from '../statements.js';
-import { readWeights, rowToWeight } from '../reads.js';
-import { parsePositiveInt } from '../util.js';
-import type { WeightInput, WeightRow } from '../types.js';
+import { handleWriteError } from '../middleware/write-error.js';
+import { readWeights } from '../reads.js';
+import { createWeight, deleteWeight, updateWeight } from '../weights.js';
+import type { WeightInput } from '../types.js';
 
 export const weightsRouter: Router = Router();
 
@@ -33,16 +33,6 @@ function parseWeightInput(value: unknown): WeightInput | null {
   };
 }
 
-function isDateConflict(error: unknown): boolean {
-  if (!isObject(error)) return false;
-  return (
-    error.code === 'SQLITE_CONSTRAINT_UNIQUE' ||
-    (error.code === 'SQLITE_CONSTRAINT' &&
-      typeof error.message === 'string' &&
-      error.message.includes('weights.user_id, weights.local_date'))
-  );
-}
-
 weightsRouter.get('/', (req, res) => {
   res.json(readWeights(req.userId!));
 });
@@ -54,35 +44,9 @@ weightsRouter.post('/', (req, res) => {
     return;
   }
 
-  let inserted: { lastInsertRowid: number | bigint };
-  try {
-    inserted = statements.weights.insert.run(
-      req.userId!,
-      input.local_date,
-      input.weight_kg,
-      input.note,
-      Number(input.peed ?? true),
-      Number(input.pooped ?? false),
-      Date.now(),
-    ) as { lastInsertRowid: number | bigint };
-  } catch (error) {
-    if (isDateConflict(error)) {
-      res.status(409).json({ error: 'weight_exists' });
-      return;
-    }
-    throw error;
-  }
-
-  const row = statements.weights.selectById.get(
-    req.userId!,
-    Number(inserted.lastInsertRowid),
-  ) as WeightRow | undefined;
-  if (row === undefined) {
-    res.status(500).json({ error: 'insert_failed' });
-    return;
-  }
-  log.info('weight added', { userId: req.userId, weightId: row.id });
-  res.status(201).json(rowToWeight(row));
+  const weight = createWeight(req.userId!, input);
+  log.info('weight added', { userId: req.userId, weightId: weight.id });
+  res.status(201).json(weight);
 });
 
 weightsRouter.put('/:id', (req, res) => {
@@ -97,36 +61,9 @@ weightsRouter.put('/:id', (req, res) => {
     return;
   }
 
-  let updated: { changes: number };
-  try {
-    updated = statements.weights.update.run(
-      input.local_date,
-      input.weight_kg,
-      input.note,
-      input.peed === undefined ? null : Number(input.peed),
-      input.pooped === undefined ? null : Number(input.pooped),
-      req.userId!,
-      id,
-    ) as { changes: number };
-  } catch (error) {
-    if (isDateConflict(error)) {
-      res.status(409).json({ error: 'weight_exists' });
-      return;
-    }
-    throw error;
-  }
-  if (updated.changes === 0) {
-    res.status(404).json({ error: 'not_found' });
-    return;
-  }
-
-  const row = statements.weights.selectById.get(req.userId!, id) as WeightRow | undefined;
-  if (row === undefined) {
-    res.status(404).json({ error: 'not_found' });
-    return;
-  }
+  const weight = updateWeight(req.userId!, id, input);
   log.info('weight updated', { userId: req.userId, weightId: id });
-  res.json(rowToWeight(row));
+  res.json(weight);
 });
 
 weightsRouter.delete('/:id', (req, res) => {
@@ -135,11 +72,9 @@ weightsRouter.delete('/:id', (req, res) => {
     res.status(400).json({ error: 'invalid_id' });
     return;
   }
-  const deleted = statements.weights.delete.run(req.userId!, id) as { changes: number };
-  if (deleted.changes === 0) {
-    res.status(404).json({ error: 'not_found' });
-    return;
-  }
+  deleteWeight(req.userId!, id);
   log.info('weight deleted', { userId: req.userId, weightId: id });
   res.json({ ok: true });
 });
+
+weightsRouter.use(handleWriteError);

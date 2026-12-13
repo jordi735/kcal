@@ -7,7 +7,7 @@ import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import express from 'express';
 
-export type StoredSession = {
+type StoredSession = {
   token?: string;
   token_hash?: string;
   user_id: number;

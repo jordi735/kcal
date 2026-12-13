@@ -2,13 +2,17 @@
 // Migration-bookkeeping statements live in db.ts itself — they run during
 // bootstrap before this module can load.
 //
-// Convention: user-scoped reads/writes take `user_id` as the FIRST parameter,
-// then the resource id. The WHERE clauses follow the same order.
+// In user-scoped WHERE clauses, bind the owner before the resource ID.
+// UPDATE statements bind their SET values before the WHERE parameters.
 
 import { db } from './db.js';
 import type {
-  EntryJoinRow, ProductInsertBindings, ProductRow, ProductRowWithOwner, ProductSearchRow, ProductUpdateBindings,
-  SessionInsertBindings, SessionRow,
+  EntryGroupRow, EntryInsertBindings, EntryJoinRow, EntryMembershipRow, EntryUpdateBindings,
+  GoalHistoryRow, GoalHistoryUpsertBindings, GoalsRow, McpCreationReceiptInsertBindings, McpCreationReceiptRow,
+  OAuthGrantInsertBindings, OAuthRequestInsertBindings, OAuthRequestRow, OAuthTokenInsertBindings, OAuthTokenRow,
+  ProductInsertBindings, ProductRow, ProductRowWithOwner, ProductSearchRow, ProductUpdateBindings,
+  SessionInsertBindings, SessionRow, UserRow, WeekSumRow, WeightInsertBindings, WeightRow,
+  WeightSummaryPoint, WeightUpdateBindings,
 } from './types.js';
 
 const PRODUCT_COLS =
@@ -46,34 +50,53 @@ export const statements = {
   oauth: {
     // Clients are protocol identities, not app users. SDK client auth needs a
     // retrievable client secret; never expose this metadata through app/MCP reads.
-    client: db.prepare('SELECT metadata FROM oauth_clients WHERE id = ?'), // (client_id)
-    insertClient: db.prepare('INSERT INTO oauth_clients (id, metadata) VALUES (?, ?)'), // (id, JSON)
+    client: db.prepare<[clientId: string], { metadata: string }>(
+      'SELECT metadata FROM oauth_clients WHERE id = ?',
+    ),
+    insertClient: db.prepare<[clientId: string, metadataJson: string]>(
+      'INSERT INTO oauth_clients (id, metadata) VALUES (?, ?)',
+    ),
     // (id_hash, browser_hash, client_id, redirect_uri, state, challenge, resource, expires_at, scopes)
-    insertRequest: db.prepare(`INSERT INTO oauth_requests
+    insertRequest: db.prepare<OAuthRequestInsertBindings>(`INSERT INTO oauth_requests
       (id_hash, browser_hash, client_id, redirect_uri, state, challenge, resource, expires_at, scopes)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     // (id_hash, browser_hash, now) — an unapproved request belongs to a browser.
-    pendingRequest: db.prepare(`SELECT * FROM oauth_requests
-      WHERE id_hash = ? AND browser_hash = ? AND expires_at > ? AND code_hash IS NULL`),
+    pendingRequest: db.prepare<[idHash: string, browserHash: string, now: number], OAuthRequestRow>(
+      `SELECT * FROM oauth_requests
+      WHERE id_hash = ? AND browser_hash = ? AND expires_at > ? AND code_hash IS NULL`,
+    ),
     // (user_id, code_hash, expires_at, id_hash)
-    approveRequest: db.prepare(`UPDATE oauth_requests SET user_id = ?, code_hash = ?, expires_at = ? WHERE id_hash = ?`),
-    deleteRequest: db.prepare('DELETE FROM oauth_requests WHERE id_hash = ?'), // (id_hash)
+    approveRequest: db.prepare<[userId: number, codeHash: string, expiresAt: number, idHash: string]>(
+      `UPDATE oauth_requests SET user_id = ?, code_hash = ?, expires_at = ? WHERE id_hash = ?`,
+    ),
+    deleteRequest: db.prepare<[idHash: string]>('DELETE FROM oauth_requests WHERE id_hash = ?'),
     // (client_id, code_hash, now)
-    code: db.prepare('SELECT * FROM oauth_requests WHERE client_id = ? AND code_hash = ? AND expires_at > ?'),
+    code: db.prepare<[clientId: string, codeHash: string, now: number], OAuthRequestRow>(
+      'SELECT * FROM oauth_requests WHERE client_id = ? AND code_hash = ? AND expires_at > ?',
+    ),
     // (id, user_id, client_id, resource, expires_at, scopes)
-    insertGrant: db.prepare(`INSERT INTO oauth_grants (id, user_id, client_id, resource, expires_at, scopes) VALUES (?, ?, ?, ?, ?, ?)`),
+    insertGrant: db.prepare<OAuthGrantInsertBindings>(
+      `INSERT INTO oauth_grants (id, user_id, client_id, resource, expires_at, scopes) VALUES (?, ?, ?, ?, ?, ?)`,
+    ),
     // (hash, grant_id, kind, expires_at, scopes)
-    insertToken: db.prepare('INSERT INTO oauth_tokens (hash, grant_id, kind, expires_at, scopes) VALUES (?, ?, ?, ?, ?)'),
+    insertToken: db.prepare<OAuthTokenInsertBindings>(
+      'INSERT INTO oauth_tokens (hash, grant_id, kind, expires_at, scopes) VALUES (?, ?, ?, ?, ?)',
+    ),
     // (hash) — the credential resolves its own owner; callers cannot select one.
-    token: db.prepare(`SELECT t.kind, t.used, t.expires_at AS token_expires_at, t.scopes AS token_scopes,
+    token: db.prepare<[hash: string], OAuthTokenRow>(
+      `SELECT t.kind, t.used, t.expires_at AS token_expires_at, t.scopes AS token_scopes,
       g.id, g.user_id, g.client_id, g.resource, g.expires_at, g.revoked, g.scopes
-      FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE t.hash = ?`),
-    useRefresh: db.prepare('UPDATE oauth_tokens SET used = 1 WHERE hash = ?'), // (hash)
-    revokeGrant: db.prepare('UPDATE oauth_grants SET revoked = 1 WHERE client_id = ? AND id = ?'), // (client_id, grant_id)
-    cleanRequests: db.prepare('DELETE FROM oauth_requests WHERE expires_at <= ?'), // (now)
-    cleanGrants: db.prepare('DELETE FROM oauth_grants WHERE expires_at <= ?'), // (now), cascades token history
+      FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE t.hash = ?`,
+    ),
+    useRefresh: db.prepare<[hash: string]>('UPDATE oauth_tokens SET used = 1 WHERE hash = ?'),
+    revokeGrant: db.prepare<[clientId: string, grantId: string]>(
+      'UPDATE oauth_grants SET revoked = 1 WHERE client_id = ? AND id = ?',
+    ),
+    cleanRequests: db.prepare<[now: number]>('DELETE FROM oauth_requests WHERE expires_at <= ?'),
+    // Removing an expired grant also removes its token history.
+    cleanGrants: db.prepare<[now: number]>('DELETE FROM oauth_grants WHERE expires_at <= ?'),
     // Retain used refresh tokens until grant expiry to detect replay.
-    cleanAccess: db.prepare("DELETE FROM oauth_tokens WHERE kind = 'access' AND expires_at <= ?"), // (now)
+    cleanAccess: db.prepare<[now: number]>("DELETE FROM oauth_tokens WHERE kind = 'access' AND expires_at <= ?"),
   },
   sessions: {
     // (token_hash, user_id, created_at, last_used_at, expires_at)
@@ -94,22 +117,26 @@ export const statements = {
 
   users: {
     // (user_id) — account validation does not depend on goal history.
-    exists: db.prepare('SELECT id FROM users WHERE id = ?'),
+    exists: db.prepare<[userId: number], { id: number }>('SELECT id FROM users WHERE id = ?'),
     // (user_id)
-    notice: db.prepare('SELECT mcp_notice_version FROM users WHERE id = ?'),
+    notice: db.prepare<[userId: number], { mcp_notice_version: number | null }>(
+      'SELECT mcp_notice_version FROM users WHERE id = ?',
+    ),
     // (user_id, version) — a stale dismissal cannot clear a newer reminder.
-    dismissNotice: db.prepare('UPDATE users SET mcp_notice_version = NULL WHERE id = ? AND mcp_notice_version = ?'),
-    selectEmailById: db.prepare('SELECT email FROM users WHERE id = ?'), // (user_id)
-    upsert: db.prepare(`
+    dismissNotice: db.prepare<[userId: number, version: number]>(
+      'UPDATE users SET mcp_notice_version = NULL WHERE id = ? AND mcp_notice_version = ?',
+    ),
+    selectEmailById: db.prepare<[userId: number], { email: string }>('SELECT email FROM users WHERE id = ?'),
+    upsert: db.prepare<[email: string, createdAt: number]>(`
       INSERT INTO users (email, goal_kcal, goal_protein, goal_carbs, goal_fat, created_at)
       VALUES (?, 2400, 180, 240, 80, ?)
       ON CONFLICT(email) DO NOTHING
     `),
-    selectByEmail: db.prepare(`
+    selectByEmail: db.prepare<[email: string], UserRow>(`
       SELECT id, email, goal_kcal, goal_protein, goal_carbs, goal_fat
       FROM users WHERE email = ?
     `),
-    selectGoalsById: db.prepare(`
+    selectGoalsById: db.prepare<[userId: number], GoalsRow>(`
       SELECT goal_kcal, goal_protein, goal_carbs, goal_fat
       FROM users WHERE id = ?
     `),
@@ -117,13 +144,13 @@ export const statements = {
 
   goalHistory: {
     // (user_id)
-    all: db.prepare(`SELECT effective_date, kcal, protein, carbs, fat, updated_at
+    all: db.prepare<[userId: number], GoalHistoryRow>(`SELECT effective_date, kcal, protein, carbs, fat, updated_at
       FROM goal_history WHERE user_id = ? ORDER BY effective_date ASC`),
     // (user_id)
-    latest: db.prepare(`SELECT effective_date, kcal, protein, carbs, fat, updated_at
+    latest: db.prepare<[userId: number], GoalHistoryRow>(`SELECT effective_date, kcal, protein, carbs, fat, updated_at
       FROM goal_history WHERE user_id = ? ORDER BY effective_date DESC LIMIT 1`),
     // (user_id, effective_date, kcal, protein, carbs, fat, updated_at)
-    upsert: db.prepare(`INSERT INTO goal_history
+    upsert: db.prepare<GoalHistoryUpsertBindings>(`INSERT INTO goal_history
       (user_id, effective_date, kcal, protein, carbs, fat, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id, effective_date) DO UPDATE SET
@@ -133,10 +160,12 @@ export const statements = {
 
   mcpReceipts: {
     // (user_id, idempotency_key)
-    select: db.prepare(`SELECT tool_name, request_hash, result_json, applied_at, schema_version
-      FROM mcp_creation_receipts WHERE user_id = ? AND idempotency_key = ?`),
+    select: db.prepare<[userId: number, idempotencyKey: string], McpCreationReceiptRow>(
+      `SELECT tool_name, request_hash, result_json, applied_at, schema_version
+      FROM mcp_creation_receipts WHERE user_id = ? AND idempotency_key = ?`,
+    ),
     // (user_id, idempotency_key, tool_name, request_hash, result_json, applied_at, schema_version)
-    insert: db.prepare(`INSERT INTO mcp_creation_receipts
+    insert: db.prepare<McpCreationReceiptInsertBindings>(`INSERT INTO mcp_creation_receipts
       (user_id, idempotency_key, tool_name, request_hash, result_json, applied_at, schema_version)
       VALUES (?, ?, ?, ?, ?, ?, ?)`),
   },
@@ -277,26 +306,26 @@ export const statements = {
 
   entryGroups: {
     // (user_id, local_date, name, created_at)
-    insert: db.prepare(`
+    insert: db.prepare<[userId: number, localDate: string, name: string, createdAt: number]>(`
       INSERT INTO entry_groups (user_id, local_date, name, created_at)
       VALUES (?, ?, ?, ?)
     `),
     // (user_id, id)
-    selectById: db.prepare(`
+    selectById: db.prepare<[userId: number, groupId: number], EntryGroupRow>(`
       SELECT id, user_id, local_date, name, created_at
       FROM entry_groups
       WHERE user_id = ? AND id = ?
     `),
     // (name, user_id, id)
-    updateName: db.prepare(
+    updateName: db.prepare<[name: string, userId: number, groupId: number]>(
       'UPDATE entry_groups SET name = ? WHERE user_id = ? AND id = ?',
     ),
     // (user_id, id)
-    delete: db.prepare(
+    delete: db.prepare<[userId: number, groupId: number]>(
       'DELETE FROM entry_groups WHERE user_id = ? AND id = ?',
     ),
     // (user_id, user_id) — remove empty/singleton groups after product deletion.
-    deleteTooSmallForUser: db.prepare(`
+    deleteTooSmallForUser: db.prepare<[groupUserId: number, entryUserId: number]>(`
       DELETE FROM entry_groups
       WHERE user_id = ?
         AND (
@@ -309,7 +338,7 @@ export const statements = {
 
   entries: {
     // (user_id, local_date)
-    selectForDay: db.prepare(`
+    selectForDay: db.prepare<[userId: number, localDate: string], EntryJoinRow>(`
       SELECT ${ENTRY_WITH_PRODUCT_COLS}
       ${ENTRY_JOIN_FROM}
       WHERE e.user_id = ? AND e.local_date = ?
@@ -324,14 +353,14 @@ export const statements = {
     `),
     // (user_id, group_id) — group mutation results keep the same insertion order
     // as day reads, independent of the order used to select the children.
-    selectForGroup: db.prepare(`
+    selectForGroup: db.prepare<[userId: number, groupId: number], EntryJoinRow>(`
       SELECT ${ENTRY_WITH_PRODUCT_COLS}
       ${ENTRY_JOIN_FROM}
       WHERE e.user_id = ? AND e.group_id = ?
       ORDER BY e.id ASC
     `),
     // (user_id, start_date, end_date)
-    weekSum: db.prepare(`
+    weekSum: db.prepare<[userId: number, startDate: string, endDate: string], WeekSumRow>(`
       SELECT
         e.local_date                              AS date,
         SUM(e.amount * p.kcal_per100    / 100.0)   AS kcal,
@@ -345,26 +374,26 @@ export const statements = {
       GROUP BY e.local_date
     `),
     // (user_id, id)
-    selectById: db.prepare(`
+    selectById: db.prepare<[userId: number, entryId: number], EntryJoinRow>(`
       SELECT ${ENTRY_WITH_PRODUCT_COLS}
       ${ENTRY_JOIN_FROM}
       WHERE e.user_id = ? AND e.id = ?
     `),
     // (user_id, id) — lightweight row used by transactional group membership
     // validation and delete cleanup.
-    selectMembershipById: db.prepare(`
+    selectMembershipById: db.prepare<[userId: number, entryId: number], EntryMembershipRow>(`
       SELECT id, local_date, group_id
       FROM entries
       WHERE user_id = ? AND id = ?
     `),
     // (user_id, product_id, amount, local_date, local_time, created_at)
-    insert: db.prepare(`
+    insert: db.prepare<EntryInsertBindings>(`
       INSERT INTO entries (user_id, product_id, amount, local_date, local_time, created_at)
       VALUES (?, ?, ?, ?, ?, ?)
     `),
     // (product_id_or_null, amount_or_null, local_time_or_null, tagged_or_null, user_id, id)
     // Null bindings preserve omitted fields, including legacy stored values.
-    update: db.prepare(`
+    update: db.prepare<EntryUpdateBindings>(`
       UPDATE entries
       SET product_id = COALESCE(?, product_id), amount = COALESCE(?, amount),
           local_time = COALESCE(?, local_time), tagged = COALESCE(?, tagged)
@@ -372,37 +401,37 @@ export const statements = {
     `),
     // (group_id, user_id, id) — creation-only assignment; the NULL guard
     // prevents concurrent regrouping from silently stealing an entry.
-    assignGroup: db.prepare(
+    assignGroup: db.prepare<[groupId: number, userId: number, entryId: number]>(
       'UPDATE entries SET group_id = ? WHERE user_id = ? AND id = ? AND group_id IS NULL',
     ),
     // (tagged, user_id, group_id)
-    updateTaggedForGroup: db.prepare(
+    updateTaggedForGroup: db.prepare<[tagged: number, userId: number, groupId: number]>(
       'UPDATE entries SET tagged = ? WHERE user_id = ? AND group_id = ?',
     ),
     // (user_id, group_id)
-    countForGroup: db.prepare(`
+    countForGroup: db.prepare<[userId: number, groupId: number], { count: number }>(`
       SELECT COUNT(*) AS count
       FROM entries
       WHERE user_id = ? AND group_id = ?
     `),
     // (user_id, id)
-    delete: db.prepare(
+    delete: db.prepare<[userId: number, entryId: number]>(
       'DELETE FROM entries WHERE user_id = ? AND id = ?',
     ),
     // (user_id, group_id) — delete children only after verifying group ownership
     // in the same transaction; library products remain untouched.
-    deleteForGroup: db.prepare(
+    deleteForGroup: db.prepare<[userId: number, groupId: number]>(
       'DELETE FROM entries WHERE user_id = ? AND group_id = ?',
     ),
     // (user_id, product_id) — prunes every row referencing a to-be-deleted
     // product for this user. Runs before products.delete inside a transaction.
-    deleteForProduct: db.prepare(
+    deleteForProduct: db.prepare<[userId: number, productId: number]>(
       'DELETE FROM entries WHERE user_id = ? AND product_id = ?',
     ),
     // (user_id, product_id) — one row per distinct amount, ordered by most
     // recent use of each. DISTINCT + ORDER BY over a non-projected column is
     // implementation-defined in SQLite and yielded first-use ordering.
-    recentAmounts: db.prepare(`
+    recentAmounts: db.prepare<[userId: number, productId: number], { amount: number }>(`
       SELECT amount
       FROM entries
       WHERE user_id = ? AND product_id = ?
@@ -414,14 +443,14 @@ export const statements = {
 
   weights: {
     // (user_id, start_date, end_date) — all summary points, inclusive, oldest first.
-    summaryRange: db.prepare(`
+    summaryRange: db.prepare<[userId: number, startDate: string, endDate: string], WeightSummaryPoint>(`
       SELECT local_date, weight_kg
       FROM weights
       WHERE user_id = ? AND local_date >= ? AND local_date <= ?
       ORDER BY local_date ASC
     `),
     // (user_id, start_date, end_date, limit, offset) — inclusive, newest first.
-    inRange: db.prepare(`
+    inRange: db.prepare<[userId: number, startDate: string, endDate: string, limit: number, offset: number], WeightRow>(`
       SELECT id, local_date, weight_kg, note, peed, pooped
       FROM weights
       WHERE user_id = ? AND local_date >= ? AND local_date <= ?
@@ -429,33 +458,33 @@ export const statements = {
       LIMIT ? OFFSET ?
     `),
     // (user_id)
-    all: db.prepare(`
+    all: db.prepare<[userId: number], WeightRow>(`
       SELECT id, local_date, weight_kg, note, peed, pooped
       FROM weights
       WHERE user_id = ?
       ORDER BY local_date DESC
     `),
     // (user_id, id)
-    selectById: db.prepare(`
+    selectById: db.prepare<[userId: number, weightId: number], WeightRow>(`
       SELECT id, local_date, weight_kg, note, peed, pooped
       FROM weights
       WHERE user_id = ? AND id = ?
     `),
     // (user_id, local_date, weight_kg, note, peed, pooped, created_at)
-    insert: db.prepare(`
+    insert: db.prepare<WeightInsertBindings>(`
       INSERT INTO weights (user_id, local_date, weight_kg, note, peed, pooped, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `),
     // (local_date, weight_kg, note, peed_or_null, pooped_or_null, user_id, id)
     // Null flag bindings preserve the stored value for older clients.
-    update: db.prepare(`
+    update: db.prepare<WeightUpdateBindings>(`
       UPDATE weights
       SET local_date = ?, weight_kg = ?, note = ?,
           peed = COALESCE(?, peed), pooped = COALESCE(?, pooped)
       WHERE user_id = ? AND id = ?
     `),
     // (user_id, id)
-    delete: db.prepare(
+    delete: db.prepare<[userId: number, weightId: number]>(
       'DELETE FROM weights WHERE user_id = ? AND id = ?',
     ),
   },

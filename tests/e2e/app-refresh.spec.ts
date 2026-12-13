@@ -159,8 +159,8 @@ test('[J-239] resuming after midnight refreshes today while preserving the selec
     .filter((url) => url.pathname === '/entries').map((url) => url.searchParams.get('date'));
   expect(dates.sort()).toEqual([MONDAY, TUESDAY]);
   await expect(page.getByPlaceholder('e.g. Peanut Butter')).toHaveValue('My unfinished midnight food');
-  await expect(page.locator('.sheet label').filter({ hasText: /^Kcal$/ }).locator('..').getByRole('spinbutton')).toHaveValue('123');
-  await expect(page.locator('.sheet label').filter({ hasText: /^Protein$/ }).locator('..').getByRole('spinbutton')).toHaveValue('4.5');
+  await expect(page.locator('.sheet').getByRole('spinbutton', { name: 'Kcal', exact: true })).toHaveValue('123');
+  await expect(page.locator('.sheet').getByRole('spinbutton', { name: 'Protein', exact: true })).toHaveValue('4.5');
   await expect(page.getByRole('button', { name: 'M 7', exact: true })).toHaveClass(/selected/);
   await expect(page.getByRole('button', { name: 'T 8', exact: true })).toHaveClass(/today/);
 });

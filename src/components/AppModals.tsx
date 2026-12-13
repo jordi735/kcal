@@ -1,4 +1,5 @@
-import { sumMacros, type EntryWithMacros, type Goals, type GoalHistoryItem, type Product } from '../types';
+import type { EntryWithMacros, Goals, GoalHistoryItem, Product } from '../types';
+import { sumMacros } from '../macros';
 import { productToDraft, type ModalState } from '../modalState';
 import { Settings } from '../screens/Settings';
 import { AddPicker } from '../modals/AddPicker';
@@ -25,7 +26,7 @@ type AppModalHandlers = {
   onProductDelete: () => Promise<void>;
   onEditProductClose: () => void;
   onSaveGoals: (goals: Goals) => Promise<void>;
-  onLogout: () => Promise<void>;
+  onLogout: () => void;
   onCreateEntryGroup: (name: string) => Promise<void>;
   onRenameEntryGroup: (name: string) => Promise<void>;
   onUngroupEntries: () => Promise<void>;
@@ -104,7 +105,7 @@ export function AppModals({
             goals={dayGoals}
             existingTotals={sumMacros(
               modal.entry !== undefined
-                ? entriesForSelected.filter((e) => e.id !== modal.entry!.id)
+                ? entriesForSelected.filter((e) => e.id !== modal.entry?.id)
                 : entriesForSelected,
             )}
             {...(modal.entry !== undefined

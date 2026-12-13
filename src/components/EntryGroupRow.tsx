@@ -2,7 +2,8 @@
 // are always derived from its real child entries.
 
 import { useMemo } from 'preact/hooks';
-import { sumMacros, type EntryGroup, type EntryWithMacros } from '../types';
+import type { EntryGroup, EntryWithMacros } from '../types';
+import { sumMacros } from '../macros';
 import { MacroBreakdown } from './MacroBreakdown';
 import {
   ArrowRightIcon,

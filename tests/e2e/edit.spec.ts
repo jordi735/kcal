@@ -3,20 +3,13 @@ import { expect, test } from '@playwright/test';
 import { tokenFrom } from './auth-helpers';
 import { fillNutField, seedProductAndLog } from './helpers';
 
-// Edit flows. Entry edit opens AmountPicker in mode='edit' (title 'Edit entry',
-// confirm button 'Save', delete TrashIcon aria-label 'Delete entry'). Product
-// edit opens NewProductForm in mode='edit' (title 'Save changes'). The
-// retroactive-macro invariant lives in App.tsx onProductEditSave: product-edit save
-// refetches the day + week, so macros change without a page reload. Cancel in
-// edit-product routes back to AmountPicker (App.tsx onEditProductClose), NOT home.
+// Entry edits open the amount picker. Library edits revalidate the visible
+// dates and projected totals. Cancel returns to the preserved entry draft.
 
 const MACROS = { kcal: '100', protein: '10', carbs: '10', fat: '2' };
 
-// auth.setup.ts persisted user A's session token to user.json. The contract
-// tests just need a bearer token to prove route validators reject bad input —
-// no UI needed, so read the file directly to avoid a page navigation.
 test('[J-016] edit amount updates the row without adding a new entry', async ({ page }) => {
-  const name = 'E2E Edit Amount';
+  const name = `E2E Edit Amount ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -36,7 +29,7 @@ test('[J-016] edit amount updates the row without adding a new entry', async ({ 
 });
 
 test('[J-017] delete button in edit sheet removes the entry', async ({ page }) => {
-  const name = 'E2E Edit Delete';
+  const name = `E2E Edit Delete ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -56,7 +49,7 @@ test('[J-013] editing a product retroactively updates the row on the same day', 
   // entries only store amount + product_id; macro totals join products on every
   // read. After a product edit, App.tsx onProductEditSave refetches the day + week,
   // re-deriving macros via the sumMacros useMemo without a page reload.
-  const name = 'E2E Edit Product';
+  const name = `E2E Edit Product ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -99,7 +92,7 @@ test('[J-014] Add Temp Item flow renders a TMP badge on the row', async ({ page 
   // FoodRow.tsx — is_temp products render a 'TMP' badge next to the
   // product name. The temp flow is AddPicker search → 'Add Temp' button →
   // NewProductForm (isTemp=true, save button reads 'Add to Day') → AmountPicker.
-  const name = 'E2E Temp Thing';
+  const name = `E2E Temp Thing ${Date.now()}`;
   await page.goto('/');
 
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
@@ -133,7 +126,7 @@ test('[J-066] Atwater mismatch warning appears when kcal disagrees with macros b
   // (e.g. >0.05 → >0.50) would silence the warning entirely; an off-by-one
   // on the coefficients (4,4,9 → 4,9,4) would shift the implied kcal text.
   // Both classes of regression must be caught here.
-  const name = 'E2E Atwater';
+  const name = `E2E Atwater ${Date.now()}`;
   await page.goto('/');
   // Seed with kcal=100, P=10, C=10, F=2 → Atwater = 4·10+4·10+9·2 = 98.
   // |100-98|/100 = 0.02 — below threshold, no warning at form open.
@@ -164,7 +157,7 @@ test('[J-067] edit-mode kcal>2000 cap is rejected; form stays open', async ({ pa
   // user can correct without losing their changes. Mutation: dropping the
   // `if (!isProductBaseBody...) return 400` would let kcal=2001 through and
   // close the sheet (test fails on the still-visible Save-changes assertion).
-  const name = 'E2E Edit Cap';
+  const name = `E2E Edit Cap ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -290,7 +283,7 @@ test('[J-074] cancel in product-edit form returns to AmountPicker without issuin
   // home). The Cancel button (NewProductForm.tsx) calls useSheetClose
   // → onClose. A regression that wired Cancel to onDismiss instead would land
   // the user on the home screen and silently lose the edit context.
-  const name = 'E2E Edit Cancel';
+  const name = `E2E Edit Cancel ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -313,7 +306,6 @@ test('[J-074] cancel in product-edit form returns to AmountPicker without issuin
   // the form was opened-and-closed without changes.
   await fillNutField(page, 'Kcal', '999');
 
-  // Cancel button (top-right of NewProductForm).
   await page.getByRole('button', { name: 'Cancel', exact: true }).tap();
 
   // Back to AmountPicker — Edit entry heading is mounted again.
@@ -321,6 +313,7 @@ test('[J-074] cancel in product-edit form returns to AmountPicker without issuin
   // Save-changes button must be unmounted — proves the edit form actually
   // closed, not just that "Edit entry" reappeared in the background stack.
   await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+  await expect(page.locator('.overlay')).toHaveCSS('pointer-events', 'auto');
   // No PUT was issued — the cancel discarded the in-flight kcal=999 change.
   expect(putCount).toBe(0);
 

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { tokenFrom } from './auth-helpers';
 import { longPress, seedProductAndLog } from './helpers';
+import { E2E_USER_STATE } from './test-config';
 
 // Delete flows. Three independent delete UIs in the app:
 //   1. SelectionBar — multi-select, frictionless single-tap (no confirm step)
@@ -25,9 +27,9 @@ test('[J-057] multi-delete leaves unselected rows untouched', async ({ page }) =
   // arms selection on row A; tap row B adds it; row C is never selected.
   // After "Delete 2 selected" only C must survive — and the row count for
   // A and B must be exactly 0 (not 1, not 2; toHaveCount is strict).
-  const a = 'E2E Del Multi A';
-  const b = 'E2E Del Multi B';
-  const c = 'E2E Del Multi C';
+  const a = `E2E Del Multi A ${Date.now()}`;
+  const b = `E2E Del Multi B ${Date.now()}`;
+  const c = `E2E Del Multi C ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, a, MACROS, '100');
   await seedProductAndLog(page, b, MACROS, '100');
@@ -58,7 +60,7 @@ test('[J-058] product delete: first tap arms; second tap deletes', async ({
   // it's the same button mutating, not a new one), and (c) the row still
   // exists on the home list (would mean the deletion ran prematurely). Only
   // tap 2 is allowed to remove the row.
-  const name = 'E2E Del Arm';
+  const name = `E2E Del Arm ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -96,7 +98,7 @@ test('[J-059] product delete arm state does not persist across close-and-reopen'
   // start FRESH (unarmed). A bug that hoisted the state into App.tsx or
   // localStorage would let the second tap fire instantly on the next open
   // — this test would catch that immediately.
-  const name = 'E2E Del Disarm';
+  const name = `E2E Del Disarm ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
@@ -132,27 +134,15 @@ test('[J-059] product delete arm state does not persist across close-and-reopen'
 test('[J-060] product delete cascades every entry the user logged for it', async ({
   page,
 }) => {
-  // Per AGENTS.md, "Macros are computed, never stored" — the FK is ON DELETE
-  // RESTRICT (server/migrations/001_init.sql), so server/writes.ts deleteProduct
-  // runs entries.deleteForProduct before deleting the product in one transaction.
-  // UI proof: log the
-  // SAME product twice on the same day (creating two entry rows), then delete
-  // the product. Both rows must vanish in a single operation. A bug that
-  // forgot the transaction wrapper would either 409 (FK violation propagated
-  // as 500) or, worse, leave one orphaned row behind.
-  const name = 'E2E Del Cascade';
+  const name = `E2E Del Cascade ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
 
-  // Re-log the same product via AddPicker → existing-product tap → amount.
-  // Don't go through Add New again or we'd hit a uniqueness conflict on
-  // (created_by, name) and the spec would be testing the wrong thing.
-  await page.getByRole('button', { name: 'ADD FOOD' }).tap();
-  await page.getByPlaceholder('Search products...').fill(name);
-  const picker = page
-    .locator('.sheet')
-    .filter({ has: page.getByPlaceholder('Search products...') });
-  await picker.getByText(name).first().tap();
+  // Both entries must reference the same saved product for the cascade check.
+  await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
+  const picker = page.locator('.sheet');
+  await picker.getByPlaceholder('Search products...').fill(name);
+  await picker.getByRole('button').filter({ hasText: name }).tap();
   await page.getByText('How much?').waitFor({ state: 'visible' });
   await page.getByRole('spinbutton').fill('200');
   await page.getByRole('button', { name: /Add to day/ }).tap();
@@ -181,9 +171,9 @@ test('[J-061] SelectionBar delete button aria-label scales with the count', asyn
   // n=2; this test pushes to n=3 to catch a hard-coded "2 selected" or an
   // off-by-one in the n derivation. Asserts both the dynamic label and that
   // n=3 actually deletes three rows.
-  const a = 'E2E Del Three A';
-  const b = 'E2E Del Three B';
-  const c = 'E2E Del Three C';
+  const a = `E2E Del Three A ${Date.now()}`;
+  const b = `E2E Del Three B ${Date.now()}`;
+  const c = `E2E Del Three C ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, a, MACROS, '100');
   await seedProductAndLog(page, b, MACROS, '100');
@@ -210,19 +200,12 @@ test('[J-061] SelectionBar delete button aria-label scales with the count', asyn
   await expect(rowC).toHaveCount(0);
 });
 
-test('[J-062] DELETE /entries/:id with malformed id returns 400 invalid_id', async ({
-  page,
-  request,
-}) => {
+test('[J-062] DELETE /entries/:id with malformed id returns 400 invalid_id', async ({ request }) => {
   // entries.ts → parsePositiveInt returns null for "0", "-1", "abc";
   // route returns 400 invalid_id. Cover all three flavors in one test — they
   // all funnel through the same guard, so a regression in any kills the
   // contract for the others too.
-  await page.goto('/');
-  const token = await page.evaluate(() =>
-    localStorage.getItem('kcal_session_token'),
-  );
-  expect(token).not.toBeNull();
+  const token = tokenFrom(E2E_USER_STATE);
 
   for (const bad of ['0', '-1', 'abc']) {
     const res = await request.delete(`/entries/${bad}`, {
@@ -233,18 +216,11 @@ test('[J-062] DELETE /entries/:id with malformed id returns 400 invalid_id', asy
   }
 });
 
-test('[J-063] DELETE /entries/:id with unknown id returns 404 not_found', async ({
-  page,
-  request,
-}) => {
+test('[J-063] DELETE /entries/:id with unknown id returns 404 not_found', async ({ request }) => {
   // server/writes.ts deleteEntry checks owned membership before deleting.
   // Missing and foreign ids both produce 404 not_found, preserving the
   // caller-scoped contract without revealing another user's entries.
-  await page.goto('/');
-  const token = await page.evaluate(() =>
-    localStorage.getItem('kcal_session_token'),
-  );
-  expect(token).not.toBeNull();
+  const token = tokenFrom(E2E_USER_STATE);
 
   const res = await request.delete('/entries/9999999', {
     headers: { Authorization: `Bearer ${token}` },
@@ -253,17 +229,10 @@ test('[J-063] DELETE /entries/:id with unknown id returns 404 not_found', async 
   expect(await res.json()).toEqual({ error: 'not_found' });
 });
 
-test('[J-064] DELETE /products/:id with malformed id returns 400 invalid_id', async ({
-  page,
-  request,
-}) => {
+test('[J-064] DELETE /products/:id with malformed id returns 400 invalid_id', async ({ request }) => {
   // Same parsePositiveInt guard at products.ts. Mirror of J-062 on
   // the products router — both must agree on the contract.
-  await page.goto('/');
-  const token = await page.evaluate(() =>
-    localStorage.getItem('kcal_session_token'),
-  );
-  expect(token).not.toBeNull();
+  const token = tokenFrom(E2E_USER_STATE);
 
   for (const bad of ['0', '-1', 'abc']) {
     const res = await request.delete(`/products/${bad}`, {
@@ -274,18 +243,11 @@ test('[J-064] DELETE /products/:id with malformed id returns 400 invalid_id', as
   }
 });
 
-test('[J-065] DELETE /products/:id with unknown id returns 404 not_found', async ({
-  page,
-  request,
-}) => {
+test('[J-065] DELETE /products/:id with unknown id returns 404 not_found', async ({ request }) => {
   // server/writes.ts deleteProduct checks ownership before deleting any logs.
   // 404 not_found is the contract when no row matches (created_by, id); do not reveal whether the
   // id exists for someone else (which would be an enumeration vector).
-  await page.goto('/');
-  const token = await page.evaluate(() =>
-    localStorage.getItem('kcal_session_token'),
-  );
-  expect(token).not.toBeNull();
+  const token = tokenFrom(E2E_USER_STATE);
 
   const res = await request.delete('/products/9999999', {
     headers: { Authorization: `Bearer ${token}` },

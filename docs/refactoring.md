@@ -6,6 +6,10 @@ read/write helpers as the business-operation boundary and checked each pass
 against observable behavior. Later sections record subsequent changes and their
 verification. See [MCP setup and contracts](mcp.md) for the current tool contract.
 
+This is a historical record. Earlier module names and bundle sizes reflect
+their respective revisions. See [the December cleanup](#december-2026-cleanup)
+for the current boundaries and the behavior fixes made during that pass.
+
 ## Baseline and inventory
 
 - Starting revision: `46d86d0` (clean working tree).
@@ -596,3 +600,101 @@ previous journeys and added J-496–J-504. The final production files match the
 visually inspected build byte-for-byte; the existing bundle-size warning remains.
 No endpoint, schema, migration, dependency, lockfile, or frozen-fixture change,
 commit, push, deployment, or notification was included.
+
+## December 2026 cleanup
+
+The 2026-12-13 pass started at `0dd3ab6`. The unmodified app passed all 428
+Playwright tests with the committed dependencies. Dependency versions, SQL
+migrations and historical receipt fixtures remain unchanged.
+
+### Changes that affect users
+
+- The amount editor previously submitted `1` for typed amounts below the
+  minimum. J-424, J-425 and J-548 reproduced this for Add, Enter and Edit.
+  Typed values stay visible for correction. An invalid draft contributes zero
+  to the preview. Step buttons still clamp, and an untouched legacy amount
+  still counts when correcting another field.
+- Cancel could return to a parent sheet whose backdrop ignored taps. J-074
+  and J-143 reproduced this on the edit and creation paths. The backdrop
+  now resets on entry to each sheet. A late save still cannot reopen a
+  dismissed form.
+- At 1 g protein, 7 g carbs and 0 g fat, the settings legend showed 13%,
+  88% and −1%. J-554 checks that the two rounded shares fit within 100%.
+  The estimate never overwrites a calorie goal.
+- The barcode reader loads on the first scan. J-549 and J-550 cover closing
+  before the download completes and recovering from a failed download.
+  A production build reduced the initial JavaScript from 606,966 to 128,041
+  bytes before compression. The separately loaded reader is 477,331 bytes.
+  The savings apply to sessions that have yet to open the scanner.
+
+### Code boundaries
+
+- `App` routes signed-in sessions and owns navigation choices.
+  `useModalNavigation` handles pending transitions, exit and backdrop state.
+  `useFoodData` serializes writes. `useFoodCache` coordinates day and week
+  reads, applies committed changes and handles overlapping refreshes.
+  J-552 and J-553 cover day-only reconciliation for group checkmarks and
+  ungrouping. `useWeightHistory` owns the history for one mounted sheet.
+- SQLite statements declare bind tuples and row types. All 70 application
+  statements and five bootstrap and debug statements kept their SQL. An
+  independent check compared the tuple lengths with 210 placeholder positions
+  and the declared row fields with 284 columns reported by SQLite. Weigh-in
+  writes and their readback share a transaction. J-551 forces the readback to
+  fail and checks rollback and retry.
+- Settings derive current goals from the returned history when available.
+  Using a fixed clock and an in-memory database, six scenarios returned
+  identical payloads before and after the change. A normal read fell from
+  three queries to two, a changed save from six reads to four, and
+  repeated initialization and unchanged saves from six reads to two.
+  The date check still precedes the no-change return. J-388 pins the read
+  count for history on the unchanged paths.
+- MCP product normalization retains the existing receipt hashes. J-555
+  verifies that a barcode exceeding the raw storage limit leaves no product
+  or receipt and allows a corrected retry with the same key.
+- The suite uses labelled controls, real backdrop taps and controlled
+  request completion for save and adoption races. The production CSP test
+  now checks the first paint of every theme in the catalog.
+- The [review launcher](../scripts/review-e2e.sh) loads its
+  [instructions](../prompts/KCAL_E2E_REVIEW.md) from Markdown. The launcher
+  retains ownership of progress checks, retry limits and the summary.
+
+### Verification
+
+On 2026-12-13, `npm run check`, `npm run build` and `npm test` passed.
+The full serial run passed 436 tests in 11.7 minutes, retaining all original
+journey IDs and adding J-548 through J-555. Both shell scripts passed
+`bash -n` and the working tree passed `git diff --check`.
+
+After that run, a disposable fixture forced two consecutive sign-in codes
+to have the same digits. J-005 failed on its assumption of distinct values.
+The revised test allows bounded reissuance to obtain a distinct replacement,
+checks rejection of the old digits and signs in with the replacement.
+The isolated case, `npm run check` and 83 follow-up tests passed. This change
+was confined to the test and its catalog entry. A final run repeated 16
+selected scenarios twice against the same test database. All 34 tests,
+including the two authentication setups, passed.
+
+Calendar checks covered every day from 2020 through 2029 in eight time zones.
+For each date the selected Monday and day within the week matched an
+independent calendar calculation. Moving forward and back one week preserved
+the date across daylight-saving changes.
+
+The visual comparison used a fixed clock, mocked data, blocked external
+fonts, reduced motion and a denied-camera state. It covered 12 views in
+Carbon and Paper on Pixel 7, a 360 px viewport and a 1240 px viewport.
+All 72 matched on geometry, typography and colors. Of the 72 screenshots,
+70 were byte-identical on the first comparison. Both remaining amount-editor
+captures matched a second capture of the unchanged build byte for byte.
+
+A separate clean installation reproduced the inspected build. A local
+production-mode launch and restart with a disposable SQLite database
+verified the release HTML, CSP, assets, worker, manifest, API responses,
+migration inventory and database integrity. This check did not send email
+or connect to a deployed site.
+
+The documentation review covered local links and headings, file paths, npm
+commands, environment keys and sign-in templates. The theme table matched
+the picker order and all palette tokens. Both MCP tool tables matched tool
+registration, and the sample food passed the entry schema. An isolated
+launcher check used a stand-in CLI and disposable state to exercise prompt
+delivery, initialization, resume, completion, reset, invalid state and retries.

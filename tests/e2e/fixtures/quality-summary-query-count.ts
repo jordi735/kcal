@@ -1,6 +1,7 @@
 // Run only as an isolated child process with DATABASE_PATH=:memory:.
 // Count actual prepared-statement execution around the public MCP read.
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type {} from '../../../server/auth.js';
@@ -19,22 +20,9 @@ const product = createProduct(1, {
 createEntry(1, { product_id: product.id, amount: 100, local_date: '2024-02-29', local_time: '12:00' });
 db.prepare('INSERT INTO goal_history VALUES (1, ?, 2000, 100, 200, 60, 0)').run('2024-02-29');
 
-const counts = { aggregate: 0, history: 0, weights: 0 };
-const aggregateAll = statements.entries.weekSum.all.bind(statements.entries.weekSum);
-statements.entries.weekSum.all = (...args: unknown[]) => {
-  counts.aggregate += 1;
-  return aggregateAll(...args);
-};
-const historyAll = statements.goalHistory.all.all.bind(statements.goalHistory.all);
-statements.goalHistory.all.all = (...args: unknown[]) => {
-  counts.history += 1;
-  return historyAll(...args);
-};
-const weightsAll = statements.weights.summaryRange.all.bind(statements.weights.summaryRange);
-statements.weights.summaryRange.all = (...args: unknown[]) => {
-  counts.weights += 1;
-  return weightsAll(...args);
-};
+const aggregate = mock.method(statements.entries.weekSum, 'all');
+const history = mock.method(statements.goalHistory.all, 'all');
+const weights = mock.method(statements.weights.summaryRange, 'all');
 
 const server = createServer(1, ['kcal:read']);
 const client = new Client({ name: 'summary-query-count', version: '1' });
@@ -50,8 +38,13 @@ try {
   assert.equal(summary.days_logged, 1);
   assert.equal(summary.goal_comparison.days_compared, 1);
   assert.deepEqual(summary.goal_comparison.logged_totals, { kcal: 100, protein: 10, carbs: 20, fat: 5 });
-  process.stdout.write(JSON.stringify(counts));
+  process.stdout.write(JSON.stringify({
+    aggregate: aggregate.mock.callCount(),
+    history: history.mock.callCount(),
+    weights: weights.mock.callCount(),
+  }));
 } finally {
+  mock.restoreAll();
   await client.close();
   await server.close();
   db.close();

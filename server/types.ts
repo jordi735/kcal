@@ -1,6 +1,5 @@
-// Shared backend types. Every `type` alias in the server lives here.
-// The one exception is the `Express.Request` augmentation in auth.ts, which
-// must stay an `interface` because TS module-augmentation requires it.
+// Shared backend types, SQLite rows and positional bindings.
+// The wire contracts below come from the same definitions as the frontend.
 
 // --- env / logging ---
 
@@ -58,6 +57,8 @@ export type {
 
 import type { Macros, Product, UpdateProductBody } from '../shared/types.js';
 
+// --- OAuth ---
+
 export type OAuthRequestRow = {
   id_hash: string;
   browser_hash: string;
@@ -88,6 +89,19 @@ export type OAuthTokenRow = OAuthGrantRow & {
   token_expires_at: number;
   token_scopes: string;
 };
+
+export type OAuthRequestInsertBindings = [
+  idHash: string, browserHash: string, clientId: string, redirectUri: string,
+  state: string | null, challenge: string, resource: string, expiresAt: number, scopes: string,
+];
+
+export type OAuthGrantInsertBindings = [
+  id: string, userId: number, clientId: string, resource: string, expiresAt: number, scopes: string,
+];
+
+export type OAuthTokenInsertBindings = [
+  hash: string, grantId: string, kind: OAuthTokenRow['kind'], expiresAt: number, scopes: string,
+];
 
 // --- auth / sessions ---
 
@@ -132,6 +146,11 @@ export type GoalHistoryRow = {
   fat: number;
   updated_at: number;
 };
+
+export type GoalHistoryUpsertBindings = [
+  userId: number, effectiveDate: string, kcal: number, protein: number, carbs: number, fat: number,
+  updatedAt: number,
+];
 
 // --- products ---
 
@@ -223,6 +242,15 @@ export type EntryGroupRow = {
   created_at: number;
 };
 
+export type EntryInsertBindings = [
+  userId: number, productId: number, amount: number, localDate: string, localTime: string, createdAt: number,
+];
+
+export type EntryUpdateBindings = [
+  productId: number | null, amount: number | null, localTime: string | null, tagged: number | null,
+  userId: number, entryId: number,
+];
+
 // --- weights ---
 
 export type WeightRow = {
@@ -233,6 +261,16 @@ export type WeightRow = {
   peed: number;
   pooped: number;
 };
+
+export type WeightInsertBindings = [
+  userId: number, localDate: string, weightKg: number, note: string | null,
+  peed: number, pooped: number, createdAt: number,
+];
+
+export type WeightUpdateBindings = [
+  localDate: string, weightKg: number, note: string | null, peed: number | null, pooped: number | null,
+  userId: number, weightId: number,
+];
 
 // --- db plumbing ---
 
@@ -245,3 +283,8 @@ export type McpCreationReceiptRow = {
   applied_at: number;
   schema_version: number;
 };
+
+export type McpCreationReceiptInsertBindings = [
+  userId: number, idempotencyKey: string, toolName: string, requestHash: string,
+  resultJson: string, appliedAt: number, schemaVersion: number,
+];

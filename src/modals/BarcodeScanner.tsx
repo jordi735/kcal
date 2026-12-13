@@ -1,19 +1,9 @@
 // Barcode scanner modal — live camera viewfinder decoded by @zxing/browser.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { BrowserMultiFormatOneDReader, type IScannerControls } from '@zxing/browser';
-import { BarcodeFormat, DecodeHintType } from '@zxing/library';
+import type { IScannerControls } from '@zxing/browser';
 import { useFadeClose } from '../hooks/useFadeClose';
 import styles from './BarcodeScanner.module.css';
-
-const FORMATS: readonly BarcodeFormat[] = [
-  BarcodeFormat.EAN_13,
-  BarcodeFormat.EAN_8,
-  BarcodeFormat.UPC_A,
-  BarcodeFormat.UPC_E,
-  BarcodeFormat.CODE_128,
-  BarcodeFormat.CODE_39,
-];
 
 type BarcodeScannerProps = {
   onDetect: (barcode: string) => void;
@@ -23,7 +13,6 @@ type BarcodeScannerProps = {
 
 export function BarcodeScanner({ onDetect, onCloseStart, onClose }: BarcodeScannerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const firedRef = useRef(false);
   const closingRef = useRef(false);
   const onDetectRef = useRef(onDetect);
   onDetectRef.current = onDetect;
@@ -31,81 +20,68 @@ export function BarcodeScanner({ onDetect, onCloseStart, onClose }: BarcodeScann
   const [error, setError] = useState<string | null>(null);
   const { closing, requestClose } = useFadeClose(onClose);
 
+  const stopCamera = () => {
+    controlsRef.current?.stop();
+    controlsRef.current = null;
+  };
+
   const closeNow = () => {
     if (closingRef.current) return;
     closingRef.current = true;
-    // Cancel the caller's pending lookup before the visual exit completes.
     onCloseStart();
-    if (controlsRef.current !== null) {
-      controlsRef.current.stop();
-      controlsRef.current = null;
-    }
+    stopCamera();
     requestClose();
   };
 
-  // A session replacement can remove the scanner without explicit Close.
-  // Stop and fence callbacks before paint; passive cleanup may run later.
+  // A session replacement can unmount the scanner before passive cleanup.
   useLayoutEffect(() => () => {
     closingRef.current = true;
-    if (controlsRef.current !== null) {
-      controlsRef.current.stop();
-      controlsRef.current = null;
-    }
+    stopCamera();
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
     const video = videoRef.current;
-    if (video === null) {
-      return () => {
-        cancelled = true;
-      };
-    }
+    if (video === null || closingRef.current) return;
+    let detected = false;
 
-    const hints = new Map<DecodeHintType, unknown>();
-    hints.set(DecodeHintType.POSSIBLE_FORMATS, FORMATS);
-    const reader = new BrowserMultiFormatOneDReader(hints);
+    async function startCamera(video: HTMLVideoElement) {
+      // Keep the decoder out of the initial app bundle. The user may close
+      // the scanner while the module loads, before we request camera access.
+      const decoder = await import('./barcodeReader').catch(() => null);
+      if (closingRef.current) return;
+      if (decoder === null) {
+        setError('Could not load the scanner. Reload the app and try again.');
+        return;
+      }
 
-    reader
-      .decodeFromConstraints(
+      const reader = decoder.createBarcodeReader();
+      const controls = await reader.decodeFromConstraints(
         { video: { facingMode: 'environment' } },
         video,
-        (result, _err, controls) => {
-          if (cancelled || closingRef.current || result === undefined) return;
-          if (firedRef.current) return;
-          firedRef.current = true;
-          controls.stop();
+        (result, _err, activeControls) => {
+          if (closingRef.current || detected || result === undefined) return;
+          detected = true;
+          activeControls.stop();
           controlsRef.current = null;
           onDetectRef.current(result.getText());
         },
-      )
-      .then((controls) => {
-        if (cancelled || closingRef.current || firedRef.current) {
-          controls.stop();
-          return;
-        }
-        controlsRef.current = controls;
-      })
-      .catch((err: unknown) => {
-        if (cancelled || closingRef.current) return;
-        const name = err instanceof Error ? err.name : '';
-        if (name === 'NotAllowedError' || name === 'SecurityError') {
-          setError('Camera access denied.');
-        } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-          setError('No camera available.');
-        } else {
-          setError('Camera could not be started.');
-        }
-      });
+      );
+      // Acquisition can finish after cancellation or even the first result.
+      if (closingRef.current || detected) controls.stop();
+      else controlsRef.current = controls;
+    }
 
-    return () => {
-      cancelled = true;
-      if (controlsRef.current !== null) {
-        controlsRef.current.stop();
-        controlsRef.current = null;
+    void startCamera(video).catch((err: unknown) => {
+      if (closingRef.current || detected) return;
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        setError('Camera access denied.');
+      } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+        setError('No camera available.');
+      } else {
+        setError('Camera could not be started.');
       }
-    };
+    });
   }, []);
 
   return (

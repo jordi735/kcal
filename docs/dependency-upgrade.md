@@ -1,9 +1,9 @@
-# Dependency workflow and security upgrade — 2026-10-27
+# Dependency maintenance
 
-The app continues to target Node 24.x. `package-lock.json` is now committed and
-defines the reviewed dependency tree. This supersedes the unlocked-install
-policy recorded in the historical September 15 section below. Keep that record
-as evidence of its own release; it is not the current installation procedure.
+The app targets Node 24.x. The committed `package-lock.json` defines the
+reviewed dependency tree. Use `npm ls --depth=0` after installation to compare
+the local packages with the manifest. The dated checkpoints below describe
+earlier releases.
 
 ## Reproducible installation
 
@@ -19,16 +19,26 @@ using the committed lockfile before releasing an upgrade. Restore the matching
 manifest and lockfile together when rolling back an upgrade checkpoint.
 
 `@types/node` follows Node 24 rather than npm's newest Node declaration major.
-The optional `scripts/review-e2e.sh` maintenance loop uses an authenticated Codex
-CLI installed on `PATH`. Validate the script with shell syntax and CLI
-compatibility checks.
+The optional `scripts/review-e2e.sh` maintenance loop reads its
+[review instructions](../prompts/KCAL_E2E_REVIEW.md) and uses an authenticated
+Codex CLI on `PATH`. Install it separately if you use that loop. The app and
+its tests run without Codex. Validate shell syntax with
+`bash -n scripts/review-e2e.sh` and check CLI compatibility separately before
+running the editing loop.
 
 The backend launchers explicitly select development or production mode. The
 test harness selects test mode. Raw server execution defaults to production,
 and `TEST_MODE=true` outside test mode is rejected. Production deployment steps
 are documented in [the hosting checklist](security-deployment.md).
 
-## Upgrade checkpoints
+See [security controls](security-hardening.md) and [deployment/rollback](security-deployment.md)
+for release gates. A release must pass a clean locked installation, dependency
+audits, the full serial suite and same-browser visual comparison.
+
+## October 2026 security upgrade
+
+The following checkpoint records the 2026-10-27 upgrade. It predates the
+switch to a standalone Codex CLI and later package updates.
 
 Security-related runtime dependencies are upgraded first, with the MCP tool
 argument budget and resource check configured explicitly. Check the resolved
@@ -41,7 +51,7 @@ rendering, layout, drafts and dismissal behavior. Compare the old and new app
 with one pinned Chromium executable; also exercise the final tree with the
 Chromium revision bundled with the updated Playwright package.
 
-## Validated upgrade checkpoint
+### Validated upgrade checkpoint
 
 Runtime: v24.21.0; npm 11.19.0. Native SQLite reports 3.53.4.
 
@@ -78,23 +88,19 @@ The maintenance script passes shell syntax checking and the new CLI accepts its
 feature flags; its autonomous editing loop was not run. The existing large-chunk
 build warning remains a separate optimization concern.
 
-See [security controls](security-hardening.md) and [deployment/rollback](security-deployment.md)
-for release gates. A release must pass a clean locked installation, dependency
-audits, the full serial suite and same-browser visual comparison.
-
 ---
 
-The following is the historical September release record; its unlocked-install
-policy no longer applies.
+## September 2026 upgrade
 
-# Dependency upgrade — 2026-09-15
+This is the historical 2026-09-15 release record. Its unlocked-install policy
+no longer applies.
 
 The app targets Node 24.x. Validation used Node 24.18.0 and npm 11.16.0.
 `package-lock.json` remains ignored, as requested. Versions below describe the
 installed and tested dependency tree; subsequent unlocked installs can resolve
 new compatible releases.
 
-## Installed versions
+### Installed versions
 
 | Package | Version |
 | --- | --- |
@@ -119,7 +125,7 @@ the Node 24 runtime rather than the Node 26 version suggested by `ncu`.
 `@openai/codex` is a development dependency used only by
 `scripts/review-e2e.sh`; the application does not require Codex authentication.
 
-## Installation and runtime checks
+### Installation and runtime checks
 
 - `npm install` followed by `npm update` refreshed compatible transitive packages.
 - `npm ls --all` passed. Full and production-only audits report zero
@@ -139,7 +145,7 @@ the Node 24 runtime rather than the Node 26 version suggested by `ncu`.
   entries and a weigh-in after closing and reopening a temporary database.
   Integrity and foreign-key checks passed with bundled SQLite 3.53.4.
 
-## Regression validation
+### Regression validation
 
 The Playwright validation covered application behavior, MCP ownership, schemas,
 transaction rollback, email delivery integration, and barcode decoding.
@@ -149,7 +155,7 @@ All three final typechecks passed: `npm run typecheck`,
 Chromium was installed. Journey duplicate-ID and bidirectional-link checks and
 `git diff --check` passed.
 
-## Scope of integration coverage
+### Scope of integration coverage
 
 Barcode tests pass real EAN-13 and UPC-A video frames through the installed ZXing
 decoder. They cover exact results, duplicate suppression, camera teardown,

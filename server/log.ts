@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import type { RequestHandler } from 'express';
 import { env } from './env.js';
 import type { LogLevel } from './types.js';
-import { API_PREFIXES } from '../shared/apiPrefixes.js';
+import { apiPathPrefix } from '../shared/apiPrefixes.js';
 
 const LEVEL_ORDER: Record<LogLevel, number> = {
   debug: 0,
@@ -60,7 +60,7 @@ function error(msg: string, ctx?: Record<string, unknown>): void {
   write('error', msg, ctx);
 }
 
-// Short stable hash of an email address — safe to log without leaking PII.
+// A short correlation value. It can collide and is still pseudonymous data.
 function emailHash(email: string): string {
   return createHash('sha256').update(email).digest('hex').slice(0, 8);
 }
@@ -70,7 +70,7 @@ function emailHash(email: string): string {
 const requestLogger: RequestHandler = (req, res, next) => {
   const start = Date.now();
   const pathname = req.path.toLowerCase();
-  const family = API_PREFIXES.find((prefix) => pathname === prefix || pathname.startsWith(prefix + '/'))
+  const family = apiPathPrefix(pathname)
     ?? (pathname.startsWith('/assets/') ? '/assets' : 'page');
   res.on('finish', () => {
     const ms = Date.now() - start;

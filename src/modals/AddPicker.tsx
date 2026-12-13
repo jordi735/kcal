@@ -63,44 +63,31 @@ export function AddPickerContent(props: AddPickerContentProps) {
   const refreshError = useRef(onRefreshError);
   refreshError.current = onRefreshError;
   const libraryVersion = useRef(refreshVersion);
-  const searchRequest = useRef<{
-    query: string;
-    global: boolean;
-    refreshVersion: number;
-  } | null>(null);
+  const searchVersion = useRef(refreshVersion);
 
   useEffect(() => {
     let cancelled = false;
     const isRefresh = libraryVersion.current !== refreshVersion;
     libraryVersion.current = refreshVersion;
     const reportRefreshError = refreshError.current;
-    setRecents((current) => ({ ...current, status: 'loading' }));
-    setAllProducts((current) => ({ ...current, status: 'loading' }));
-    (async () => {
+
+    // Both sections load independently. A failed refresh retains any usable
+    // products in that section and leaves the other section interactive.
+    async function loadSection(path: string, setSection: typeof setRecents) {
+      setSection(current => ({ ...current, status: 'loading' }));
       try {
-        const data = await api<Product[]>('/products/recent');
-        if (!cancelled) setRecents({ products: data, status: 'success' });
+        const products = await api<Product[]>(path);
+        if (!cancelled) setSection({ products, status: 'success' });
       } catch {
-        if (!cancelled) {
-          setRecents((current) => ({ ...current, status: 'error' }));
-          if (isRefresh) reportRefreshError();
-        }
+        if (cancelled) return;
+        setSection(current => ({ ...current, status: 'error' }));
+        if (isRefresh) reportRefreshError();
       }
-    })();
-    (async () => {
-      try {
-        const data = await api<Product[]>('/products/all');
-        if (!cancelled) setAllProducts({ products: data, status: 'success' });
-      } catch {
-        if (!cancelled) {
-          setAllProducts((current) => ({ ...current, status: 'error' }));
-          if (isRefresh) reportRefreshError();
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    }
+
+    void loadSection('/products/recent', setRecents);
+    void loadSection('/products/all', setAllProducts);
+    return () => { cancelled = true; };
   }, [refreshVersion, libraryRetry]);
 
   useEffect(() => {
@@ -111,10 +98,9 @@ export function AddPickerContent(props: AddPickerContentProps) {
   useEffect(() => {
     const tooLong = debouncedQ.length > MAX_PRODUCT_SEARCH_QUERY_LENGTH;
     const query = tooLong ? debouncedQ : debouncedQ.trim();
-    const previous = searchRequest.current;
-    const isRefresh = previous !== null && previous.refreshVersion !== refreshVersion;
+    const isRefresh = searchVersion.current !== refreshVersion;
     const reportRefreshError = refreshError.current;
-    searchRequest.current = { query, global, refreshVersion };
+    searchVersion.current = refreshVersion;
     if (tooLong) {
       setResults({ query, global, status: 'error', products: null });
       return;
@@ -203,6 +189,7 @@ export function AddPickerContent(props: AddPickerContentProps) {
         <div className={styles.searchBox}>
           <MagnifyingGlassIcon size={14} className={styles.searchIcon} />
           <input
+            aria-label="Search products"
             placeholder="Search products..."
             maxLength={MAX_PRODUCT_SEARCH_QUERY_LENGTH}
             value={q}

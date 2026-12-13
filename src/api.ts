@@ -1,5 +1,5 @@
 // Fetch wrapper: all requests and their completion effects belong to a session.
-import type { User, VerifyCodeResponse } from './types';
+import type { VerifyCodeResponse } from './types';
 
 export const SESSION_TOKEN_KEY = 'kcal_session_token';
 export const USER_KEY = 'kcal_user';
@@ -21,7 +21,7 @@ export function isSessionCurrent(session: SessionScope): boolean {
   return current.token === session.token && current.generation === session.generation;
 }
 
-export class SessionChangedError extends Error {
+class SessionChangedError extends Error {
   constructor() { super('Session changed'); }
 }
 
@@ -43,7 +43,7 @@ export async function requestLoginCode(email: string): Promise<void> {
   await api('/auth/request-code', { method: 'POST', body: { email } });
 }
 
-export async function verifyLoginCode(email: string, code: string): Promise<User> {
+export async function verifyLoginCode(email: string, code: string): Promise<void> {
   const session = captureSession();
   const res = await api<VerifyCodeResponse>('/auth/verify-code', {
     method: 'POST', body: { email, code }, session,
@@ -52,7 +52,6 @@ export async function verifyLoginCode(email: string, code: string): Promise<User
   localStorage.setItem(SESSION_TOKEN_KEY, res.session_token);
   localStorage.setItem(USER_KEY, JSON.stringify(res.user));
   notifySessionChanged();
-  return res.user;
 }
 
 export function clearStoredSession(): void {
@@ -62,7 +61,7 @@ export function clearStoredSession(): void {
 }
 
 type Body = Record<string, unknown> | undefined;
-export type ApiOpts = {
+type ApiOpts = {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: Body;
   session?: SessionScope;

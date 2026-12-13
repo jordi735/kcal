@@ -3,27 +3,30 @@
 // and follow-up reads stay in one transaction so failures leave no partial work.
 
 import { parseProductBarcode, parseProductBrand, parseProductName, parseProductText } from '../shared/productText.js';
-import { isEntryAmount, isLocalDate, isLocalTime, MAX_ENTRY_GROUP_MEMBERS, parseEntryGroupName } from '../shared/constraints.js';
+import { isEntryAmount, isLocalDate, isLocalTime, parseEntryGroupName } from '../shared/constraints.js';
 import { db } from './db.js';
 import { WriteError } from './errors.js';
-import { isPositiveInt } from './guards.js';
-import { rowToProduct } from './products.js';
-import { readGroupEntries, rowToEntry, rowToEntryGroup, sumMacros } from './reads.js';
+import { isEntryGroupMemberIds, isPositiveInt } from './guards.js';
+import { productUnit, rowToProduct } from './products.js';
+import { readGroupEntries, rowToEntry, rowToEntryGroup } from './reads.js';
+import { sumMacros } from '../shared/macros.js';
 import { statements } from './statements.js';
 import type {
-  EntryGroupRow, EntryJoinRow, EntryMembershipRow, EntryUpdate, EntryWithMacros,
+  EntryGroupRow, EntryUpdate, EntryWithMacros,
   EntryGroupResult, UngroupResult, EntryGroupDeleteResult, EntryGroup, Macros,
   NewEntryBody, NewProductBody, Product, ProductPatch,
 } from './types.js';
 
-export function createEntry(userId: number, body: NewEntryBody, savedOnly = false): EntryWithMacros {
+export function createEntry(
+  userId: number, body: NewEntryBody, options: { savedOnly?: boolean } = {},
+): EntryWithMacros {
   if (!isEntryAmount(body.amount) || !isLocalDate(body.local_date) || !isLocalTime(body.local_time)) {
     throw new WriteError(400, 'invalid_entry');
   }
-  const entry = db.transaction(() => {
+  return db.transaction(() => {
     const product = statements.products.selectById.get(userId, body.product_id);
     if (product === undefined) throw new WriteError(404, 'product_not_found');
-    if (savedOnly && product.is_temp !== 0) throw new WriteError(400, 'product_not_loggable');
+    if (options.savedOnly && product.is_temp !== 0) throw new WriteError(400, 'product_not_loggable');
     const inserted = statements.entries.insert.run(
       userId,
       body.product_id,
@@ -32,18 +35,19 @@ export function createEntry(userId: number, body: NewEntryBody, savedOnly = fals
       body.local_time,
       Date.now(),
     );
-    const row = statements.entries.selectById.get(userId, Number(inserted.lastInsertRowid)) as
-      | EntryJoinRow
-      | undefined;
+    const row = statements.entries.selectById.get(userId, Number(inserted.lastInsertRowid));
     if (row === undefined) throw new WriteError(500, 'insert_failed');
     return rowToEntry(row);
   })();
-  return entry;
 }
 
-// The MCP receipt adds an outer transaction; nested helpers use savepoints.
+type BatchEntry =
+  | { product_id: number; amount: number }
+  | { temp_product: Omit<NewProductBody, 'is_temp'>; amount: number };
+
+// The MCP receipt adds an outer transaction. Nested helpers use savepoints.
 export function createEntries(userId: number, body: {
-  entries: Array<{ product_id: number; amount: number } | { temp_product: Omit<NewProductBody, 'is_temp'>; amount: number }>;
+  entries: BatchEntry[];
   local_date: string;
   local_time: string;
   group_name?: string;
@@ -55,7 +59,9 @@ export function createEntries(userId: number, body: {
   return db.transaction(() => {
     let entries = body.entries.map((item) => {
       const portion = { amount: item.amount, local_date: body.local_date, local_time: body.local_time };
-      if ('product_id' in item) return createEntry(userId, { ...portion, product_id: item.product_id }, true);
+      if ('product_id' in item) {
+        return createEntry(userId, { ...portion, product_id: item.product_id }, { savedOnly: true });
+      }
       const product = createProduct(userId, { ...item.temp_product, is_temp: true });
       return createEntry(userId, { ...portion, product_id: product.id });
     });
@@ -79,24 +85,23 @@ export function updateEntry(userId: number, entryId: number, body: EntryUpdate):
     || [body.amount, body.product_id, body.local_time, body.tagged].every((value) => value === undefined)) {
     throw new WriteError(400, 'invalid_entry');
   }
-  const entry = db.transaction(() => {
-    const current = statements.entries.selectById.get(userId, entryId) as EntryJoinRow | undefined;
+  return db.transaction(() => {
+    const current = statements.entries.selectById.get(userId, entryId);
     if (current === undefined) throw new WriteError(404, 'not_found');
     if (body.product_id !== undefined) {
       const product = statements.products.selectById.get(userId, body.product_id);
       if (product === undefined) throw new WriteError(404, 'product_not_found');
       if (product.is_temp !== 0) throw new WriteError(400, 'product_not_loggable');
-      if (rowToProduct(product).unit !== rowToEntry(current).product.unit && body.amount === undefined) {
+      if (productUnit(product.unit) !== productUnit(current.p_unit) && body.amount === undefined) {
         throw new WriteError(400, 'amount_required_for_unit_change');
       }
     }
     statements.entries.update.run(body.product_id ?? null, body.amount ?? null, body.local_time ?? null,
       body.tagged === undefined ? null : body.tagged ? 1 : 0, userId, entryId);
-    const row = statements.entries.selectById.get(userId, entryId) as EntryJoinRow | undefined;
+    const row = statements.entries.selectById.get(userId, entryId);
     if (row === undefined) throw new WriteError(404, 'not_found');
     return rowToEntry(row);
   })();
-  return entry;
 }
 
 export function deleteEntry(userId: number, entryId: number): {
@@ -105,17 +110,14 @@ export function deleteEntry(userId: number, entryId: number): {
   dissolved_group_id: number | null;
 } {
   const dissolvedGroupId = db.transaction(() => {
-    const member = statements.entries.selectMembershipById.get(userId, entryId) as
-      | EntryMembershipRow
-      | undefined;
+    const member = statements.entries.selectMembershipById.get(userId, entryId);
     if (member === undefined) throw new WriteError(404, 'not_found');
     const result = statements.entries.delete.run(userId, entryId);
     if (result.changes === 0) throw new WriteError(404, 'not_found');
 
     if (member.group_id !== null) {
-      const countRow = statements.entries.countForGroup.get(userId, member.group_id) as {
-        count: number;
-      };
+      const countRow = statements.entries.countForGroup.get(userId, member.group_id);
+      if (countRow === undefined) throw new Error('Missing group entry count');
       if (countRow.count < 2) {
         const dissolved = statements.entryGroups.delete.run(userId, member.group_id);
         if (dissolved.changes === 1) return member.group_id;
@@ -128,7 +130,7 @@ export function deleteEntry(userId: number, entryId: number): {
 
 function requireEntryGroup(userId: number, groupId: number): EntryGroupRow {
   if (!isPositiveInt(groupId)) throw new WriteError(400, 'invalid_id');
-  const group = statements.entryGroups.selectById.get(userId, groupId) as EntryGroupRow | undefined;
+  const group = statements.entryGroups.selectById.get(userId, groupId);
   if (group === undefined) throw new WriteError(404, 'not_found');
   return group;
 }
@@ -137,13 +139,12 @@ export function createEntryGroup(
   userId: number, rawName: string, entryIds: number[],
 ): EntryGroupResult {
   const name = parseEntryGroupName(rawName);
-  if (name === null || entryIds.length < 2 || entryIds.length > MAX_ENTRY_GROUP_MEMBERS || !entryIds.every(isPositiveInt)
-    || new Set(entryIds).size !== entryIds.length) {
+  if (name === null || !isEntryGroupMemberIds(entryIds)) {
     throw new WriteError(400, 'invalid_group');
   }
-  const result = db.transaction(() => {
+  return db.transaction(() => {
     const members = entryIds.map((id) => {
-      const member = statements.entries.selectMembershipById.get(userId, id) as EntryMembershipRow | undefined;
+      const member = statements.entries.selectMembershipById.get(userId, id);
       if (member === undefined) throw new WriteError(404, 'not_found');
       return member;
     });
@@ -166,7 +167,6 @@ export function createEntryGroup(
     const group = requireEntryGroup(userId, groupId);
     return { group: rowToEntryGroup(group), entries: readGroupEntries(userId, groupId) };
   })();
-  return result;
 }
 
 export function updateEntryGroup(
@@ -174,7 +174,7 @@ export function updateEntryGroup(
 ): EntryGroupResult {
   const name = parseEntryGroupName(rawName);
   if (name === null) throw new WriteError(400, 'invalid_group');
-  const result = db.transaction(() => {
+  return db.transaction(() => {
     requireEntryGroup(userId, groupId);
     if (statements.entryGroups.updateName.run(name, userId, groupId).changes !== 1) {
       throw new WriteError(404, 'not_found');
@@ -184,19 +184,17 @@ export function updateEntryGroup(
       entries: readGroupEntries(userId, groupId),
     };
   })();
-  return result;
 }
 
 export function setEntryGroupTagged(
   userId: number, groupId: number, tagged: boolean,
 ): EntryGroupResult {
   if (typeof tagged !== 'boolean') throw new WriteError(400, 'invalid_group');
-  const result = db.transaction(() => {
+  return db.transaction(() => {
     const group = requireEntryGroup(userId, groupId);
     statements.entries.updateTaggedForGroup.run(tagged ? 1 : 0, userId, groupId);
     return { group: rowToEntryGroup(group), entries: readGroupEntries(userId, groupId) };
   })();
-  return result;
 }
 
 export function ungroupEntries(userId: number, groupId: number): UngroupResult {
@@ -230,7 +228,7 @@ export function deleteEntryGroup(
 export function createProduct(userId: number, body: NewProductBody): Product {
   const text = parseProductText(body);
   if (text === null) throw new WriteError(400, 'invalid_product');
-  const product = db.transaction(() => {
+  return db.transaction(() => {
     const inserted = statements.products.insert.run(
       text.name,
       text.brand,
@@ -249,11 +247,10 @@ export function createProduct(userId: number, body: NewProductBody): Product {
     if (row === undefined) throw new WriteError(500, 'insert_failed');
     return rowToProduct(row);
   })();
-  return product;
 }
 
 export function updateProduct(userId: number, productId: number, body: ProductPatch): Product {
-  const product = db.transaction(() => {
+  return db.transaction(() => {
     const current = statements.products.selectById.get(userId, productId);
     if (current === undefined) throw new WriteError(404, 'not_found');
     // Omitted metadata bypasses normalization so legacy values stay unchanged.
@@ -281,7 +278,6 @@ export function updateProduct(userId: number, productId: number, body: ProductPa
     if (row === undefined) throw new WriteError(404, 'not_found');
     return rowToProduct(row);
   })();
-  return product;
 }
 
 export function deleteProduct(userId: number, productId: number): {

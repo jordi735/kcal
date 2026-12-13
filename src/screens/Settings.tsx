@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { isGoalAmount, MAX_GOAL_KCAL, MAX_GOAL_MACRO_GRAMS } from '../../shared/constraints';
 import type { Goals, GoalHistoryItem } from '../types';
-import { MACRO_KEYS, MACRO_META, type MacroKey } from '../macros';
+import { caloriesFromMacros, MACRO_KEYS, MACRO_META, type MacroKey } from '../macros';
 import { cssVars } from '../styles';
 import { Sheet, useSheetClose } from '../components/Sheet';
 import { ChatGPTConnectCard, ChatGPTGuide } from '../components/ChatGPTGuide';
@@ -84,13 +84,14 @@ function GoalField({ label, value, onChange, macroKey, suffix = 'g', step = 5, i
       <div className={styles.fieldInfo}>
         <span className={styles.fieldLabel}>{label}</span>
         <span className={`mono tiny caps ${styles.fieldSub}`}>per day</span>
-          {!isGoalAmount(value, max) && <span className={`mono tiny ${styles.errorText}`}>
-            Use a whole number from 0 to {max}.
-          </span>}
+        {!isGoalAmount(value, max) && <span className={`mono tiny ${styles.errorText}`}>
+          Use a whole number from 0 to {max}.
+        </span>}
       </div>
       <div className={styles.fieldRight}>
         <button
-          onClick={() => bump(Math.max(0, value - step))}
+          aria-label={`Decrease ${label} by ${step}`}
+          onClick={() => bump(value - step)}
           disabled={disabled}
           className={styles.bumpBtn}
         >
@@ -121,6 +122,7 @@ function GoalField({ label, value, onChange, macroKey, suffix = 'g', step = 5, i
           ) : null}
         </div>
         <button
+          aria-label={`Increase ${label} by ${step}`}
           onClick={() => bump(value + step)}
           disabled={disabled}
           className={styles.bumpBtn}
@@ -145,45 +147,32 @@ function LegendDot({ macroKey, label }: LegendDotProps) {
 
 function SettingsInner({ goals, ready, loadError, onRetry, onSave, onLogout, userEmail, active, onOpenGuide, onOpenHistory, onOpenThemes }: InnerProps) {
   const close = useSheetClose();
-  const [kcal, setKcal] = useState(goals.kcal);
-  const [p, setP] = useState(goals.protein);
-  const [c, setC] = useState(goals.carbs);
-  const [f, setF] = useState(goals.fat);
+  const [draft, setDraft] = useState<Goals | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dirty = useRef(false);
 
-  // A pristine form follows the authoritative snapshot. Once the user changes
-  // any field, the complete draft belongs to them until this Sheet is closed.
-  useLayoutEffect(() => {
-    if (dirty.current) return;
-    setKcal(goals.kcal);
-    setP(goals.protein);
-    setC(goals.carbs);
-    setF(goals.fat);
-  }, [goals.kcal, goals.protein, goals.carbs, goals.fat]);
-  const edit = (setter: (value: number) => void) => (value: number) => {
-    dirty.current = true;
-    setter(value);
-  };
-  const valid = isGoalAmount(kcal, MAX_GOAL_KCAL)
-    && [p, c, f].every((value) => isGoalAmount(value, MAX_GOAL_MACRO_GRAMS));
+  // Follow refreshed goals until the first edit. From then on the complete
+  // vector belongs to the form, including fields the user hasn't touched yet.
+  const values = draft ?? goals;
+  const { kcal, protein, carbs, fat } = values;
+  function edit(key: keyof Goals, value: number) {
+    setDraft(current => ({ ...(current ?? { kcal, protein, carbs, fat }), [key]: value }));
+  }
+  const macrosValid = MACRO_KEYS.every(key => isGoalAmount(values[key], MAX_GOAL_MACRO_GRAMS));
+  const valid = macrosValid && isGoalAmount(kcal, MAX_GOAL_KCAL);
 
-  // No cross-field auto-derive: bumping a macro never overwrites kcal. The
-  // mismatch banner below surfaces drift between the typed kcal and the
-  // macro-derived total, leaving the user as the single source of truth.
-  const total = p * 4 + c * 4 + f * 9;
-  const derivedKcal = Math.round(total);
-  const mismatch = Math.abs(derivedKcal - kcal) > 50;
-  const pPct = total ? Math.round(((p * 4) / total) * 100) : 0;
-  const cPct = total ? Math.round(((c * 4) / total) * 100) : 0;
-  const fPct = total ? 100 - pPct - cPct : 0;
-  const pctByKey: Record<MacroKey, number> = { protein: pPct, carbs: cPct, fat: fPct };
-  const valueByKey: Record<MacroKey, number> = { protein: p, carbs: c, fat: f };
-  const setterByKey: Record<MacroKey, (v: number) => void> = {
-    protein: edit(setP),
-    carbs: edit(setC),
-    fat: edit(setF),
+  const derivedKcal = macrosValid ? caloriesFromMacros(values) : 0;
+  const mismatch = valid && Math.abs(derivedKcal - kcal) > 50;
+  // When two shares end in .5, rounding both up can leave a negative
+  // remainder for fat. Give carbs at most the space left after protein.
+  const proteinPct = derivedKcal ? Math.round((protein * 4 / derivedKcal) * 100) : 0;
+  const carbsPct = derivedKcal
+    ? Math.min(100 - proteinPct, Math.round((carbs * 4 / derivedKcal) * 100))
+    : 0;
+  const pctByKey: Record<MacroKey, number> = {
+    protein: proteinPct,
+    carbs: carbsPct,
+    fat: derivedKcal ? 100 - proteinPct - carbsPct : 0,
   };
 
   const save = async () => {
@@ -191,7 +180,7 @@ function SettingsInner({ goals, ready, loadError, onRetry, onSave, onLogout, use
     setSaving(true);
     setError(null);
     try {
-      await onSave({ kcal, protein: p, carbs: c, fat: f });
+      await onSave({ kcal, protein, carbs, fat });
       close();
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Save failed';
@@ -230,13 +219,13 @@ function SettingsInner({ goals, ready, loadError, onRetry, onSave, onLogout, use
             <GoalField
               key={k}
               label={MACRO_META[k].label}
-              value={valueByKey[k]}
-              onChange={setterByKey[k]}
+              value={values[k]}
+              onChange={value => edit(k, value)}
               macroKey={k}
               disabled={!ready || saving}
             />
           ))}
-          <GoalField label="Kcal" value={kcal} onChange={edit(setKcal)} suffix="" step={50}
+          <GoalField label="Kcal" value={kcal} onChange={value => edit('kcal', value)} suffix="" step={50}
             max={MAX_GOAL_KCAL} disabled={!ready || saving} isLast />
 
           <div className={styles.macroCard}>

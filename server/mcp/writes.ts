@@ -29,10 +29,15 @@ import {
 } from './schemas.js';
 
 function normalizeNewProduct(input: z.output<typeof newProductInput>) {
-  // The input schema has already validated every field through this policy.
-  const { high_quality_protein, ...product } = input;
+  const { name, brand, barcode, unit, per100, high_quality_protein } = input;
+  // Zod counts code points, while storage bounds UTF-16 code units. Keep
+  // invalid raw text for createProduct to reject inside the receipt transaction.
+  const rawText = { name, brand, barcode };
+  const text = parseProductText(rawText) ?? rawText;
   return {
-    ...product, ...parseProductText(product)!,
+    ...text,
+    unit,
+    per100,
     // Omitted and false both create an unchecked food. Keep their fingerprints compatible with earlier receipts.
     ...(high_quality_protein === true ? { high_quality_protein } : {}),
   };

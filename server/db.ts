@@ -39,9 +39,7 @@ db.exec(`
 const migrationsDir = fileURLToPath(new URL('./migrations/', import.meta.url));
 
 const applied = new Set(
-  (db.prepare('SELECT filename FROM schema_migrations').all() as MigrationRow[]).map(
-    (r) => r.filename,
-  ),
+  db.prepare<[], MigrationRow>('SELECT filename FROM schema_migrations').all().map((row) => row.filename),
 );
 
 const pending = readdirSync(migrationsDir)
@@ -49,7 +47,7 @@ const pending = readdirSync(migrationsDir)
   .sort()
   .filter((f) => !applied.has(f));
 
-const recordMigration = db.prepare(
+const recordMigration = db.prepare<[filename: string, appliedAt: number]>(
   'INSERT INTO schema_migrations (filename, applied_at) VALUES (?, ?)',
 );
 
@@ -65,8 +63,8 @@ for (const filename of pending) {
 
 // Startup cleanup: drop expired sessions.
 const swept = db
-  .prepare('DELETE FROM sessions WHERE expires_at < ?')
-  .run(Date.now()) as { changes: number };
+  .prepare<[now: number]>('DELETE FROM sessions WHERE expires_at < ?')
+  .run(Date.now());
 if (swept.changes > 0) {
   log.debug('expired sessions pruned', { count: swept.changes });
 }

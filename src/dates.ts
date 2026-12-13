@@ -26,14 +26,15 @@ export function getMonday(date: Date): Date {
   return d;
 }
 
+// Calendar days can be shorter or longer than 24 hours at DST boundaries.
+export function addDays(d: Date, n: number): Date {
+  const out = new Date(d);
+  out.setDate(d.getDate() + n);
+  return out;
+}
+
 export function weekDays(monday: Date): Date[] {
-  const days: Date[] = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    days.push(d);
-  }
-  return days;
+  return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
 }
 
 export function isSameDay(a: Date, b: Date): boolean {

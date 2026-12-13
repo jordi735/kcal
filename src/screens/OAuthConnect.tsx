@@ -1,19 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, requestLoginCode, verifyLoginCode, type SessionScope } from '../api';
-import { useSessionState } from '../hooks/useSessionState';
+import { api, type SessionScope } from '../api';
 import type { OAuthConsent, OAuthDecision } from '../types';
 import { BrandMark } from '../components/BrandMark';
-import { Login } from './Login';
 import styles from './OAuthConnect.module.css';
 
-export function OAuthConnect({ request }: { request: string }) {
-  const session = useSessionState();
-  return session === null
-    ? <Login onRequestCode={requestLoginCode} onVerifyCode={async (email, code) => { await verifyLoginCode(email, code); }} />
-    : <Consent key={session.scope.generation} request={request} session={session.scope} />;
-}
-
-function Consent({ request, session }: { request: string; session: SessionScope }) {
+export function OAuthConnect({ request, session }: { request: string; session: SessionScope }) {
   const scope = useRef(session).current;
   const [consent, setConsent] = useState<OAuthConsent | null>(null);
   const [error, setError] = useState('');

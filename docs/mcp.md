@@ -32,8 +32,9 @@ set `PUBLIC_ORIGIN` to that public origin.
 
 ## ChatGPT
 
-The in-app **Connect to ChatGPT** guide is available from New Product, Add Temp,
-and Settings. To connect:
+Open **Connect to ChatGPT** from New Product, Add Temp, or Settings. If the
+refresh reminder appears on Home, its **Connection guide** button opens the
+same instructions.
 
 1. Sign in to ChatGPT in a web browser on a PC or Mac.
 2. Open **Plugins**, select **+**, and choose **Add custom MCP server**.
@@ -305,10 +306,12 @@ Unsupported fields such as `tagged`, `local_date`, and `group_id` are rejected.
 The app offers the same corrections through Edit entry, with Change food and a
 time input; editing the library product is a separate action. Product edits
 preserve omitted fields and macros exactly, including legacy metadata; explicit
-`null` clears brand or barcode. Supplied names/brands use idempotent Unicode
-normalization, and both raw and normalized length limits are enforced. Empty
-updates are rejected. Nutrition is per 100 units: kcal must be between 0 and 2000,
-and protein/carbs/fat between 0 and 200, with all four required on product creation.
+`null` clears brand or barcode. Supplied names and brands use idempotent Unicode
+normalization. A name must be nonblank. Names allow up to 200 UTF-16 code
+units and brands up to 120, both before and after normalization. Barcodes
+allow up to 64 UTF-16 code units before trimming. Blank brands and barcodes
+become `null`. Empty updates are rejected. Per 100 g or ml, kcal must be between
+0 and 2000 and each macro between 0 and 200 g. Creation requires all four values.
 
 **Product nutrition edits change historical totals. Deleting a product permanently
 deletes every food log referencing it across all dates.** A product unit edit
@@ -456,6 +459,11 @@ Discovery is at `/.well-known/oauth-authorization-server` and
 `none` or `client_secret_post`; other or omitted authentication methods are
 rejected. HTTP Basic client authentication is not supported.
 
+For custom clients, send the full MCP URL as the OAuth `resource` parameter
+in both the authorization request and the authorization-code exchange. On
+usekcal.com this is `https://usekcal.com/mcp`. A refresh may omit `resource`
+or send that same URL. Send MCP requests by HTTP POST to this endpoint.
+
 An omitted authorization scope defaults to `kcal:read`. Client registration scope
 metadata does not grant user permissions: an existing client may explicitly request
 both scopes through new consent. Requests, grants, and individual token scopes are
@@ -467,8 +475,10 @@ descendants cannot recover write access. Previously issued access tokens retain
 their own scopes until expiration or revocation.
 
 Client registrations persist in SQLite. Connection requests expire after ten
-minutes, authorization codes after five minutes, and access tokens after one
-hour. Refresh tokens rotate and expire 90 days after approval; reconnect then.
+minutes and authorization codes after five minutes. Exchanging a code starts
+a 90-day grant. An access token lasts up to one hour, capped by the remaining
+grant lifetime. Refresh tokens rotate without extending that deadline.
+Reconnect when the grant expires.
 Reuse of a consumed refresh token revokes that connection. The client can revoke
 access or refresh tokens through `/revoke`, invalidating the whole connection.
 Remove/disconnect KCAL in the client; there is no KCAL connection-management screen.

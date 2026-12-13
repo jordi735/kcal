@@ -1,43 +1,39 @@
 // Read helpers shared by HTTP routes and MCP tools. Callers resolve the user
 // from verified credentials; every statement keeps its owner binding.
 
+import { productUnit } from './products.js';
 import { statements } from './statements.js';
 import { compareLoggedGoals, readGoalHistory } from './goals.js';
 import { goalPeriods } from '../shared/goals.js';
 import { scaleMacros, sumMacros } from '../shared/macros.js';
-export { sumMacros } from '../shared/macros.js';
 import type {
   EntryGroup, EntryGroupRow, EntryJoinRow, EntryWithMacros, Macros, SummaryResult,
-  WeightEntry, WeightRow, WeightSummaryPoint, WeekSumRow,
+  WeightEntry, WeightRow,
 } from './types.js';
 
 export function rowToEntry(r: EntryJoinRow): EntryWithMacros {
+  const per100 = {
+    kcal: r.p_kcal_per100,
+    protein: r.p_protein_per100,
+    carbs: r.p_carbs_per100,
+    fat: r.p_fat_per100,
+  };
   return {
     id: r.id,
     product: {
       id: r.p_id,
       name: r.p_name,
       brand: r.p_brand,
-      unit: r.p_unit === 'ml' ? 'ml' : 'g',
+      unit: productUnit(r.p_unit),
       barcode: r.p_barcode,
-      per100: {
-        kcal: r.p_kcal_per100,
-        protein: r.p_protein_per100,
-        carbs: r.p_carbs_per100,
-        fat: r.p_fat_per100,
-      },
+      per100,
       high_quality_protein: r.p_high_quality_protein === 1,
       is_temp: r.p_is_temp === 1,
     },
     amount: r.amount,
     local_date: r.local_date,
     local_time: r.local_time,
-    macros: scaleMacros({
-      kcal: r.p_kcal_per100,
-      protein: r.p_protein_per100,
-      carbs: r.p_carbs_per100,
-      fat: r.p_fat_per100,
-    }, r.amount),
+    macros: scaleMacros(per100, r.amount),
     tagged: r.tagged === 1,
     group:
       r.group_id === null || r.group_name === null
@@ -47,7 +43,7 @@ export function rowToEntry(r: EntryJoinRow): EntryWithMacros {
 }
 
 export function readDayEntries(userId: number, date: string): EntryWithMacros[] {
-  const rows = statements.entries.selectForDay.all(userId, date) as EntryJoinRow[];
+  const rows = statements.entries.selectForDay.all(userId, date);
   return rows.map(rowToEntry);
 }
 
@@ -69,7 +65,7 @@ export function rowToEntryGroup(row: EntryGroupRow): EntryGroup {
 }
 
 export function readGroupEntries(userId: number, groupId: number): EntryWithMacros[] {
-  const rows = statements.entries.selectForGroup.all(userId, groupId) as EntryJoinRow[];
+  const rows = statements.entries.selectForGroup.all(userId, groupId);
   return rows.map(rowToEntry);
 }
 
@@ -77,7 +73,7 @@ export function readDailyTotals(userId: number, dates: readonly string[]): Recor
   const start = dates[0];
   const end = dates.at(-1);
   if (start === undefined || end === undefined) return {};
-  const rows = statements.entries.weekSum.all(userId, start, end) as WeekSumRow[];
+  const rows = statements.entries.weekSum.all(userId, start, end);
   const byDate = new Map(rows.map((row) => [row.date, row]));
   return Object.fromEntries(dates.map((date) => {
     const row = byDate.get(date);
@@ -96,12 +92,12 @@ export function readSummary(
   // Legacy rows can contain impossible dates. Project onto the requested
   // calendar dates, as readDailyTotals does, so those rows don't count.
   const rows = start === undefined || end === undefined ? []
-    : statements.entries.weekSum.all(userId, start, end) as WeekSumRow[];
+    : statements.entries.weekSum.all(userId, start, end);
   const logged = rows.filter((row) => validDates.has(row.date));
   const totals = sumMacros(logged);
   const daysLogged = logged.length;
   const points = start === undefined || end === undefined ? []
-    : statements.weights.summaryRange.all(userId, start, end) as WeightSummaryPoint[];
+    : statements.weights.summaryRange.all(userId, start, end);
   const weighins = points.filter((point) => validDates.has(point.local_date));
   const first = weighins[0] ?? null;
   const last = weighins.at(-1) ?? null;
@@ -125,7 +121,7 @@ export function readSummary(
         ? null : Number((last.weight_kg - first.weight_kg).toFixed(1)),
     },
     goal_periods: goalPeriods(history, dates),
-    goal_comparison: compareLoggedGoals(history, Object.fromEntries(logged.map((row) => [row.date, row]))),
+    goal_comparison: compareLoggedGoals(history, logged),
   };
 }
 
@@ -141,13 +137,13 @@ export function rowToWeight(row: WeightRow): WeightEntry {
 }
 
 export function readWeights(userId: number): WeightEntry[] {
-  const rows = statements.weights.all.all(userId) as WeightRow[];
+  const rows = statements.weights.all.all(userId);
   return rows.map(rowToWeight);
 }
 
 export function readWeightPage(
   userId: number, start: string, end: string, limit: number, offset: number,
 ): WeightEntry[] {
-  const rows = statements.weights.inRange.all(userId, start, end, limit, offset) as WeightRow[];
+  const rows = statements.weights.inRange.all(userId, start, end, limit, offset);
   return rows.map(rowToWeight);
 }

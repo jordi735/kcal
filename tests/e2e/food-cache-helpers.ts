@@ -8,7 +8,7 @@ import { fillNutField } from './helpers';
 
 export const TODAY = '2030-01-07';
 export const HISTORY = '2029-12-10';
-export const GOALS: Macros = { kcal: 1000, protein: 100, carbs: 200, fat: 50 };
+const GOALS: Macros = { kcal: 1000, protein: 100, carbs: 200, fat: 50 };
 export const ORIGINAL: Product = { id: 1, name: 'Cache food', brand: 'Original brand', unit: 'g', barcode: null,
   is_temp: false, high_quality_protein: false, per100: { kcal: 100, protein: 10, carbs: 10, fat: 2 } };
 export const OTHER: Product = { ...ORIGINAL, id: 2, name: 'Other food', brand: null,
@@ -27,18 +27,18 @@ export function food(date: string, product = ORIGINAL, index = 1, group: EntryWi
 }
 
 type Gate = ReturnType<typeof deferred>;
-export type RequestLog = {
+type RequestLog = {
   method: string; path: string; kind: 'day' | 'week' | 'other'; key: string;
   finished: Gate; request: Request;
 };
-export type ReadHold = {
+type ReadHold = {
   kind: 'day' | 'week'; key: string; remaining: number;
   started: Gate; release: Gate; records: RequestLog[];
   status?: number;
 };
 type WriteHold = { started: Gate; release: Gate; records: RequestLog[] };
 
-export type FoodState = {
+type FoodState = {
   page: Page;
   products: Map<number, Product>;
   rows: Map<string, EntryWithMacros[]>;

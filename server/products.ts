@@ -5,12 +5,17 @@ import { WriteError } from './errors.js';
 import { statements } from './statements.js';
 import type { Product, ProductAdoptionResult, ProductRow, ProductSearchRow, ProductTemplate } from './types.js';
 
-export function rowToProduct(row: ProductRow): Product {
+export function productUnit(value: string): Product['unit'] {
+  return value === 'ml' ? 'ml' : 'g';
+}
+
+// Explicit allowlist for cross-account barcode prefills. IDs, ownership and
+// temporary status stay private, including in MCP text.
+function rowToTemplate(row: ProductRow): ProductTemplate {
   return {
-    id: row.id,
     name: row.name,
     brand: row.brand,
-    unit: row.unit === 'ml' ? 'ml' : 'g',
+    unit: productUnit(row.unit),
     barcode: row.barcode,
     per100: {
       kcal: row.kcal_per100,
@@ -19,8 +24,11 @@ export function rowToProduct(row: ProductRow): Product {
       fat: row.fat_per100,
     },
     high_quality_protein: row.high_quality_protein === 1,
-    is_temp: row.is_temp === 1,
   };
+}
+
+export function rowToProduct(row: ProductRow): Product {
+  return { id: row.id, ...rowToTemplate(row), is_temp: row.is_temp === 1 };
 }
 
 function searchRowToProduct(row: ProductSearchRow): Product {
@@ -73,24 +81,7 @@ export function lookupBarcode(userId: number, barcode: string): {
   if (own !== undefined) return { products: [rowToProduct(own)], template: null };
   const shared = statements.products.byBarcodeAnyUser.get(code);
   if (shared === undefined) return { products: [], template: null };
-  // Construct this projection explicitly. Source IDs, ownership and temporary
-  // status must never leak into a shared barcode prefill, including MCP text.
-  return {
-    products: [],
-    template: {
-      name: shared.name,
-      brand: shared.brand,
-      unit: shared.unit === 'ml' ? 'ml' : 'g',
-      barcode: shared.barcode,
-      per100: {
-        kcal: shared.kcal_per100,
-        protein: shared.protein_per100,
-        carbs: shared.carbs_per100,
-        fat: shared.fat_per100,
-      },
-      high_quality_protein: shared.high_quality_protein === 1,
-    },
-  };
+  return { products: [], template: rowToTemplate(shared) };
 }
 
 export function adoptProduct(userId: number, sourceId: number): ProductAdoptionResult {

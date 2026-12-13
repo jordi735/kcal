@@ -47,19 +47,22 @@ issues is the goal; a long report of speculation is a failure.
 PHASE 1 — PER-FILE REVIEW (one Codex subagent per file, run in parallel batches)
 ================================================================================
 
-Discover the current tracked inventory instead of maintaining a filename list:
+Start by recording the tracked application and configuration files.
 
-  git ls-files -- src server shared public index.html vite.config.ts tsconfig.json package.json .env.example
+```sh
+git ls-files -- src server shared public scripts index.html '*.config.ts' 'tsconfig*.json' package.json package-lock.json .env.example
+```
 
-Read AGENTS.md for current module ownership and project invariants. Review all
-tracked TypeScript/TSX modules and their CSS, plus applicable JavaScript, SQL,
-HTML, and configuration files. Follow references to tests and tooling for
-behavioral evidence. Inspect references to generated/binary assets rather than
-assigning binary files a code-review task. Do not read ignored runtime state or
-real credentials. Record the discovered inventory so omissions are visible.
+Check the working tree for new, moved or deleted source files in these areas.
+Leave ignored runtime state and real credentials alone. Read `AGENTS.md` for
+current module ownership and invariants. Include shared modules, scripts,
+templates, styles, migrations and configuration. Use the lockfile to check
+resolved versions. Follow references into `tests/e2e/` for behavioral evidence.
+Check references to generated or binary assets without assigning those assets
+individual code reviews.
 
-Assign bounded file tasks within the active concurrency limit; skip no source
-module merely because it was added after this prompt was written.
+Assign bounded file tasks within the active concurrency limit. Keep the
+inventory with the reports so reviewers can spot omissions.
 
 --------------------------------------------------------------------------------
 Subagent brief (identical for every file agent) — use the available collaboration
@@ -174,20 +177,21 @@ active concurrency limit. Do not request a provider-specific model:
 PHASE 2 — PER-DOMAIN REVIEW (one Codex subagent per domain, after Phase 1)
 ================================================================================
 
-After all Phase-1 JSON reports are collected, spawn one Codex subagent per domain.
-Domains and their file sets:
+After collecting all Phase-1 JSON reports, assign a Codex subagent to each
+domain. Derive the file sets from the recorded inventory and explicitly assign
+any remaining production or configuration files.
 
-  D1 — server-core: direct server modules and migrations
-  D2 — server-adapters: routes, middleware, and MCP modules
-  D3 — shared: all shared modules
-  D4 — client-core: direct src modules and global styles
-  D5 — client-screens: screens and their styles
-  D6 — client-components: components and their styles
-  D7 — client-modals: modals and their styles
-  D8 — client-hooks: all hooks and cache helpers
-
-Derive each domain's actual file set from the recorded inventory. Assign any
-remaining production/configuration files explicitly; do not silently drop them.
+| ID | Domain | Files |
+| --- | --- | --- |
+| D1 | server-core | Direct server modules, templates and migrations |
+| D2 | server-adapters | Routes, middleware and MCP modules |
+| D3 | shared | All shared modules |
+| D4 | client-core | Direct src modules and global styles |
+| D5 | client-screens | Screens and their styles |
+| D6 | client-components | Components and their styles |
+| D7 | client-modals | Modals and their styles |
+| D8 | client-hooks | Hooks and cache helpers |
+| D9 | tooling | Scripts, configuration, manifest, lockfile, index.html and public assets |
 
 --------------------------------------------------------------------------------
 Domain subagent brief — use one bounded Codex subagent per domain:

@@ -23,7 +23,7 @@ import { statements } from './statements.js';
 import { db } from './db.js';
 import { readCurrentGoals } from './goals.js';
 import { hashSessionToken } from './session-token.js';
-import type { LoginCodeEntry, SessionInfo, UserRow, VerifyCodeResponse } from './types.js';
+import type { LoginCodeEntry, SessionInfo, VerifyCodeResponse } from './types.js';
 
 const loginCodes = new Map<string, LoginCodeEntry>();
 
@@ -77,7 +77,7 @@ export function hasActiveLoginCode(email: string): boolean {
   return activeLoginCode(email) !== undefined;
 }
 
-export type ConsumeResult = 'ok' | 'invalid' | 'expired' | 'exhausted';
+type ConsumeResult = 'ok' | 'invalid' | 'expired' | 'exhausted';
 
 export function consumeLoginCode(email: string, code: string): ConsumeResult {
   const entry = loginCodes.get(email);
@@ -127,7 +127,7 @@ export function createSession(userId: number): SessionInfo {
 export function createVerifiedSession(email: string): VerifyCodeResponse {
   const response = db.transaction(() => {
     statements.users.upsert.run(email, Date.now());
-    const user = statements.users.selectByEmail.get(email) as UserRow | undefined;
+    const user = statements.users.selectByEmail.get(email);
     if (user === undefined) throw new Error('Could not create session');
     const goals = readCurrentGoals(user.id);
     if (goals === null) throw new Error('Could not create session');

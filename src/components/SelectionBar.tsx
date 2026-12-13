@@ -7,7 +7,8 @@
 // from a ref so the counts don't flash to zero as they animate out.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { sumMacros, type EntryWithMacros } from '../types';
+import type { EntryWithMacros } from '../types';
+import { sumMacros } from '../macros';
 import { FADE_EXIT_MS } from '../hooks/useFadeClose';
 import { MacroBreakdown } from './MacroBreakdown';
 import { CheckCircleIcon, GroupIcon, TrashIcon, XMarkIcon } from './Icon';
@@ -70,7 +71,7 @@ export function SelectionBar({
   const allTagged = n > 0 && shown.every((e) => e.tagged);
 
   return (
-    <div className={`${styles.bar}${exiting ? ` ${styles.exiting}` : ''}`}>
+    <div role="group" aria-label="Selected entries" className={`${styles.bar}${exiting ? ` ${styles.exiting}` : ''}`}>
       <div className={styles.count}>
         <span className={`mono tiny caps ${styles.countLabel}`}>{n} selected</span>
         <div className={styles.totals}>

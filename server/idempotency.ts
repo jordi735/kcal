@@ -6,7 +6,7 @@ import type { z } from 'zod';
 import { db } from './db.js';
 import { statements } from './statements.js';
 import { WriteError } from './errors.js';
-import type { McpCreationReceipt, McpCreationReceiptRow } from './types.js';
+import type { McpCreationReceipt } from './types.js';
 import { decodeV4Receipt, projectLegacyProductQuality, v4FingerprintInput } from './mcp/legacyReceipts.js';
 
 const RECEIPT_SCHEMA_VERSION = 5;
@@ -23,13 +23,18 @@ function canonicalJson(value: unknown): string {
   return encoded;
 }
 
+function fingerprint(tool: string, input: unknown): string {
+  const request = canonicalJson({ tool, input });
+  return createHash('sha256').update(request).digest('hex');
+}
+
 export function createWithReceipt<T extends { receipt: McpCreationReceipt }>(
   userId: number, toolName: string, key: string, normalizedInput: unknown,
   schema: z.ZodType<T>, create: (receipt: McpCreationReceipt) => T,
 ): T {
-  const requestHash = createHash('sha256').update(canonicalJson({ tool: toolName, input: normalizedInput })).digest('hex');
+  const requestHash = fingerprint(toolName, normalizedInput);
   return db.transaction(() => {
-    const saved = statements.mcpReceipts.select.get(userId, key) as McpCreationReceiptRow | undefined;
+    const saved = statements.mcpReceipts.select.get(userId, key);
     if (saved !== undefined) {
       if (saved.tool_name !== toolName) {
         throw new WriteError(409, 'idempotency_key_conflict');
@@ -38,7 +43,7 @@ export function createWithReceipt<T extends { receipt: McpCreationReceipt }>(
         throw new WriteError(500, 'idempotency_replay_unavailable');
       }
       const matchingHash = saved.schema_version === 4
-        ? createHash('sha256').update(canonicalJson({ tool: toolName, input: v4FingerprintInput(toolName, normalizedInput) })).digest('hex')
+        ? fingerprint(toolName, v4FingerprintInput(toolName, normalizedInput))
         : requestHash;
       if (saved.request_hash !== matchingHash) throw new WriteError(409, 'idempotency_key_conflict');
       try {

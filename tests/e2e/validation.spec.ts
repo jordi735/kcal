@@ -209,14 +209,7 @@ test('[J-157] XSS in brand field renders as literal text — no dialog fires', a
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
   await page.getByRole('button', { name: 'Add New' }).tap();
   await page.getByPlaceholder('e.g. Peanut Butter').fill('E2E XSS Brand');
-  // Brand is the second ClearableField (placeholder='optional', shared with
-  // Barcode). Scope by the field-label sibling to avoid hitting Barcode.
-  await page
-    .locator('label')
-    .filter({ hasText: /^Brand$/ })
-    .locator('..')
-    .getByRole('textbox')
-    .fill(RAW_BRAND);
+  await page.locator('.sheet').getByRole('textbox', { name: 'Brand', exact: true }).fill(RAW_BRAND);
   await fillNutField(page, 'Kcal', '100');
   await fillNutField(page, 'Protein', '5');
   await fillNutField(page, 'Carbs', '5');
@@ -249,11 +242,7 @@ test('[J-158] barcode field caps user typing at 64 characters (`maxLength` mutat
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
   await page.getByRole('button', { name: 'Add New' }).tap();
 
-  const barcodeInput = page
-    .locator('label')
-    .filter({ hasText: /^Barcode$/ })
-    .locator('..')
-    .getByRole('textbox');
+  const barcodeInput = page.locator('.sheet').getByRole('textbox', { name: 'Barcode', exact: true });
 
   // Type 70 digits one-by-one; the browser drops anything past 64.
   await barcodeInput.pressSequentially('0'.repeat(70), { delay: 0 });

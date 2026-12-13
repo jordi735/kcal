@@ -12,10 +12,14 @@ const MACROS_B = { kcal: '200', protein: '20', carbs: '20', fat: '4' };
 
 // Each test uses a unique suffix — the test DB persists across tests within
 // a run, so shared names would accumulate rows and break row locators.
-async function seedPair(page: Page, suffix: string) {
+async function seedPair(page: Page) {
+  const suffix = Date.now();
+  const first = `E2E Sel A ${suffix}`;
+  const second = `E2E Sel B ${suffix}`;
   await page.goto('/');
-  await seedProductAndLog(page, `E2E Sel A ${suffix}`, MACROS_A, '100');
-  await seedProductAndLog(page, `E2E Sel B ${suffix}`, MACROS_B, '100');
+  await seedProductAndLog(page, first, MACROS_A, '100');
+  await seedProductAndLog(page, second, MACROS_B, '100');
+  return { first, second };
 }
 
 // The FoodRow's main <button> wires both onClick (tap → select/edit) and
@@ -33,25 +37,19 @@ function dot(page: Page, rowText: string): Locator {
     .getByRole('button', { name: /Mark as (not )?eaten/ });
 }
 
-// SelectionBar doesn't have a stable container selector (CSS-modules hashed
-// class). Probe via the stable aria-label on the Clear button — presence of
-// that button == bar mounted. During exit animation the bar stays mounted
-// for FADE_EXIT_MS; toHaveCount(0) waits for the full unmount.
+// The bar remains mounted during its exit transition.
 function clearBtn(page: Page): Locator {
   return page.getByRole('button', { name: 'Clear selection', exact: true });
 }
 
-// The bar root is two ancestors above the Clear button (button → actions
-// container → bar). Used to scope text assertions to the bar.
 function selectionBarRoot(page: Page): Locator {
-  return clearBtn(page).locator('..').locator('..');
+  return page.getByRole('group', { name: 'Selected entries', exact: true });
 }
 
 test('[J-023] long-press enters selection mode with count 1', async ({ page }) => {
-  const s = 'S1';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
+  await longPress(mainButton(page, foods.first));
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
   // Clear button mounted == bar mounted (proves selectionMode flipped, not
   // just that the count text appeared somewhere).
@@ -59,11 +57,10 @@ test('[J-023] long-press enters selection mode with count 1', async ({ page }) =
 });
 
 test('[J-024] tap after long-press adds a second row; bar sums kcal AND macros', async ({ page }) => {
-  const s = 'S2';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
-  await mainButton(page, `E2E Sel B ${s}`).tap();
+  await longPress(mainButton(page, foods.first));
+  await mainButton(page, foods.second).tap();
 
   await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
   // sumMacros is independent per macro key — a bug in any one of the four
@@ -78,18 +75,17 @@ test('[J-024] tap after long-press adds a second row; bar sums kcal AND macros',
 });
 
 test('[J-025] tapping an already-selected row deselects it', async ({ page }) => {
-  const s = 'S3';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
-  await mainButton(page, `E2E Sel B ${s}`).tap();
+  await longPress(mainButton(page, foods.first));
+  await mainButton(page, foods.second).tap();
   await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
 
   // Tap A again — already in selection mode, so onClick hits toggleSelect
   // and removes it. Count drops to 1; kcal drops to B-only (200) — and
   // crucially the combined "300" is gone, proving sumMacros recomputed
   // off the smaller list (mutation guard for "did we re-derive the sum").
-  await mainButton(page, `E2E Sel A ${s}`).tap();
+  await mainButton(page, foods.first).tap();
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
   const bar = selectionBarRoot(page);
   await expect(bar).toContainText('200');
@@ -97,10 +93,9 @@ test('[J-025] tapping an already-selected row deselects it', async ({ page }) =>
 });
 
 test('[J-026] clear button exits selection mode', async ({ page }) => {
-  const s = 'S4';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
+  await longPress(mainButton(page, foods.first));
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 
   await clearBtn(page).tap();
@@ -108,15 +103,14 @@ test('[J-026] clear button exits selection mode', async ({ page }) => {
 });
 
 test('[J-027] multi-delete removes both selected rows AND clears the selection', async ({ page }) => {
-  const s = 'S5';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
-  await mainButton(page, `E2E Sel B ${s}`).tap();
+  await longPress(mainButton(page, foods.first));
+  await mainButton(page, foods.second).tap();
   await page.getByRole('button', { name: 'Delete 2 selected', exact: true }).tap();
 
-  await expect(page.locator('.food-row').filter({ hasText: `E2E Sel A ${s}` })).toHaveCount(0);
-  await expect(page.locator('.food-row').filter({ hasText: `E2E Sel B ${s}` })).toHaveCount(0);
+  await expect(page.locator('.food-row').filter({ hasText: foods.first })).toHaveCount(0);
+  await expect(page.locator('.food-row').filter({ hasText: foods.second })).toHaveCount(0);
   // Home.tsx calls setSelectedIds(new Set()) AFTER onDeleteEntries. If
   // the clear were dropped, the bar would stick (with selectedIds pointing
   // at IDs that no longer exist; n=0 but selectionMode=true). Pin the clear.
@@ -124,53 +118,50 @@ test('[J-027] multi-delete removes both selected rows AND clears the selection',
 });
 
 test('[J-128] multi-tag with all rows untagged tags both', async ({ page }) => {
-  const s = 'S6';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
-  await mainButton(page, `E2E Sel B ${s}`).tap();
+  await longPress(mainButton(page, foods.first));
+  await mainButton(page, foods.second).tap();
   await page.getByRole('button', { name: 'Tag 2 selected', exact: true }).tap();
 
-  await expect(dot(page, `E2E Sel A ${s}`)).toHaveAttribute('aria-pressed', 'true');
-  await expect(dot(page, `E2E Sel B ${s}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(dot(page, foods.first)).toHaveAttribute('aria-pressed', 'true');
+  await expect(dot(page, foods.second)).toHaveAttribute('aria-pressed', 'true');
   // Home.tsx clears selection AFTER onMarkTagged — pin the clear.
   await expect(clearBtn(page)).toHaveCount(0);
 });
 
 test('[J-029] multi-tag with all rows tagged flips to untagged', async ({ page }) => {
-  const s = 'S7';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
   // Pre-tag both via dot taps (not multi-tag — that would clear selection).
-  await dot(page, `E2E Sel A ${s}`).tap();
-  await expect(dot(page, `E2E Sel A ${s}`)).toHaveAttribute('aria-pressed', 'true');
-  await dot(page, `E2E Sel B ${s}`).tap();
-  await expect(dot(page, `E2E Sel B ${s}`)).toHaveAttribute('aria-pressed', 'true');
+  await dot(page, foods.first).tap();
+  await expect(dot(page, foods.first)).toHaveAttribute('aria-pressed', 'true');
+  await dot(page, foods.second).tap();
+  await expect(dot(page, foods.second)).toHaveAttribute('aria-pressed', 'true');
 
   // Select both. allTagged=true → button label is "Untag", "Tag" never shows.
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
-  await mainButton(page, `E2E Sel B ${s}`).tap();
+  await longPress(mainButton(page, foods.first));
+  await mainButton(page, foods.second).tap();
   // Negative-path: only "Untag" mounts — proves SelectionBar.tsx allTagged
   // resolved to true (not "Tag" via an && → || flip on n > 0 && every).
   await expect(page.getByRole('button', { name: 'Tag 2 selected', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Untag 2 selected', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Untag 2 selected', exact: true }).tap();
 
-  await expect(dot(page, `E2E Sel A ${s}`)).toHaveAttribute('aria-pressed', 'false');
-  await expect(dot(page, `E2E Sel B ${s}`)).toHaveAttribute('aria-pressed', 'false');
+  await expect(dot(page, foods.first)).toHaveAttribute('aria-pressed', 'false');
+  await expect(dot(page, foods.second)).toHaveAttribute('aria-pressed', 'false');
   await expect(clearBtn(page)).toHaveCount(0);
 });
 
 test('[J-028] multi-tag with mixed state tags all (every, not some)', async ({ page }) => {
-  const s = 'S8';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
   // Tag only A. B stays untagged.
-  await dot(page, `E2E Sel A ${s}`).tap();
-  await expect(dot(page, `E2E Sel A ${s}`)).toHaveAttribute('aria-pressed', 'true');
+  await dot(page, foods.first).tap();
+  await expect(dot(page, foods.first)).toHaveAttribute('aria-pressed', 'true');
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
-  await mainButton(page, `E2E Sel B ${s}`).tap();
+  await longPress(mainButton(page, foods.first));
+  await mainButton(page, foods.second).tap();
 
   // The invariant: allTagged = n > 0 && shown.every((e) => e.tagged). With
   // a mixed selection, every() returns false, so the button tags-all (label
@@ -180,16 +171,15 @@ test('[J-028] multi-tag with mixed state tags all (every, not some)', async ({ p
   await expect(page.getByRole('button', { name: 'Untag 2 selected', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Tag 2 selected', exact: true }).tap();
-  await expect(dot(page, `E2E Sel A ${s}`)).toHaveAttribute('aria-pressed', 'true');
-  await expect(dot(page, `E2E Sel B ${s}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(dot(page, foods.first)).toHaveAttribute('aria-pressed', 'true');
+  await expect(dot(page, foods.second)).toHaveAttribute('aria-pressed', 'true');
   await expect(clearBtn(page)).toHaveCount(0);
 });
 
 test('[J-030] switching day clears the selection', async ({ page }) => {
-  const s = 'S9';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
+  await longPress(mainButton(page, foods.first));
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 
   // Compute a non-today day pill in the current week. If today is Monday,
@@ -210,31 +200,21 @@ test('[J-030] switching day clears the selection', async ({ page }) => {
 });
 
 test('[J-129] long-press on already-selected row deselects (input symmetry)', async ({ page }) => {
-  // Suffixes ZA..ZE for the new tests — picking non-numeric tail letters
-  // sidesteps the "E2E Sel A S1" + "100g" → "...s1100g..." substring
-  // collision that would otherwise let `hasText: 'E2E Sel A S11'` match
-  // both the S1 row and an S11 row simultaneously.
-  const s = 'ZA';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
   // First long-press: A enters selection.
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
+  await longPress(mainButton(page, foods.first));
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 
-  // Second long-press on the SAME row: toggleSelect runs again and the
-  // entry is removed from the Set (Home.tsx `if (next.has(...)) next.delete`).
-  // selectionMode flips to false → SelectionBar unmounts after the slide-down.
-  // A mutation that swaps `if (next.has(...))` to `if (!next.has(...))`
-  // would only ever add, leaving the bar stuck at "1 selected".
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
+  // A second long-press on that same row clears the last selection.
+  await longPress(mainButton(page, foods.first));
   await expect(clearBtn(page)).toHaveCount(0);
 });
 
 test('[J-130] dot tap in selection mode toggles tagged, not select', async ({ page }) => {
-  const s = 'ZB';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
+  await longPress(mainButton(page, foods.first));
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 
   // Tap A's dot WHILE A is selected. The dot's onClick = onToggleTagged
@@ -243,32 +223,30 @@ test('[J-130] dot tap in selection mode toggles tagged, not select', async ({ pa
   // selection. A regression that gates the dot on selectionMode (or routes
   // it through toggleSelect) would either no-op the tag OR drop the
   // selection.
-  await dot(page, `E2E Sel A ${s}`).tap();
-  await expect(dot(page, `E2E Sel A ${s}`)).toHaveAttribute('aria-pressed', 'true');
+  await dot(page, foods.first).tap();
+  await expect(dot(page, foods.first)).toHaveAttribute('aria-pressed', 'true');
   // Selection survives — bar still shows '1 selected'.
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 });
 
 test('[J-131] long-press on the dot does NOT enter selection mode', async ({ page }) => {
-  const s = 'ZC';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
   // FoodRow.tsx renders the dot as a sibling of the main body button.
   // onContextMenu is wired only on the main body, so a contextmenu
   // event dispatched on the dot doesn't bubble to a handler — selection
   // mode stays off. A regression that wires onLongPress onto the row root
   // (or the dot) would erroneously activate selection here.
-  await longPress(dot(page, `E2E Sel A ${s}`));
+  await longPress(dot(page, foods.first));
   // No bar mounted: clearBtn count stays 0; '1 selected' text never appears.
   await expect(clearBtn(page)).toHaveCount(0);
   await expect(page.getByText('1 selected', { exact: true })).toHaveCount(0);
 });
 
 test('[J-132] tap in selection mode adds to selection only — no AmountPicker', async ({ page }) => {
-  const s = 'ZD';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
+  await longPress(mainButton(page, foods.first));
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 
   // Tapping B in selection mode hits the if-branch in FoodRow.tsx:
@@ -276,20 +254,19 @@ test('[J-132] tap in selection mode adds to selection only — no AmountPicker',
   // so onEdit must NOT fire and AmountPicker must NOT mount. A regression
   // that drops the `if` (or flips the comparator) would open the editor
   // here while still adding to selection — dual-effect bug.
-  await mainButton(page, `E2E Sel B ${s}`).tap();
+  await mainButton(page, foods.second).tap();
   await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
   await expect(page.getByText('How much?')).toHaveCount(0);
 });
 
 test('[J-133] multi-tag mixed state issues exactly one PATCH (already-tagged skip)', async ({ page }) => {
-  const s = 'ZE';
-  await seedPair(page, s);
+  const foods = await seedPair(page);
 
   // Pre-tag A. This issues one PATCH; we wait for the optimistic UI to
   // catch up before attaching the request listener (so this PATCH is not
   // counted).
-  await dot(page, `E2E Sel A ${s}`).tap();
-  await expect(dot(page, `E2E Sel A ${s}`)).toHaveAttribute('aria-pressed', 'true');
+  await dot(page, foods.first).tap();
+  await expect(dot(page, foods.first)).toHaveAttribute('aria-pressed', 'true');
 
   // Now count every PATCH /entries/<numeric-id> issued from here on out.
   // App.tsx has `if (entry.tagged === tagged) continue;` — the
@@ -302,13 +279,13 @@ test('[J-133] multi-tag mixed state issues exactly one PATCH (already-tagged ski
     }
   });
 
-  await longPress(mainButton(page, `E2E Sel A ${s}`));
-  await mainButton(page, `E2E Sel B ${s}`).tap();
+  await longPress(mainButton(page, foods.first));
+  await mainButton(page, foods.second).tap();
   await page.getByRole('button', { name: 'Tag 2 selected', exact: true }).tap();
 
   // End state: both tagged. The aria-pressed assertions also block on the
   // PATCH for B landing, so by the time both pass the network is settled.
-  await expect(dot(page, `E2E Sel A ${s}`)).toHaveAttribute('aria-pressed', 'true');
-  await expect(dot(page, `E2E Sel B ${s}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(dot(page, foods.first)).toHaveAttribute('aria-pressed', 'true');
+  await expect(dot(page, foods.second)).toHaveAttribute('aria-pressed', 'true');
   expect(patchUrls).toHaveLength(1);
 });

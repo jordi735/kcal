@@ -147,8 +147,9 @@ export function Login({ onRequestCode, onVerifyCode }: LoginProps) {
       {step === 'email' ? (
         <div className={styles.form}>
           <div className="field">
-            <label className="field-label">Email</label>
+            <label for="login-email" className="field-label">Email</label>
             <ClearableField
+              id="login-email"
               type="email"
               inputMode="email"
               autoComplete="email"
@@ -193,8 +194,9 @@ export function Login({ onRequestCode, onVerifyCode }: LoginProps) {
             </div>
           </div>
           <div className="field">
-            <label className="field-label">Code</label>
+            <label for="login-code" className="field-label">Code</label>
             <input
+              id="login-code"
               ref={codeInputRef}
               type="tel"
               inputMode="numeric"

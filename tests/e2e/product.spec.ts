@@ -96,14 +96,7 @@ test('[J-110] brand persists through create and renders in row + AddPicker', asy
   await page.getByRole('button', { name: 'Add New' }).tap();
 
   await page.getByPlaceholder('e.g. Peanut Butter').fill(name);
-  // Climb from the Brand <label> to its sibling input. /^Brand$/ excludes
-  // the "Name *" and "Barcode" labels, both of which also wrap a textbox.
-  await page
-    .locator('label')
-    .filter({ hasText: /^Brand$/ })
-    .locator('..')
-    .getByRole('textbox')
-    .fill(brand);
+  await page.locator('.sheet').getByRole('textbox', { name: 'Brand', exact: true }).fill(brand);
   await fillNutField(page, 'Kcal', '100');
   await fillNutField(page, 'Protein', '10');
   await fillNutField(page, 'Carbs', '10');

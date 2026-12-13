@@ -2,8 +2,7 @@
 // Read-only, no secrets exposed (session tokens + login codes are never selected).
 // This is a deliberate carve-out from the per-user isolation invariant documented
 // in AGENTS.md: the queries here intentionally bypass user_id/created_by scoping.
-// Keep these queries self-contained. Admin MCP user discovery is the other
-// deliberate administrative read boundary, isolated in routes/mcp.ts.
+// Keep these queries local to the nonproduction, IP-restricted debug route.
 
 import { Router } from 'express';
 import { db } from '../db.js';
@@ -36,13 +35,13 @@ type DebugProductRow = {
   created_at: number;
 };
 
-const selectAllUsers = db.prepare(`
+const selectAllUsers = db.prepare<[], DebugUserRow>(`
   SELECT id, email, goal_kcal, goal_protein, goal_carbs, goal_fat, created_at
   FROM users
   ORDER BY id ASC
 `);
 
-const selectAllProducts = db.prepare(`
+const selectAllProducts = db.prepare<[], DebugProductRow>(`
   SELECT id, name, brand, unit, barcode,
          kcal_per100, protein_per100, carbs_per100, fat_per100,
          is_temp, created_by, created_at
@@ -69,8 +68,8 @@ function fmtDate(ms: number): string {
 }
 
 debugRouter.get('/', (_req, res) => {
-  const users = selectAllUsers.all() as DebugUserRow[];
-  const products = selectAllProducts.all() as DebugProductRow[];
+  const users = selectAllUsers.all();
+  const products = selectAllProducts.all();
 
   const userRows = users
     .map(

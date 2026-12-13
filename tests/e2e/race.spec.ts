@@ -1,328 +1,140 @@
-import { E2E_USER2_STATE, E2E_USER_STATE } from './test-config';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import type { Product } from '../../shared/types';
+import { deferred, frame } from './app-refresh-helpers';
 import { tokenFrom } from './auth-helpers';
 import { fillNutField } from './helpers';
+import { E2E_USER2_STATE, E2E_USER_STATE } from './test-config';
 
-// Modal-hijack guard via App.tsx `flowGenRef`. The async handlers
-// (`onPick`, `onBarcodeDetect`, `onProductSave`) capture the generation
-// counter before awaiting and bail in BOTH branches (post-await setModal,
-// post-await reportError) if the modal transitioned during the await.
-// Without these gates a slow network response would yank the user back into
-// a flow they cancelled, or fire a stale error toast for one they aborted.
-//
-// onBarcodeDetect's gate is the only one not covered here — driving it
-// requires camera input, which TEST_MODE doesn't stub. Device parity checks
-// are recorded in docs/refactoring.md.
-
-// `await waitForResponse(...)` is the throttle's natural completion signal —
-// much tighter than waitForTimeout and not flake-prone. After it resolves we
-// flush two paint frames so any post-await `setModal` / `reportError` has
-// settled before asserting NO modal pop / NO toast: a single rAF would commit
-// the state update, the second commits the resulting DOM mutation.
-async function flushPaint(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise<void>((r) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => r())),
-      ),
-  );
-}
-
-async function seedBarcodedAsUserA(
-  request: APIRequestContext,
-  name: string,
-  barcode: string,
-): Promise<{ id: number }> {
-  const token = tokenFrom(E2E_USER_STATE);
-  const res = await request.post('/products', {
-    headers: { Authorization: `Bearer ${token}` },
-    // isProductBaseBody requires brand and is_temp explicitly.
-    data: {
-      name,
-      brand: null,
-      barcode,
-      unit: 'g',
-      is_temp: false,
-      per100: { kcal: 200, protein: 10, carbs: 10, fat: 2 },
-    },
+// Hold the POST until the test has either dismissed the sheet or confirmed
+// it is still open. Successful requests continue to the real server.
+async function postFromSheet(
+  page: Page,
+  trigger: Locator,
+  path: string,
+  { dismiss, error }: { dismiss: boolean; error?: string },
+) {
+  const started = deferred();
+  const release = deferred();
+  await page.route(`**${path}`, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    started.resolve();
+    await release.promise;
+    if (error === undefined) return route.continue();
+    await route.fulfill({ status: 500, json: { error } });
   });
-  expect(res.ok(), await res.text()).toBeTruthy();
-  return (await res.json()) as { id: number };
-}
 
-// ===== onProductSave path (default user A — no cross-user setup) =====
-
-test('[J-047] dismiss mid-save: post-resolution setModal is suppressed', async ({
-  page,
-}) => {
-  await page.goto('/');
-
-  // Throttle the products POST so we have a clear window to dismiss before
-  // the server responds. The body still flows through to the real server.
-  await page.route('**/products', async (route) => {
-    if (route.request().method() === 'POST') {
-      await new Promise((r) => setTimeout(r, 1500));
+  try {
+    await trigger.tap();
+    await started.promise;
+    const sheet = page.locator('.sheet');
+    await expect(sheet).toBeVisible();
+    if (dismiss) {
+      // The sheet covers the center of the backdrop on the mobile viewport.
+      await page.locator('.overlay').dispatchEvent('click');
+      await expect(sheet).toHaveCount(0);
     }
-    await route.continue();
-  });
 
-  await page.getByRole('button', { name: 'ADD FOOD' }).tap();
-  await page.getByRole('button', { name: 'Add New' }).tap();
-  await page
-    .getByPlaceholder('e.g. Peanut Butter')
-    .fill(`E2E Race Save ${Date.now()}`);
+    const completed = page.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === path,
+    );
+    release.resolve();
+    const response = await completed;
+    expect(response.status()).toBe(error === undefined ? 201 : 500);
+    await response.finished();
+    // Give the client time to process the body and render any late navigation or toast.
+    await frame(page);
+  } finally {
+    release.resolve();
+  }
+}
+
+async function prepareProduct(page: Page, name: string) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: 'Add New', exact: true }).tap();
+  await sheet.getByPlaceholder('e.g. Peanut Butter').fill(name);
   await fillNutField(page, 'Kcal', '100');
   await fillNutField(page, 'Protein', '10');
   await fillNutField(page, 'Carbs', '10');
   await fillNutField(page, 'Fat', '2');
+  return sheet.getByRole('button', { name: 'Save & Continue', exact: true });
+}
 
-  // Tap Save → POST is in-flight, server held for ~1500ms.
-  await page.getByRole('button', { name: /Save & Continue/ }).tap();
+test('[J-047] dismiss mid-save: post-resolution setModal is suppressed', async ({ page }) => {
+  const save = await prepareProduct(page, `E2E Race Save ${Date.now()}`);
+  await postFromSheet(page, save, '/products', { dismiss: true });
 
-  // Backdrop dismiss while POST pends. closeModal flips modal=none and bumps
-  // flowGenRef. dispatchEvent bypasses pointer-event interception by the
-  // sheet that visually covers most of the overlay on the mobile viewport.
-  await page.locator('.overlay').first().dispatchEvent('click');
-
-  // Wait for the throttled POST to actually complete — the buggy code path
-  // (no flowGenRef gate) would synchronously setModal(amount-picker) on the
-  // microtask after this returns.
-  await page.waitForResponse(
-    (res) =>
-      new URL(res.url()).pathname === '/products' &&
-      res.request().method() === 'POST',
-  );
-  await flushPaint(page);
-
-  // AmountPicker would render 'How much?' on hijack. With the fix, the sheet
-  // stack is fully empty: NewProductForm dismissed, AmountPicker bailed.
   await expect(page.locator('.sheet')).toHaveCount(0);
   await expect(page.getByText('How much?')).toHaveCount(0);
 });
 
-test('[J-113] no dismissal: slow product save still opens AmountPicker (positive control)', async ({
-  page,
-}) => {
-  // Pins onProductSave's generation comparison in App.tsx.
-  // Without this anchor a mutation flipping `!==` to `===` would silently bail
-  // on the happy path too — and J-047 would still pass (false security).
-  await page.goto('/');
+test('[J-113] no dismissal: slow product save still opens AmountPicker (positive control)', async ({ page }) => {
+  const save = await prepareProduct(page, `E2E Race Happy ${Date.now()}`);
+  await postFromSheet(page, save, '/products', { dismiss: false });
 
-  await page.route('**/products', async (route) => {
-    if (route.request().method() === 'POST') {
-      await new Promise((r) => setTimeout(r, 800));
-    }
-    await route.continue();
-  });
-
-  await page.getByRole('button', { name: 'ADD FOOD' }).tap();
-  await page.getByRole('button', { name: 'Add New' }).tap();
-  await page
-    .getByPlaceholder('e.g. Peanut Butter')
-    .fill(`E2E Race Happy ${Date.now()}`);
-  await fillNutField(page, 'Kcal', '120');
-  await fillNutField(page, 'Protein', '8');
-  await fillNutField(page, 'Carbs', '14');
-  await fillNutField(page, 'Fat', '3');
-  await page.getByRole('button', { name: /Save & Continue/ }).tap();
-
-  // No dismissal: when POST resolves, modal is still NewProductForm.
-  // flowGenRef unchanged → gen check passes → setModal(amount-picker) fires.
-  await page.waitForResponse(
-    (res) =>
-      new URL(res.url()).pathname === '/products' &&
-      res.request().method() === 'POST',
-  );
-  await page.getByText('How much?').waitFor({ state: 'visible' });
+  await expect(page.locator('.sheet').getByText('How much?', { exact: true })).toBeVisible();
 });
 
-test('[J-114] dismiss mid-save + server 500: error toast is suppressed', async ({
-  page,
-}) => {
-  // Pins onProductSave's catch-branch gate in App.tsx. Throttle to give the
-  // dismiss window, then return 500. TransientErrorToast renders the error verbatim
-  // so we can assert that exact string never lands on screen.
-  await page.goto('/');
+test('[J-114] dismiss mid-save + server 500: error toast is suppressed', async ({ page }) => {
+  const save = await prepareProduct(page, `E2E Race Err ${Date.now()}`);
+  const error = 'race-toast-suppressed';
+  await postFromSheet(page, save, '/products', { dismiss: true, error });
 
-  await page.route('**/products', async (route) => {
-    if (route.request().method() === 'POST') {
-      await new Promise((r) => setTimeout(r, 1200));
-      await route.fulfill({
-        status: 500,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: 'race-toast-suppressed' }),
-      });
-      return;
-    }
-    await route.continue();
-  });
-
-  await page.getByRole('button', { name: 'ADD FOOD' }).tap();
-  await page.getByRole('button', { name: 'Add New' }).tap();
-  await page
-    .getByPlaceholder('e.g. Peanut Butter')
-    .fill(`E2E Race Err ${Date.now()}`);
-  await fillNutField(page, 'Kcal', '110');
-  await fillNutField(page, 'Protein', '9');
-  await fillNutField(page, 'Carbs', '11');
-  await fillNutField(page, 'Fat', '2');
-  await page.getByRole('button', { name: /Save & Continue/ }).tap();
-
-  // Dismiss while pending.
-  await page.locator('.overlay').first().dispatchEvent('click');
-
-  await page.waitForResponse(
-    (res) =>
-      new URL(res.url()).pathname === '/products' &&
-      res.request().method() === 'POST' &&
-      res.status() === 500,
-  );
-  await flushPaint(page);
-
-  // Without the catch-branch gate the toast would render the error body. The
-  // unique sentinel ensures we're matching THIS toast and not stray text.
-  await expect(page.getByText('race-toast-suppressed')).toHaveCount(0);
-  // Stack also empty — modal was dismissed and never reopened by the catch.
+  await expect(page.getByText(error)).toHaveCount(0);
   await expect(page.locator('.sheet')).toHaveCount(0);
 });
 
-test('[J-117] no dismissal: server 500 DOES surface the error toast (positive control)', async ({
-  page,
-}) => {
-  // Counterpart to J-114. Pins that the catch-branch IS reached on a normal
-  // error — without this anchor a mutation that always bails (e.g. `if (true)
-  // return`) would still pass J-114 silently. Also asserts the App.tsx
-  // promise that the form stays mounted for retry on save failure.
-  await page.goto('/');
+test('[J-117] no dismissal: server 500 DOES surface the error toast (positive control)', async ({ page }) => {
+  const name = `E2E Race ErrShow ${Date.now()}`;
+  const save = await prepareProduct(page, name);
+  const error = 'race-toast-surfaced';
+  await postFromSheet(page, save, '/products', { dismiss: false, error });
 
-  await page.route('**/products', async (route) => {
-    if (route.request().method() === 'POST') {
-      await route.fulfill({
-        status: 500,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: 'race-toast-surfaced' }),
-      });
-      return;
-    }
-    await route.continue();
-  });
-
-  await page.getByRole('button', { name: 'ADD FOOD' }).tap();
-  await page.getByRole('button', { name: 'Add New' }).tap();
-  await page
-    .getByPlaceholder('e.g. Peanut Butter')
-    .fill(`E2E Race ErrShow ${Date.now()}`);
-  await fillNutField(page, 'Kcal', '100');
-  await fillNutField(page, 'Protein', '5');
-  await fillNutField(page, 'Carbs', '12');
-  await fillNutField(page, 'Fat', '3');
-  await page.getByRole('button', { name: /Save & Continue/ }).tap();
-
-  // No dismissal — the toast text is the body.error string verbatim.
-  await expect(page.getByText('race-toast-surfaced')).toBeVisible();
-  // Modal stays mounted per the App.tsx promise: "Leave the modal open so
-  // the user can retry; 401 is handled by api.ts." Confirms the catch
-  // returned without closing — important for the retry UX guarantee.
-  await expect(page.getByPlaceholder('e.g. Peanut Butter')).toBeVisible();
+  await expect(page.getByText(error)).toBeVisible();
+  const draft = page.locator('.sheet').getByPlaceholder('e.g. Peanut Butter');
+  await expect(draft).toBeVisible();
+  await expect(draft).toHaveValue(name);
+  await expect(save).toBeEnabled();
 });
 
-// ===== onPick path (cross-user adopt; user B drives, user A seeds) =====
+async function findSharedProduct(page: Page, request: APIRequestContext, name: string, barcode: string) {
+  const created = await request.post('/products', {
+    headers: { Authorization: `Bearer ${tokenFrom(E2E_USER_STATE)}` },
+    data: {
+      name, brand: null, barcode, unit: 'g', is_temp: false,
+      per100: { kcal: 200, protein: 10, carbs: 10, fat: 2 },
+    },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const product = await created.json() as Product;
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
+  const picker = page.locator('.sheet');
+  await picker.getByRole('button', { name: 'Global', exact: true }).tap();
+  await picker.getByPlaceholder('Search products...').fill(name);
+  const row = picker.getByRole('button').filter({ hasText: product.name });
+  return { row, path: `/products/adopt/${product.id}` };
+}
 
 test.describe('cross-user adopt race', () => {
   test.use({ storageState: E2E_USER2_STATE });
 
-  test('[J-115] dismiss mid-adopt: post-resolution setModal is suppressed', async ({
-    page,
-    request,
-  }) => {
-    // Cross-user search → tap result → onPick auto-POSTs /products/adopt/:id.
-    // App.tsx onPick gates the post-await transition to amount-picker.
-    const name = `E2E Race Adopt ${Date.now()}`;
-    const barcode = `760${Date.now()}`;
-    await seedBarcodedAsUserA(request, name, barcode);
-
-    await page.goto('/');
-
-    // Throttle adopt only — the search must resolve fast or the tap target
-    // never materializes for user B.
-    await page.route('**/products/adopt/*', async (route) => {
-      if (route.request().method() === 'POST') {
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-      await route.continue();
-    });
-
-    await page.getByRole('button', { name: 'ADD FOOD' }).tap();
-    // Cross-user search needs the Global scope toggle (AddPicker.tsx) so
-    // the request carries ?global=1 and statements.ts surfaces user A's row.
-    await page.getByRole('button', { name: 'Global', exact: true }).tap();
-    await page.getByPlaceholder('Search products...').fill(name);
-
-    const picker = page
-      .locator('.sheet')
-      .filter({ has: page.getByPlaceholder('Search products...') });
-    // Tap fires onPick → /products/adopt/:id POST in flight (throttled).
-    await picker.getByText(name).first().tap();
-
-    // Dismiss while pending — flowGenRef bumps, post-resolution gen check
-    // bails before the spurious setModal runs.
-    await page.locator('.overlay').first().dispatchEvent('click');
-
-    await page.waitForResponse(
-      (res) =>
-        new URL(res.url()).pathname.startsWith('/products/adopt/') &&
-        res.request().method() === 'POST',
-    );
-    await flushPaint(page);
+  test('[J-115] dismiss mid-adopt: post-resolution setModal is suppressed', async ({ page, request }) => {
+    const { row, path } = await findSharedProduct(page, request, `E2E Race Adopt ${Date.now()}`, `760${Date.now()}`);
+    await postFromSheet(page, row, path, { dismiss: true });
 
     await expect(page.locator('.sheet')).toHaveCount(0);
     await expect(page.getByText('How much?')).toHaveCount(0);
   });
 
-  test('[J-116] dismiss mid-adopt + server 500: error toast is suppressed', async ({
-    page,
-    request,
-  }) => {
-    // Pins App.tsx catch-branch gate for onPick. Same throttle+fulfill
-    // pattern as J-114 but on the adopt endpoint.
-    const name = `E2E Race Adopt Err ${Date.now()}`;
-    const barcode = `761${Date.now()}`;
-    await seedBarcodedAsUserA(request, name, barcode);
+  test('[J-116] dismiss mid-adopt + server 500: error toast is suppressed', async ({ page, request }) => {
+    const { row, path } = await findSharedProduct(page, request, `E2E Race Adopt Err ${Date.now()}`, `761${Date.now()}`);
+    const error = 'race-adopt-toast-suppressed';
+    await postFromSheet(page, row, path, { dismiss: true, error });
 
-    await page.goto('/');
-
-    await page.route('**/products/adopt/*', async (route) => {
-      if (route.request().method() === 'POST') {
-        await new Promise((r) => setTimeout(r, 1200));
-        await route.fulfill({
-          status: 500,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'race-adopt-toast-suppressed' }),
-        });
-        return;
-      }
-      await route.continue();
-    });
-
-    await page.getByRole('button', { name: 'ADD FOOD' }).tap();
-    await page.getByRole('button', { name: 'Global', exact: true }).tap();
-    await page.getByPlaceholder('Search products...').fill(name);
-    const picker = page
-      .locator('.sheet')
-      .filter({ has: page.getByPlaceholder('Search products...') });
-    await picker.getByText(name).first().tap();
-
-    await page.locator('.overlay').first().dispatchEvent('click');
-
-    await page.waitForResponse(
-      (res) =>
-        new URL(res.url()).pathname.startsWith('/products/adopt/') &&
-        res.request().method() === 'POST' &&
-        res.status() === 500,
-    );
-    await flushPaint(page);
-
-    await expect(page.getByText('race-adopt-toast-suppressed')).toHaveCount(0);
+    await expect(page.getByText(error)).toHaveCount(0);
     await expect(page.locator('.sheet')).toHaveCount(0);
   });
 });

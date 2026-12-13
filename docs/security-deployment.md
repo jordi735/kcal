@@ -12,32 +12,41 @@ The application remains a single Express process behind the configured proxy.
 2. Build a separate immutable release directory from the reviewed commit. Run
    `npm ci --include=dev`, the checks and the production build there. Development
    dependencies are required by the current build/start workflow, including
-   `tsx`; do not substitute `npm ci --omit=dev`.
+   `tsx`. Include the entire built `dist/assets/` directory in the release.
+   The barcode reader loads its own hashed JavaScript file on the first scan.
 3. Verify the locked runtime contains patched body-parser/proxy-addr and the
    reviewed SDK/Zod versions. Retain the lockfile and validation record with the
-   release. Do not rebuild or replace `dist` underneath a running process: its
-   CSP hash must match the exact HTML it serves.
-4. Validate `APP_ENV=production`, `TEST_MODE=false`, the intended logging level,
+   release. Keep the running process's `dist` unchanged so its CSP hash matches
+   the exact HTML it serves.
+4. Provision the protected root `.env` file required by the launcher in the
+   release directory. Set `DATABASE_PATH` to the existing persistent database
+   outside versioned release directories. The development example uses a
+   relative path that could create a new empty database after a release switch.
+5. Validate `APP_ENV=production`, `TEST_MODE=false`, the intended logging level,
    `PUBLIC_ORIGIN=https://usekcal.com` and the exact `TRUST_PROXY` chain. Do not
    copy test fixture environments into production. The production launcher
    selects production mode; the raw debug route is disabled there.
 
 ## Database transition and rollback
 
-Migration 010 changes stored application-session credentials to hashes.
-Unexpired sessions keep their browser bearers and stored timestamps. Restarting
-the process clears pending sign-in codes and the in-memory login rate-limit
+Check which migrations the target database has already applied. Migration 010
+changes stored application-session credentials to hashes. Unexpired sessions
+keep their browser bearers and stored timestamps. Migration 011 adds the
+`high_quality_protein` flag to products. Existing products default to false.
+Restarting clears pending sign-in codes and the in-memory login rate-limit
 counters.
 
-1. Drain traffic/writes and stop the old application before applying this
-   migration. Do not run old and new binaries concurrently against the database.
-2. Take and verify a consistent SQLite backup, including the effects of its WAL
+1. Drain traffic and stop the old application before applying pending
+   migrations. Do not run old and new binaries concurrently against the database.
+2. Verify that the backup and the new process target the same existing database.
+   Take and verify a consistent SQLite backup, including the effects of its WAL
    through SQLite's supported backup mechanism. Record the matching old release.
    Protect the backup: it contains private data and may contain raw credentials.
-3. Start the new release so the forward-only migration completes, then perform
+3. Run `npm run server:start` in the built release directory to apply pending
+   forward-only migrations and start Express. Then perform
    local readiness checks and an authorized existing-session smoke check before
-   restoring public traffic. Confirm authentication, normal logging, themes and
-   OAuth connection behavior.
+   restoring public traffic. Confirm authentication, normal logging, themes,
+   the first scanner load and OAuth connection behavior.
 4. If validation fails before traffic resumes, stop the new process and restore
    the matching database backup and old release together. Never point the old
    binary at the migrated database. Once new writes are accepted, use a forward

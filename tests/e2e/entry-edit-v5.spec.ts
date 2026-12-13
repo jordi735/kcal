@@ -262,6 +262,22 @@ test('[J-468] time and same-unit food corrections preserve an untouched legacy a
   await expect(page.locator('.food-row')).toContainText('0.5ml');
 });
 
+test('[J-548] editing an amount below the minimum keeps the draft open until corrected', async ({ page }) => {
+  const state = await entryEditorApp(page);
+  const sheet = page.locator('.sheet');
+  const amount = sheet.getByRole('spinbutton');
+  await amount.fill('0.5');
+  await sheet.getByRole('button', { name: 'Save', exact: true }).tap();
+  await frame(page);
+  expect(state.patches).toEqual([]);
+  await expect(amount).toHaveValue('0.5');
+  await expect(sheet.getByRole('alert')).toContainText('Amount must be');
+  await amount.fill('1');
+  await amount.press('Enter');
+  await expect.poll(() => state.patches).toEqual([{ amount: 1 }]);
+  await expect(page.locator('.food-row')).toContainText('1ml');
+});
+
 test('[J-469] amount-only correction preserves an untouched invalid legacy clock time', async ({ page }) => {
   const state = await entryEditorApp(page, false, false, { localTime: '99:99' });
   const sheet = page.locator('.sheet');

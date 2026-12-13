@@ -1,18 +1,8 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { startSignIn, submitSignInCode } from './auth-helpers';
 
-// Per-test fresh user: bypasses the shared `e2e@test.local` storageState so
-// existingTotals starts at 0 on today's date. Required by any spec that asserts
-// absolute kcal/macro projections in AmountPicker — those rows render
-// `existing + entry`, so a polluted day breaks hardcoded numbers (see
-// AmountPicker.tsx). The unique timestamp+random suffix avoids collisions
-// when the same prefix is used across many tests in one run. `emailPrefix`
-// is purely a debug breadcrumb in the users table — pick something distinctive
-// so triage of /tmp/kcal-e2e.db can attribute rows back to the source spec.
-//
-// Caller MUST also declare `test.use({ storageState: { cookies: [], origins: [] } })`
-// at the spec-file level — without it the shared user's auth header survives
-// and `page.goto('/')` lands directly on Home, skipping the login form.
+// Use with blank storageState. A unique account keeps absolute day totals
+// and history isolated from fixtures shared by the rest of the suite.
 export async function signInFresh(
   page: Page,
   request: APIRequestContext,
@@ -25,17 +15,23 @@ export async function signInFresh(
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
 }
 
-// NutField's <label> isn't htmlFor-bound to its input, so getByLabel doesn't
-// resolve. Navigate from the label up to the shared parent, then down to the
-// number input. Scoping to `label` (not any element) avoids matching MacroBar
-// / MacroSummary spans beneath the sheet.
 export async function fillNutField(page: Page, label: string, value: string) {
-  await page
-    .locator('label')
-    .filter({ hasText: new RegExp(`^${label}$`) })
-    .locator('..')
-    .getByRole('spinbutton')
-    .fill(value);
+  await page.locator('.sheet').getByRole('spinbutton', { name: label, exact: true }).fill(value);
+}
+
+// Wait for CSS animations before using sheet coordinates for gestures.
+export async function settledSheetTop(page: Page): Promise<number> {
+  const sheet = page.locator('.sheet');
+  await expect(sheet).toBeVisible();
+  return sheet.evaluate(async element => {
+    await Promise.all(element.getAnimations().map(animation => animation.finished));
+    return element.getBoundingClientRect().top;
+  });
+}
+
+// The center of the backdrop is covered by the sheet. Use the exposed strip.
+export async function tapBackdrop(page: Page) {
+  await page.locator('.overlay').tap({ position: { x: 8, y: 8 } });
 }
 
 // FoodRow.tsx handles long-press via onContextMenu. Dispatching the
@@ -61,14 +57,7 @@ export async function seedProductAndLog(
   await page.getByRole('button', { name: 'Add New' }).tap();
   await page.getByPlaceholder('e.g. Peanut Butter').fill(name);
   if (barcode !== undefined) {
-    // ClearableField renders a plain text input (role=textbox) — scope via the
-    // <label> parent to avoid matching the sibling Brand field.
-    await page
-      .locator('label')
-      .filter({ hasText: /^Barcode$/ })
-      .locator('..')
-      .getByRole('textbox')
-      .fill(barcode);
+    await page.locator('.sheet').getByRole('textbox', { name: 'Barcode', exact: true }).fill(barcode);
   }
   await fillNutField(page, 'Kcal', macros.kcal);
   await fillNutField(page, 'Protein', macros.protein);

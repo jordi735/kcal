@@ -166,8 +166,8 @@ function AmountPickerInner({
     if (userChangedAmount) return;
     if (initialAmount !== undefined) return;
     if (initialDraft !== undefined) return;
-    if (history === null || history.length === 0) return;
-    setAmount(history[0]!);
+    const mostRecent = history?.[0];
+    if (mostRecent !== undefined) setAmount(mostRecent);
   }, [history, mode, initialAmount, initialDraft, userChangedAmount]);
 
   const quickValues =
@@ -175,13 +175,10 @@ function AmountPickerInner({
       ? history.map((v) => Math.round(v))
       : DEFAULT_QUICK_VALUES;
 
-  const macros = computeMacros(product, amount ?? 0);
-
   // Button-triggered amount change (bump +/- and quick-value row). Syncs
   // `text` alongside `amount` because iOS Safari keeps focus on the input
   // when a sibling button is tapped — unfocused synchronization won't run.
-  // The input's own onInput keeps its inline setText(raw) instead so the
-  // user's raw typing isn't clobbered by the clamped value.
+  // Only bump buttons clamp to the limits. Typed values stay editable.
   const selectAmount = (next: number) => {
     setUserChangedAmount(true);
     setAmount(next);
@@ -192,10 +189,14 @@ function AmountPickerInner({
     Math.min(MAX_ENTRY_AMOUNT, Math.max(MIN_ENTRY_AMOUNT, (amount ?? 0) + delta)),
   );
   // Unchanged legacy fields remain usable for partial corrections. Their old
-  // values are omitted from PATCH; new input still follows current validation.
+  // values are omitted from the update. New input follows current validation.
   const preserveAmount = mode === 'edit' && !userChangedAmount && amount === initialAmount && unit === initialUnit;
   const amountError = !preserveAmount && !isEntryAmount(amount);
   const timeError = mode === 'edit' && userChangedTime && !isLocalTime(localTime);
+  // Keep the draft visible without subtracting food or projecting an
+  // unloggable portion. Untouched legacy amounts still count as recorded.
+  const previewAmount = amountError || amount === null ? 0 : amount;
+  const macros = computeMacros(product, previewAmount);
 
   const editorDraft = (): EntryEditorDraft => {
     const raw = inputRef.current?.value ?? text;
@@ -223,10 +224,8 @@ function AmountPickerInner({
   // the user's value (notably on touch devices and Playwright's fill + tap).
   const confirmCurrentValue = (raw = inputRef.current?.value ?? text) => {
     if (raw.trim() === '') return;
-    const n = Number(raw);
-    const unchangedAmount = preserveAmount && n === initialAmount;
-    const amount = unchangedAmount
-      ? n : Math.max(MIN_ENTRY_AMOUNT, Number.isFinite(n) ? n : 0);
+    const amount = Number(raw);
+    const unchangedAmount = preserveAmount && amount === initialAmount;
     if (!unchangedAmount && !isEntryAmount(amount)) {
       setAmount(amount);
       setText(raw);
@@ -313,14 +312,18 @@ function AmountPickerInner({
 
           <div className={styles.amountBox}>
             <div className={styles.amountControls}>
-              <button onClick={() => bump(-10)} className={styles.bumpBtn}>
+              <button aria-label={`Decrease amount by 10 ${unit}`} onClick={() => bump(-10)} className={styles.bumpBtn}>
                 <MinusIcon size={18} />
               </button>
               <div className={styles.amountRow}>
                 <input
                   ref={inputRef}
                   type="number"
-                  inputMode="numeric"
+                  inputMode="decimal"
+                  min={MIN_ENTRY_AMOUNT}
+                  max={MAX_ENTRY_AMOUNT}
+                  step="any"
+                  aria-label="Amount"
                   aria-invalid={amountError}
                   aria-describedby={amountError ? 'amount-error' : undefined}
                   value={text}
@@ -332,12 +335,10 @@ function AmountPickerInner({
                   onInput={(e) => {
                     const raw = e.currentTarget.value;
                     setText(raw);
-                    // Empty input is a transient state — keep the prior `amount`
-                    // so a subsequent Enter doesn't silently submit Math.max(1, 0).
+                    // Clearing the field on focus keeps the prior amount for blur.
                     if (raw.trim() === '') return;
-                    const n = Number(raw);
                     setUserChangedAmount(true);
-                    setAmount(Math.max(MIN_ENTRY_AMOUNT, Number.isFinite(n) ? n : 0));
+                    setAmount(Number(raw));
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -353,7 +354,7 @@ function AmountPickerInner({
                 />
                 <span className={`mono ${styles.amountUnit}`}>{unit}</span>
               </div>
-              <button onClick={() => bump(10)} className={styles.bumpBtn}>
+              <button aria-label={`Increase amount by 10 ${unit}`} onClick={() => bump(10)} className={styles.bumpBtn}>
                 <PlusIcon size={18} />
               </button>
             </div>

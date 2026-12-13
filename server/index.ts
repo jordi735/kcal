@@ -2,7 +2,7 @@
 
 // IMPORTANT: env validation must run before any module that reads process.env.
 import { env } from './env.js';
-import express from 'express';
+import express, { type Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { authIssueSourceLimiter, authRouter, authVerifySourceLimiter } from './routes/auth.js';
@@ -63,17 +63,21 @@ app.use('/debug', (req, res, next) => {
   next();
 }, debugRouter);
 
-// Direct index requests must use the same snapshot as the SPA fallback, rather
-// than letting static serving read a possibly replaced file beneath the process.
+// Direct index requests and SPA fallbacks share the HTML captured for the
+// release policy. With CSP off the server reads the file on demand.
+function sendIndex(res: Response) {
+  res.setHeader('Cache-Control', 'no-cache');
+  if (releaseDocument !== undefined) res.type('html').send(releaseDocument.html);
+  else res.sendFile(path.join(distDir, 'index.html'));
+}
+
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   let pathname: string;
   try { pathname = path.posix.normalize(decodeURIComponent(req.path)).toLowerCase(); }
   catch { return next(); }
   if (pathname !== '/index.html') return next();
-  res.setHeader('Cache-Control', 'no-cache');
-  if (releaseDocument !== undefined) res.type('html').send(releaseDocument.html);
-  else res.sendFile(path.join(distDir, 'index.html'));
+  sendIndex(res);
 });
 
 app.use(
@@ -101,9 +105,7 @@ app.use((req, res, next) => {
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-  res.setHeader('Cache-Control', 'no-cache');
-  if (releaseDocument !== undefined) res.type('html').send(releaseDocument.html);
-  else res.sendFile(path.join(distDir, 'index.html'));
+  sendIndex(res);
 });
 
 app.use(errorHandler);

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import https from 'node:https';
 import { once } from 'node:events';
+import { mock } from 'node:test';
 import { syncBuiltinESMExports } from 'node:module';
 import express from 'express';
 
@@ -85,14 +86,13 @@ try {
   const assetPath = html.body.match(/(?:src|href)="(\/assets\/[^" ]+\.js)"/)?.[1];
   assert.ok(assetPath !== undefined, 'The production build must exist before this fixture runs');
   const staticResponses = { html, asset: await request(assetPath, undefined, true), worker: await request('/sw.js') };
-  // Simulate a non-domain failure in the existing GET /settings path rather than
-  // exposing an artificial public throw route or cloning the app error handler.
-  const statement = statements.goalHistory.latest;
-  const originalGet = statement.get;
-  statement.get = () => { throw new Error(`credential=${process.env.SECURITY_DETAIL ?? 'fixture-private-detail'}`); };
+  // Simulate an unexpected failure inside the real GET /settings handler.
+  const history = mock.method(statements.goalHistory.all, 'all', () => {
+    throw new Error(`credential=${process.env.SECURITY_DETAIL ?? 'fixture-private-detail'}`);
+  });
   let unexpected: HttpResult;
   try { unexpected = await request('/settings', { headers: auth }); }
-  finally { statement.get = originalGet; }
+  finally { history.mock.restore(); }
   const recovered = await request('/settings', { headers: auth });
   process.stdout.write('SECURITY_RESULT ' + JSON.stringify({ debug, errors, sensitive,
     static: staticResponses, unexpected, recovered, externalRequests }) + '\n');

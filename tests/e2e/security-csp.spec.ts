@@ -7,6 +7,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { THEMES, type ThemeId } from '../../src/themes';
 import { deferred, frame } from './app-refresh-helpers';
 import { runServerFixture, serverFixtureEnvironment } from './server-fixture';
 import type { CspServerReady } from './fixtures/security-csp-server';
@@ -98,6 +99,33 @@ async function observeCsp(page: Page): Promise<void> {
   });
 }
 
+// Pin each first paint independently of the stylesheet under test. Adding
+// a catalog entry requires specifying its expected canvas and native controls.
+const firstPaint = {
+  'carbon': { color: 'rgb(0, 0, 0)', scheme: 'dark' },
+  'paper': { color: 'rgb(245, 241, 232)', scheme: 'light' },
+  'midnight': { color: 'rgb(9, 17, 31)', scheme: 'dark' },
+  'catppuccin-mocha': { color: 'rgb(30, 30, 46)', scheme: 'dark' },
+  'jungle-radio': { color: 'rgb(7, 31, 26)', scheme: 'dark' },
+  'cherry-cola': { color: 'rgb(38, 12, 24)', scheme: 'dark' },
+  'saffron-milk': { color: 'rgb(255, 243, 203)', scheme: 'light' },
+  'cobalt-crush': { color: 'rgb(16, 44, 179)', scheme: 'dark' },
+  'matcha': { color: 'rgb(238, 242, 223)', scheme: 'light' },
+  'poolside': { color: 'rgb(229, 247, 244)', scheme: 'light' },
+  'guava': { color: 'rgb(251, 232, 232)', scheme: 'light' },
+  'arcade': { color: 'rgb(18, 13, 32)', scheme: 'dark' },
+  'lagoon': { color: 'rgb(6, 44, 53)', scheme: 'dark' },
+  'rose-pine-dawn': { color: 'rgb(250, 244, 237)', scheme: 'light' },
+  'gruvbox': { color: 'rgb(40, 40, 40)', scheme: 'dark' },
+  'dracula': { color: 'rgb(40, 42, 54)', scheme: 'dark' },
+  'wisteria': { color: 'rgb(239, 234, 250)', scheme: 'light' },
+  'kiln': { color: 'rgb(53, 30, 20)', scheme: 'dark' },
+  'airmail': { color: 'rgb(225, 237, 252)', scheme: 'light' },
+  'blackcurrant': { color: 'rgb(53, 19, 51)', scheme: 'dark' },
+  'cantaloupe': { color: 'rgb(255, 210, 174)', scheme: 'light' },
+  'newsprint': { color: 'rgb(237, 238, 235)', scheme: 'light' },
+} satisfies Record<ThemeId, { color: string; scheme: 'dark' | 'light' }>;
+
 test('[J-531] production CSP hashes the served bootstrap and preserves every palette before app execution', async ({ browser, request }) => {
   test.setTimeout(60_000);
   await withCspServer({}, async origin => {
@@ -114,14 +142,11 @@ test('[J-531] production CSP hashes the served bootstrap and preserves every pal
     expect(encodedIndex.headers()['content-security-policy']).toBe(document.headers()['content-security-policy']);
 
     const cases = [
-      { stored: 'carbon', resolved: 'carbon', color: 'rgb(0, 0, 0)', scheme: 'dark' },
-      { stored: 'paper', resolved: 'paper', color: 'rgb(245, 241, 232)', scheme: 'light' },
-      { stored: 'midnight', resolved: 'midnight', color: 'rgb(9, 17, 31)', scheme: 'dark' },
-      { stored: 'catppuccin-mocha', resolved: 'catppuccin-mocha', color: 'rgb(30, 30, 46)', scheme: 'dark' },
-      { stored: null, resolved: 'carbon', color: 'rgb(0, 0, 0)', scheme: 'dark' },
-      { stored: 'future-theme', resolved: 'carbon', color: 'rgb(0, 0, 0)', scheme: 'dark' },
-      { stored: 'paper', resolved: 'carbon', color: 'rgb(0, 0, 0)', scheme: 'dark', denyRead: true },
-    ];
+      ...THEMES.map(({ id }) => ({ stored: id, resolved: id, denyRead: false })),
+      { stored: null, resolved: 'carbon', denyRead: false },
+      { stored: 'future-theme', resolved: 'carbon', denyRead: false },
+      { stored: 'paper', resolved: 'carbon', denyRead: true },
+    ] as const;
     for (const initial of cases) {
       const context = await browser.newContext({ viewport: { width: 412, height: 915 } });
       const page = await context.newPage();
@@ -139,21 +164,22 @@ test('[J-531] production CSP hashes the served bootstrap and preserves every pal
               return getItem.call(this, key);
             };
           }
-        }, { stored: initial.stored, denyRead: initial.denyRead ?? false });
+        }, { stored: initial.stored, denyRead: initial.denyRead });
         await page.route('**/assets/*.js', async route => {
           requested = true;
           await release.promise;
           await route.continue();
         });
         const navigation = await page.goto(origin, { waitUntil: 'commit' });
-        expect(navigation).not.toBeNull();
-        expect(parsedPolicy((await navigation!.allHeaders())['content-security-policy'])).toEqual(policyFor(html));
+        if (navigation === null) throw new Error('Production document did not load');
+        expect(parsedPolicy((await navigation.allHeaders())['content-security-policy'])).toEqual(policyFor(html));
         await expect.poll(() => requested, { timeout: 10_000 }).toBe(true);
         await expect(page.locator('#root')).toBeEmpty();
+        const expected = firstPaint[initial.resolved];
         for (const selector of ['html', 'body', '#root']) {
-          await expect(page.locator(selector), initial.stored ?? 'missing preference').toHaveCSS('background-color', initial.color);
+          await expect(page.locator(selector), initial.stored ?? 'missing preference').toHaveCSS('background-color', expected.color);
         }
-        await expect(page.locator('html')).toHaveCSS('color-scheme', initial.scheme);
+        await expect(page.locator('html')).toHaveCSS('color-scheme', expected.scheme);
         expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
         release.resolve();
         await expect(page.getByPlaceholder('you@example.com')).toBeVisible();

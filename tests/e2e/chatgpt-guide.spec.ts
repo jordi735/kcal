@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Product } from '../../shared/types';
 import type { Goals } from '../../src/types';
-import { fillNutField, signInFresh } from './helpers';
+import { fillNutField, settledSheetTop, signInFresh, tapBackdrop } from './helpers';
 
 const MCP_URL = 'https://usekcal.com/mcp';
 const CHATGPT_URL = 'https://chatgpt.com/';
@@ -11,13 +11,11 @@ const GUIDE_TITLE = 'Connect KCAL to ChatGPT';
 test.use({ storageState: { cookies: [], origins: [] } });
 
 function productField(page: Page, label: string) {
-  return page.locator('.sheet label').filter({ hasText: new RegExp(`^${label}$`) })
-    .locator('..').getByRole('textbox');
+  return page.locator('.sheet').getByRole('textbox', { name: label, exact: true });
 }
 
 function nutritionField(page: Page, label: string) {
-  return page.locator('.sheet label').filter({ hasText: new RegExp(`^${label}$`) })
-    .locator('..').getByRole('spinbutton');
+  return page.locator('.sheet').getByRole('spinbutton', { name: label, exact: true });
 }
 
 async function openProduct(page: Page, temporary = false) {
@@ -218,7 +216,7 @@ async function swipe(page: Page, target: Locator, deltaY: number) {
       await session.send('Input.dispatchTouchEvent', {
         type: 'touchMove', touchPoints: [{ x, y: startY + deltaY * step / 10 }],
       });
-      await page.waitForTimeout(20);
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   } finally {
@@ -232,7 +230,7 @@ test('[J-267] mobile guide scrolling takes priority over dismissal until the scr
   await openGuide(page);
   const sheet = page.locator('.sheet');
   const scroll = sheet.locator('[data-sheet-scroll]');
-  await sheet.evaluate(async (element) => { await Promise.all(element.getAnimations().map((animation) => animation.finished)); });
+  await settledSheetTop(page);
   expect(await scroll.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   await swipe(page, scroll, -240);
   await expect.poll(() => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
@@ -253,7 +251,7 @@ test('[J-268] backdrop dismissal closes the guide and underlying product form to
   await signInFresh(page, request, 'guide-backdrop');
   await openProduct(page, true);
   await openGuide(page);
-  await page.locator('.overlay').dispatchEvent('click');
+  await tapBackdrop(page);
   await expect(page.locator('.sheet')).toHaveCount(0);
   await expect(page.getByPlaceholder('e.g. Peanut Butter')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add Temp', exact: true })).toHaveCount(0);

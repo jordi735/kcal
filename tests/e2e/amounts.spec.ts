@@ -17,18 +17,11 @@ function addSheet(page: Page) {
   return page.locator('.sheet').filter({ has: page.getByText('How much?') });
 }
 
-// The bump buttons are siblings of the row that wraps the input. Walking up
-// two levels lands on their shared amount-controls container.
-//
-// `getByRole('spinbutton')` plus role-anchor scoping is the only way to
-// disambiguate without raw class selectors — there are several other icon-
-// only buttons in this sheet (the Edit-product pencil in the header) that
-// would otherwise alias.
 function bumpButtons(page: Page) {
-  const controls = page.getByRole('spinbutton').locator('../..');
+  const sheet = page.locator('.sheet');
   return {
-    minus: controls.locator('button').first(),
-    plus: controls.locator('button').last(),
+    minus: sheet.getByRole('button', { name: 'Decrease amount by 10' }),
+    plus: sheet.getByRole('button', { name: 'Increase amount by 10' }),
   };
 }
 

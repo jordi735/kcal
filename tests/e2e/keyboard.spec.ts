@@ -70,7 +70,7 @@ test.describe('keyboard Enter submits', () => {
   test('[J-043] Enter on AmountPicker add-mode input logs the entry', async ({ page }) => {
     // Seed the product (100g), then re-add at 200g via Enter instead of the
     // 'Add to day' button. After, there should be one row on the day with 200g.
-    const name = 'E2E Kbd Add';
+    const name = `E2E Kbd Add ${Date.now()}`;
     await page.goto('/');
     await seedProductAndLog(page, name, MACROS, '100');
 
@@ -99,7 +99,7 @@ test.describe('keyboard Enter submits', () => {
   });
 
   test('[J-044] Enter on AmountPicker edit-mode input saves the change', async ({ page }) => {
-    const name = 'E2E Kbd Edit';
+    const name = `E2E Kbd Edit ${Date.now()}`;
     await page.goto('/');
     await seedProductAndLog(page, name, MACROS, '100');
 
@@ -132,7 +132,7 @@ test.describe('keyboard Enter submits', () => {
     // would then operate on a dismounted input and the spec breaks loudly.
     // Strictly stronger than a timed sleep — anchors on element state, not
     // wall-clock.
-    const name = 'E2E Kbd Empty';
+    const name = `E2E Kbd Empty ${Date.now()}`;
     await page.goto('/');
     await seedProductAndLog(page, name, MACROS, '200');
 

@@ -4,13 +4,14 @@ These instructions apply to the entire repository.
 
 ## Project Structure & Module Organization
 
-- `src/` is the Preact SPA. `App.tsx` owns cross-screen auth, date, and modal
-  transitions; `components/AppModals.tsx` renders its modal slots and `modalState.ts` defines
-  modal context and draft-return helpers. `useSessionState` owns session state;
-  settings and notification lifecycles
-  live in hooks; components, screens, and modals own local interaction state.
-  `useFoodData` owns entry, group, and product requests, their shared mutation
-  queue, and cache reconciliation; App keeps navigation and modal flow guards.
+- `src/` is the Preact SPA. `App.tsx` routes authenticated sessions to the
+  tracker or OAuth consent and owns date selection and modal transitions.
+  `useModalNavigation` guards pending navigation and coordinates sheet exits.
+  `components/AppModals.tsx` renders the modal slots and `modalState.ts` defines
+  modal context and draft-return helpers. `useSessionState`, `useSettings` and
+  `useWeightHistory` manage their own data lifecycles. Forms own local drafts.
+  `useFoodData` queues entry, group and product writes for the active account.
+  `useFoodCache` coordinates day and week reads and post-write reconciliation.
 - `server/` is the Express 5 and SQLite backend. Routes live in `server/routes/`,
   SQL migrations in `server/migrations/`, and normal application statements in
   `server/statements.ts`. `server/reads.ts` shares read functions and serializers
@@ -19,8 +20,10 @@ These instructions apply to the entire repository.
   and `server/goals.ts` owns settings/history and current-goal resolution.
   `server/errors.ts` defines dependency-neutral domain errors; goals must not
   import the reads or writes modules. `server/writes.ts` shares
-  transactional entry, entry-group, and product mutations; `server/idempotency.ts`
-  wraps MCP creates in durable receipt transactions. `server/mcp/` owns MCP schemas, registration,
+  transactional entry, entry-group, and product mutations. `server/weights.ts`
+  owns private weigh-in writes and their transactional readback.
+  `server/idempotency.ts` wraps MCP creates in durable receipt transactions.
+  `server/mcp/` owns MCP schemas, registration,
   and result handling; its HTTP route owns auth and transport lifetime. Setup is
   in `docs/mcp.md`.
 - `shared/` contains code compiled by both TypeScript projects, especially wire
@@ -64,8 +67,9 @@ Run commands from the repository root.
 - `npx playwright test tests/e2e/<name>.spec.ts` runs one focused E2E spec.
 - `npm run icons` regenerates tracked PWA/social PNGs from `kcal-logo-blue.png`
   and requires ImageMagick's `convert`.
-- `./scripts/review-e2e.sh` runs the resumable Codex E2E-maintenance loop. It
-  requires an authenticated Codex CLI on `PATH`. `--reset` clears only its
+- `./scripts/review-e2e.sh` runs the resumable Codex E2E-maintenance loop with
+  [the review instructions](prompts/KCAL_E2E_REVIEW.md). It requires an
+  authenticated Codex CLI on `PATH`. `--reset` clears only its
   `/tmp/kcal-e2e-review` state.
 
 There is no configured lint, formatter, or unit-test command. Do not invent one
@@ -73,8 +77,9 @@ in validation reports. The backend loads root `.env`; use `.env.example` as the
 required-key inventory and never commit real credentials.
 The committed lockfile owns the release dependency tree. Use `npm ci`, including
 development dependencies for the current build/start workflow. Review pinned
-install-script approvals when updating SQLite or esbuild; do not broadly allow
-dependency scripts or silently discard the lockfile.
+install-script decisions when updating SQLite or esbuild. The current manifest
+denies script permission for SQLite and permits it for esbuild. Do not broadly
+allow dependency scripts or silently discard the lockfile.
 
 ## Coding Style & Naming Conventions
 
@@ -105,6 +110,8 @@ dependency scripts or silently discard the lockfile.
   preserve the distinction between explicit `onClose` and gesture `onDismiss`.
   Invalidate pending modal navigation when Sheet exit begins, before its fade,
   so a delayed save cannot reopen an editor the user is dismissing.
+  Restore the shared backdrop on every incoming Sheet, including a direct
+  return to the parent after Cancel.
 - The shared `ChatGPTGuide` and connection card are available from New Product,
   Add Temp, and Settings. Show the guide as a local Sheet subview; keep forms
   mounted but hidden to preserve drafts, and give only the visible pane the
@@ -133,9 +140,9 @@ dependency scripts or silently discard the lockfile.
   Entry corrections retain date, identity, creation timestamp and group membership.
   The amount editor preserves its complete draft through Change food and library
   editing; a replacement with a different unit clears the amount for explicit input.
-  Its single cache state uses pure
-  `entryCache.ts` transformations; mutation callbacks retain their captured
+  `useFoodCache` uses pure `entryCache.ts` transformations. Mutations retain their captured
   loaded-date eligibility when a day loads while a request is pending.
+  Group metadata changes affect only the group's date and preserve week totals.
 - Product edits/deletions retire pending food reads, project committed changes
   into retained day snapshots, and refresh the latest selected/today dates plus
   the visible week and its neighbors inside the same queue. Do not refresh every
@@ -153,7 +160,9 @@ dependency scripts or silently discard the lockfile.
 - Product picker requests distinguish loading, success and failure. Show empty
   states only after successful empty responses, keep independently usable library
   sections, and retain cached search results only for the same query and scope.
-- Scanner cancellation invalidates navigation when closing starts, before its
+- Load the barcode decoder on demand. Check for cancellation after the module
+  loads and before requesting camera access. Scanner cancellation invalidates
+  navigation when closing starts, before its
   fade. Suppress late decoder/lookup callbacks and stop controls that initialize
   after cancellation. Clear close timers on unmount. Carousel completion accepts
   only the track's own transform transition and removes superseded listeners.
@@ -397,7 +406,9 @@ dependency scripts or silently discard the lockfile.
 - Playwright tests the production topology: it builds the SPA and starts Express
   on `:3001` with `APP_ENV=test`, `TEST_MODE=true` and `/tmp/kcal-e2e.db`.
   `tests/e2e/test-config.ts` owns the shared origin, port, database, and auth-state
-  paths; isolated subprocess fixtures retain their own environment settings.
+  paths. Use `withTestDb` from `tests/e2e/test-db.ts` for synchronous fixture setup
+  and assertions on the running suite's database. Isolated subprocess fixtures
+  retain their own environment settings and temporary database paths.
 - The suite uses one worker and starts a fresh backend. Its startup command resets
   the database before opening SQLite; do not move cleanup into a Playwright global
   setup hook, which runs after the web server starts. Tests within a run share

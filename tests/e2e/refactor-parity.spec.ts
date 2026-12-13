@@ -1,21 +1,10 @@
-import { expect, test, type APIRequestContext, type Page, type Response } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { deferred, frame, readCycle } from './app-refresh-helpers';
 import { fillNutField, signInFresh } from './helpers';
 import type { EntryWithMacros, Product } from '../../shared/types';
 import { barcodeFillReturnState } from '../../src/modalState';
 
 test.use({ storageState: { cookies: [], origins: [] } });
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => { resolve = done; });
-  return { promise, resolve };
-}
-
-async function frame(page: Page) {
-  await page.evaluate(() => new Promise<void>((done) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => done()));
-  }));
-}
 
 async function account(page: Page) {
   return page.evaluate(() => {
@@ -47,44 +36,31 @@ async function logFood(page: Page, name: string, amount: string) {
   await expect(page.locator('.sheet')).toHaveCount(0);
 }
 
+const draftNutrition = [['Kcal', '123'], ['Protein', '4.5'], ['Carbs', '6.7'], ['Fat', '8.9']] as const;
+
 async function fillDraft(page: Page, name: string) {
   await page.getByPlaceholder('e.g. Peanut Butter').fill(name);
-  await page.locator('.sheet label').filter({ hasText: /^Brand$/ }).locator('..').getByRole('textbox').fill('Draft Brand');
-  await page.locator('.sheet label').filter({ hasText: /^Barcode$/ }).locator('..').getByRole('textbox').fill('1234567890');
+  await page.locator('.sheet').getByRole('textbox', { name: 'Brand', exact: true }).fill('Draft Brand');
+  await page.locator('.sheet').getByRole('textbox', { name: 'Barcode', exact: true }).fill('1234567890');
   await page.locator('.sheet').getByRole('button', { name: 'Millilitres', exact: true }).tap();
-  for (const [label, value] of [['Kcal', '123'], ['Protein', '4.5'], ['Carbs', '6.7'], ['Fat', '8.9']]) {
-    await fillNutField(page, label!, value!);
+  for (const [label, value] of draftNutrition) {
+    await fillNutField(page, label, value);
   }
 }
 
 async function expectDraft(page: Page, name: string) {
   const sheet = page.locator('.sheet');
   await expect(page.getByPlaceholder('e.g. Peanut Butter')).toHaveValue(name);
-  await expect(sheet.locator('label').filter({ hasText: /^Brand$/ }).locator('..').getByRole('textbox')).toHaveValue('Draft Brand');
-  await expect(sheet.locator('label').filter({ hasText: /^Barcode$/ }).locator('..').getByRole('textbox')).toHaveValue('1234567890');
+  await expect(sheet.getByRole('textbox', { name: 'Brand', exact: true })).toHaveValue('Draft Brand');
+  await expect(sheet.getByRole('textbox', { name: 'Barcode', exact: true })).toHaveValue('1234567890');
   await expect(sheet.getByText('Per 100ml', { exact: true })).toBeVisible();
-  for (const [label, value] of [['Kcal', '123'], ['Protein', '4.5'], ['Carbs', '6.7'], ['Fat', '8.9']]) {
-    await expect(sheet.locator('label').filter({ hasText: new RegExp(`^${label}$`) }).locator('..').getByRole('spinbutton')).toHaveValue(value!);
+  for (const [label, value] of draftNutrition) {
+    await expect(sheet.getByRole('spinbutton', { name: label, exact: true })).toHaveValue(value);
   }
 }
 
 test('[J-225] goal revalidation and saves do not repeat day or week reads', async ({ page, request }) => {
-  // Finish the initial boot before simulating another device's settings edit.
-  // Otherwise its still-pending GET could cache the edited goals before reload
-  // or leak initial day/week requests into the reload-only counters below.
-  const bootReads: Promise<unknown>[] = [];
-  const recordBootRead = (response: Response) => {
-    const path = new URL(response.url()).pathname;
-    if (response.request().method() === 'GET' && ['/settings', '/entries', '/entries/week'].includes(path)) {
-      bootReads.push(response.finished());
-    }
-  };
-  page.on('response', recordBootRead);
-  await signInFresh(page, request, 'parity-goals');
-  await expect.poll(() => bootReads.length).toBe(5);
-  await Promise.all(bootReads);
-  page.off('response', recordBootRead);
-  await frame(page);
+  await readCycle(page, () => signInFresh(page, request, 'parity-goals'));
   const { token } = await account(page);
   const changed = await request.put('/settings', {
     headers: { Authorization: `Bearer ${token}` }, data: { kcal: 1234, protein: 56, carbs: 78, fat: 90, time_zone: 'UTC' },
@@ -165,8 +141,8 @@ test('[J-235] barcode scanner snapshots keep complete nutrition and raw metadata
   await checkbox.tap();
   const fields = {
     name: page.getByPlaceholder('e.g. Peanut Butter'),
-    brand: sheet.locator('label').filter({ hasText: /^Brand$/ }).locator('..').getByRole('textbox'),
-    barcode: sheet.locator('label').filter({ hasText: /^Barcode$/ }).locator('..').getByRole('textbox'),
+    brand: sheet.getByRole('textbox', { name: 'Brand', exact: true }),
+    barcode: sheet.getByRole('textbox', { name: 'Barcode', exact: true }),
   };
   await fields.brand.fill(raw.brand);
   await fields.barcode.fill(raw.barcode);
@@ -192,8 +168,7 @@ test('[J-235] barcode scanner snapshots keep complete nutrition and raw metadata
     await expect(sheet.getByText('Per 100ml', { exact: true })).toBeVisible();
     await expect(checkbox).toBeChecked();
     for (const [label, value] of nutrition) {
-      await expect(sheet.locator('label').filter({ hasText: new RegExp(`^${label}$`) })
-        .locator('..').getByRole('spinbutton')).toHaveValue(complete ? value : '');
+      await expect(sheet.getByRole('spinbutton', { name: label, exact: true })).toHaveValue(complete ? value : '');
     }
     if (complete) await expect(save).toBeEnabled();
     else await expect(save).toBeDisabled();

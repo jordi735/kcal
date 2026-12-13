@@ -76,3 +76,15 @@ export function barcodeFillReturnState(
     ...(modal.entryDraft !== undefined ? { entryDraft: modal.entryDraft } : {}),
   };
 }
+
+export function returnToAmountPicker(
+  editor: Extract<ModalState, { kind: 'edit-product' }>,
+  product = editor.product,
+): Extract<ModalState, { kind: 'amount-picker' }> {
+  return {
+    kind: 'amount-picker',
+    product,
+    entry: editor.entry,
+    ...(editor.entryDraft !== undefined ? { entryDraft: editor.entryDraft } : {}),
+  };
+}

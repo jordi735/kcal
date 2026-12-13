@@ -1,8 +1,8 @@
 // Bottom macros summary — kcal headline, big kcal bar, 3 macro bars, action row
 
 import { useEffect, useId, useMemo, useState } from 'preact/hooks';
-import { sumMacros, type EntryWithMacros, type Goals } from '../types';
-import { MACRO_KEYS, MACRO_META } from '../macros';
+import type { EntryWithMacros, Goals } from '../types';
+import { MACRO_KEYS, MACRO_META, sumMacros } from '../macros';
 import { cssVars } from '../styles';
 import { MacroBar } from './MacroBar';
 import { CogIcon, PlusIcon, WeightIcon } from './Icon';

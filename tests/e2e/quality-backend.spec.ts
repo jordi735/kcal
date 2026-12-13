@@ -1,6 +1,5 @@
-import { E2E_DATABASE_PATH } from './test-config';
+import { withTestDb } from './test-db';
 import { expect } from '@playwright/test';
-import Database from 'better-sqlite3';
 import { productFields } from '../../server/mcp/schemas';
 import type {
   EntryWithMacros, McpDayResult, McpEntriesCreateResult, McpMealsResult,
@@ -40,11 +39,6 @@ const PRODUCT_BASELINES = [
     hash: 'd9c2d5afd73a6be5df69fefca3e3d53e56856c3246fadaf29f649ca5d8c682d4',
   },
 ] as const;
-
-function withFixtureDb<T>(work: (db: Database.Database) => T): T {
-  const db = new Database(E2E_DATABASE_PATH);
-  try { return work(db); } finally { db.close(); }
-}
 
 test('[J-430] ordinary half-calorie portions agree across REST MCP and the displayed consumed total', async ({ page, request, account, mcp }) => {
   const date = await page.evaluate(() => {
@@ -100,7 +94,7 @@ test('[J-432] product creation keeps pre-cleanup normalized fingerprints and equ
       ...baseline.input, idempotency_key: baseline.key,
     });
     expect(created.product).toMatchObject({ ...baseline.normalized, high_quality_protein: false });
-    const receipt = withFixtureDb((db) => db.prepare(`SELECT request_hash FROM mcp_creation_receipts
+    const receipt = withTestDb((db) => db.prepare(`SELECT request_hash FROM mcp_creation_receipts
       WHERE user_id = ? AND idempotency_key = ?`).get(account.user.id, baseline.key)) as { request_hash: string };
     expect(receipt.request_hash).toBe(baseline.hash);
     expect(await call<McpProductCreateResult>(mcp, 'create_product', {
@@ -112,6 +106,19 @@ test('[J-432] product creation keeps pre-cleanup normalized fingerprints and equ
   }
 });
 
+test('[J-555] a barcode over the storage limit consumes no key and a corrected retry succeeds', async ({ account, mcp }) => {
+  const product = { name: 'Unicode barcode', unit: 'g', per100: NUTRITION, idempotency_key: 'barcode-boundary' };
+  // Each symbol uses two UTF-16 code units. The longer value fits the MCP
+  // schema's code point limit but exceeds the raw field's storage limit.
+  const boundary = '🫛'.repeat(32);
+  await reject(mcp, 'create_product', { ...product, barcode: boundary + ' ' }, 'invalid_product');
+  const saved = await call<McpProductCreateResult>(mcp, 'create_product', { ...product, barcode: boundary });
+  expect(saved.receipt.replayed).toBe(false);
+  expect(saved.product.barcode).toBe(boundary);
+  const rows = withTestDb(db => db.prepare('SELECT id FROM products WHERE created_by = ?').all(account.user.id));
+  expect(rows).toEqual([{ id: saved.product.id }]);
+});
+
 test('[J-433] receipts from the pre-cleanup fingerprint format replay without recreating deleted foods', async ({ request, account, mcp }) => {
   for (const [index, baseline] of PRODUCT_BASELINES.entries()) {
     const original = {
@@ -119,7 +126,7 @@ test('[J-433] receipts from the pre-cleanup fingerprint format replay without re
       product: { id: 1_000_000 + index, ...baseline.normalized, unit: 'g', per100: NUTRITION, is_temp: false },
       receipt: { idempotency_key: baseline.key, applied_at: new Date(APPLIED_AT).toISOString(), replayed: false },
     };
-    withFixtureDb((db) => db.prepare(`INSERT INTO mcp_creation_receipts
+    withTestDb((db) => db.prepare(`INSERT INTO mcp_creation_receipts
       (user_id, idempotency_key, tool_name, request_hash, result_json, applied_at, schema_version)
       VALUES (?, ?, 'create_product', ?, ?, ?, 4)`)
       .run(account.user.id, baseline.key, baseline.hash, JSON.stringify(original), APPLIED_AT));
@@ -188,7 +195,7 @@ test('[J-435] summary characterization covers unknown and zero goals missing log
   await page.close();
   const firstGoals = { kcal: 2000, protein: 100, carbs: 200, fat: 60 };
   const laterGoals = { kcal: 3000, protein: 150, carbs: 300, fat: 90 };
-  withFixtureDb((db) => {
+  withTestDb((db) => {
     db.prepare('DELETE FROM goal_history WHERE user_id = ?').run(account.user.id);
     const insert = db.prepare('INSERT INTO goal_history VALUES (?, ?, ?, ?, ?, ?, 0)');
     for (const [date, goals] of [['2024-02-29', firstGoals], ['2024-03-02', laterGoals], ['2024-03-03', ZERO]] as const) {
@@ -225,7 +232,7 @@ test('[J-435] summary characterization covers unknown and zero goals missing log
 
 test('[J-436] pre-cleanup entry receipts retain their original arithmetic after the food and logs are gone', async ({ account, mcp }) => {
   const original = { ...legacyEntry.result, user_id: account.user.id };
-  withFixtureDb((db) => db.prepare(`INSERT INTO mcp_creation_receipts
+  withTestDb((db) => db.prepare(`INSERT INTO mcp_creation_receipts
     (user_id, idempotency_key, tool_name, request_hash, result_json, applied_at, schema_version)
     VALUES (?, ?, 'create_entries', ?, ?, ?, ?)`)
     .run(account.user.id, legacyEntry.input.idempotency_key, legacyEntry.receipt.request_hash,
@@ -241,9 +248,9 @@ test('[J-436] pre-cleanup entry receipts retain their original arithmetic after 
     receipt: { ...original.receipt, replayed: true },
   });
   expect(original.totals.kcal).toBe(14.499999999999998);
-  expect(withFixtureDb((db) => db.prepare('SELECT COUNT(*) AS count FROM entries WHERE user_id = ?')
+  expect(withTestDb((db) => db.prepare('SELECT COUNT(*) AS count FROM entries WHERE user_id = ?')
     .get(account.user.id))).toEqual({ count: 0 });
-  expect(withFixtureDb((db) => db.prepare('SELECT COUNT(*) AS count FROM products WHERE created_by = ?')
+  expect(withTestDb((db) => db.prepare('SELECT COUNT(*) AS count FROM products WHERE created_by = ?')
     .get(account.user.id))).toEqual({ count: 0 });
 });
 

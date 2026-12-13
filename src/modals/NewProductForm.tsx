@@ -1,9 +1,9 @@
 // NewProductForm — manual product entry with barcode scanning and ChatGPT setup.
 
-import { useState } from 'preact/hooks';
+import { useId, useState } from 'preact/hooks';
 import { MAX_PRODUCT_BARCODE_LENGTH } from '../../shared/constraints';
 import type { Macros, NewProductBody } from '../types';
-import { MACRO_KEYS, MACRO_META, type MacroKey } from '../macros';
+import { caloriesFromMacros, MACRO_KEYS, MACRO_META, type MacroKey } from '../macros';
 import { cssVars } from '../styles';
 import { Sheet, useSheetClose } from '../components/Sheet';
 import { ClearableField } from '../components/ClearableField';
@@ -37,16 +37,19 @@ type NutFieldProps = {
 };
 
 function NutField({ label, value, onChange, unit, macroKey }: NutFieldProps) {
+  const id = useId();
   const color = macroKey !== undefined ? MACRO_META[macroKey].color : undefined;
   return (
     <div
       className={styles.nutField}
       style={color ? cssVars({ '--field-color': color }) : undefined}
     >
-      <label className={`mono tiny caps ${styles.nutFieldLabel}`}>{label}</label>
+      <label for={id} className={`mono tiny caps ${styles.nutFieldLabel}`}>{label}</label>
       <div className={styles.nutFieldBox}>
         <input
+          id={id}
           type="number"
+          step="any"
           inputMode="decimal"
           value={value === '' ? '' : String(value)}
           onFocus={() => onChange('')}
@@ -68,8 +71,11 @@ function NutField({ label, value, onChange, unit, macroKey }: NutFieldProps) {
   );
 }
 
-function toField(n: number | undefined): NumField {
-  return typeof n === 'number' ? n : '';
+type NutritionDraft = Record<keyof Macros, NumField>;
+
+function completeNutrition({ kcal, protein, carbs, fat }: NutritionDraft): Macros | null {
+  if (kcal === '' || protein === '' || carbs === '' || fat === '') return null;
+  return { kcal, protein, carbs, fat };
 }
 
 export function NewProductForm(props: NewProductFormProps) {
@@ -100,15 +106,17 @@ type InnerProps = Omit<NewProductFormProps, 'onClose'> & {
 
 function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onScanBarcode, active, onOpenGuide }: InnerProps) {
   const close = useSheetClose();
-  const initialPer100 = initial?.per100;
+  const nameId = useId();
+  const brandId = useId();
+  const barcodeId = useId();
+  const unitId = useId();
 
   const [name, setName] = useState<string>(initial?.name ?? '');
   const [brand, setBrand] = useState<string>(initial?.brand ?? '');
   const [unit, setUnit] = useState<'g' | 'ml'>(initial?.unit ?? 'g');
-  const [kcal, setKcal] = useState<NumField>(toField(initialPer100?.kcal));
-  const [protein, setProtein] = useState<NumField>(toField(initialPer100?.protein));
-  const [carbs, setCarbs] = useState<NumField>(toField(initialPer100?.carbs));
-  const [fat, setFat] = useState<NumField>(toField(initialPer100?.fat));
+  const [nutrition, setNutrition] = useState<NutritionDraft>(() => initial?.per100 ?? {
+    kcal: '', protein: '', carbs: '', fat: '',
+  });
   const [highQualityProtein, setHighQualityProtein] = useState(initial?.high_quality_protein ?? false);
   const [barcode, setBarcode] = useState<string>(initial?.barcode ?? '');
   const [submitting, setSubmitting] = useState(false);
@@ -118,17 +126,11 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
   const isEdit = mode === 'edit';
   const isTemp = !isEdit && (initial?.is_temp ?? false);
 
-  const macroValues: Record<MacroKey, NumField> = { protein, carbs, fat };
-  const macroSetters: Record<MacroKey, (v: NumField) => void> = {
-    protein: setProtein,
-    carbs: setCarbs,
-    fat: setFat,
-  };
+  function editNutrition(key: keyof Macros, value: NumField) {
+    setNutrition(current => ({ ...current, [key]: value }));
+  }
 
-  const per100: Macros | null =
-    kcal !== '' && protein !== '' && carbs !== '' && fat !== ''
-      ? { kcal: Number(kcal), protein: Number(protein), carbs: Number(carbs), fat: Number(fat) }
-      : null;
+  const per100 = completeNutrition(nutrition);
   const valid = name.trim().length > 0 && per100 !== null;
 
   // Snapshot the live form state for scan round-trips. The parent reopens this
@@ -144,20 +146,11 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
     return draft;
   };
 
-  // Soft Atwater check: kcal should roughly equal 4·protein + 4·carbs + 9·fat.
-  // Tolerates 5% (alcohol and fiber-heavy products can legitimately diverge).
-  const atwaterExpected =
-    per100 !== null
-      ? 4 * per100.protein + 4 * per100.carbs + 9 * per100.fat
-      : null;
-  const atwaterMismatch =
-    per100 !== null &&
-    atwaterExpected !== null &&
-    (() => {
-      const actual = per100.kcal;
-      const denom = Math.max(actual, atwaterExpected);
-      return denom > 0 && Math.abs(actual - atwaterExpected) / denom > 0.05;
-    })();
+  // Allow 5% variation for products with alcohol or high fiber content.
+  const atwaterExpected = per100 === null ? 0 : caloriesFromMacros(per100);
+  const actual = per100?.kcal ?? 0;
+  const larger = Math.max(actual, atwaterExpected);
+  const atwaterMismatch = larger > 0 && Math.abs(actual - atwaterExpected) / larger > 0.05;
 
   const submit = async () => {
     if (!valid || submitting || per100 === null) return;
@@ -213,8 +206,9 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
         {!isEdit && <ChatGPTConnectCard onOpen={onOpenGuide} />}
 
         <div className="field">
-          <label className="field-label">Name *</label>
+          <label for={nameId} className="field-label">Name *</label>
           <ClearableField
+            id={nameId}
             value={name}
             onChange={setName}
             placeholder="e.g. Peanut Butter"
@@ -222,8 +216,9 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
         </div>
 
         <div className="field">
-          <label className="field-label">Brand</label>
+          <label for={brandId} className="field-label">Brand</label>
           <ClearableField
+            id={brandId}
             value={brand}
             onChange={setBrand}
             placeholder="optional"
@@ -231,9 +226,10 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
         </div>
 
         <div className="field">
-          <label className="field-label">Barcode</label>
+          <label for={barcodeId} className="field-label">Barcode</label>
           <div className={styles.barcodeRow}>
             <ClearableField
+              id={barcodeId}
               value={barcode}
               onChange={setBarcode}
               placeholder="optional"
@@ -254,11 +250,12 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
         </div>
 
         <div className="field">
-          <label className="field-label">Measured in</label>
-          <div className={styles.unitRow}>
+          <span id={unitId} className="field-label">Measured in</span>
+          <div role="group" aria-labelledby={unitId} className={styles.unitRow}>
             {(['g', 'ml'] as const).map((u) => (
               <button
                 key={u}
+                aria-pressed={unit === u}
                 onClick={() => setUnit(u)}
                 className={`${styles.unitBtn}${unit === u ? ` ${styles.unitBtnActive}` : ''}`}
               >
@@ -271,15 +268,15 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
         <div className={styles.macroCard}>
           <div className={`mono tiny caps ${styles.macroCardLabel}`}>Per 100{unit}</div>
           <div className={styles.macroGrid}>
-            <NutField label="Kcal" value={kcal} onChange={setKcal} />
+            <NutField label="Kcal" value={nutrition.kcal} onChange={value => editNutrition('kcal', value)} />
             {MACRO_KEYS.map((k) => (
               <NutField
                 key={k}
                 label={MACRO_META[k].label}
                 unit="g"
                 macroKey={k}
-                value={macroValues[k]}
-                onChange={macroSetters[k]}
+                value={nutrition[k]}
+                onChange={value => editNutrition(k, value)}
               />
             ))}
           </div>
@@ -293,7 +290,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
             />
             <span>High-quality protein</span>
           </label>
-          {atwaterMismatch && atwaterExpected !== null && (
+          {atwaterMismatch && (
             <div className={styles.atwaterWarn}>
               <ExclamationTriangleIcon size={14} />
               <span className={`mono tiny ${styles.atwaterWarnText}`}>

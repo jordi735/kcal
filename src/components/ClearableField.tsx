@@ -4,6 +4,7 @@ import { XMarkIcon } from './Icon';
 import styles from './ClearableField.module.css';
 
 type ClearableFieldProps = {
+  id?: string;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string | undefined;

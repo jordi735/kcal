@@ -1,15 +1,16 @@
-import { resolveGoals } from '../../shared/goals';
 // Week strip: week number, prev/next, 7 day pills with dots for progress.
 // Layout is a 3-week carousel track (prev / current / next) inside .days,
 // so a horizontal swipe reveals neighbors 1:1 and commits animate the
 // neighbor fully into view before state swaps. Pointer events axis-lock
 // on first move so vertical gestures pass through to page scroll.
 
+import { resolveGoals } from '../../shared/goals';
 import type { TargetedPointerEvent } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { GoalHistoryItem, Macros } from '../types';
 import { cssVars } from '../styles';
 import {
+  addDays,
   DAY_LETTERS,
   MONTH_NAMES,
   getWeekNumber,
@@ -58,12 +59,6 @@ type WeekGridProps = {
 
 const cx = (...xs: (string | false | null | undefined)[]) =>
   xs.filter(Boolean).join(' ');
-
-function addDays(d: Date, n: number): Date {
-  const out = new Date(d);
-  out.setDate(d.getDate() + n);
-  return out;
-}
 
 function DayPill({ date, dayLetter, isSelected, isToday, progress, onSelect }: DayPillProps) {
   const dotOpacity = progress > 0 ? Math.max(0.4, progress) : 0;
@@ -186,9 +181,7 @@ export function WeekStrip({
   })();
 
   const shiftWeek = (deltaWeeks: number) => {
-    const next = new Date(weekStart);
-    next.setDate(weekStart.getDate() + deltaWeeks * 7);
-    onChangeWeek(next);
+    onChangeWeek(addDays(weekStart, deltaWeeks * 7));
   };
 
   const snapTrackBack = () => {

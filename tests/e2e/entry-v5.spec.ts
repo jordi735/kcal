@@ -1,4 +1,6 @@
-import { E2E_DATABASE_PATH, E2E_ORIGIN } from './test-config';
+import { E2E_ORIGIN } from './test-config';
+import { signInViaApi } from './auth-helpers';
+import { withTestDb } from './test-db';
 import { expect, type APIRequestContext } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -13,11 +15,6 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const DATE = '2024-02-29';
 const NUTRITION = { kcal: 100, protein: 10, carbs: 20, fat: 5 };
 const MIGRATION = '009_amount_and_mcp_v5_notice.sql';
-
-function withTestDb<T>(work: (db: Database.Database) => T): T {
-  const db = new Database(E2E_DATABASE_PATH);
-  try { return work(db); } finally { db.close(); }
-}
 
 function entryRow(userId: number, id: number): Record<string, unknown> {
   return withTestDb((db) => db.prepare('SELECT * FROM entries WHERE user_id = ? AND id = ?').get(userId, id)) as Record<string, unknown>;
@@ -296,10 +293,6 @@ test('[J-487] stale v4 dismissal preserves the v5 reminder and v5 dismissal surv
     expect(await rest(request, account.token, 'post', '/settings/mcp-notice/dismiss', { version: 5 })).toEqual({ mcp_notice_version: null });
   }
   expect(await rest(request, account.token, 'post', '/settings/mcp-notice/dismiss', { version: 4 })).toEqual({ mcp_notice_version: null });
-  expect((await request.post('/auth/request-code', { data: { email: account.user.email } })).ok()).toBe(true);
-  const { code } = await (await request.get(`/auth/test/last-code/${account.user.email}`)).json() as { code: string };
-  const response = await request.post('/auth/verify-code', { data: { email: account.user.email, code } });
-  expect(response.ok()).toBe(true);
-  const next = await response.json() as { session_token: string };
+  const next = await signInViaApi(request, account.user.email);
   expect((await rest<SettingsSnapshot>(request, next.session_token, 'get', '/settings')).mcp_notice_version).toBeNull();
 });

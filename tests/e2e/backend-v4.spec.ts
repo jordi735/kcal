@@ -1,4 +1,6 @@
-import { E2E_DATABASE_PATH, E2E_ORIGIN } from './test-config';
+import { E2E_ORIGIN } from './test-config';
+import { signInViaApi } from './auth-helpers';
+import { withTestDb } from './test-db';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -16,17 +18,8 @@ const changed = { kcal: 3000, protein: 190, carbs: 340, fat: 90 };
 
 async function account(request: APIRequestContext) {
   const email = `backend-v4-${randomUUID()}@test.local`;
-  expect((await request.post('/auth/request-code', { data: { email } })).ok()).toBe(true);
-  const { code } = await (await request.get(`/auth/test/last-code/${email}`)).json() as { code: string };
-  const result = await (await request.post('/auth/verify-code', { data: { email, code } })).json() as {
-    session_token: string; user: { id: number; email: string };
-  };
+  const result = await signInViaApi(request, email);
   return { ...result, headers: { Authorization: `Bearer ${result.session_token}` } };
-}
-
-function withTestDb<T>(work: (db: Database.Database) => T): T {
-  const db = new Database(E2E_DATABASE_PATH);
-  try { return work(db); } finally { db.close(); }
 }
 
 test('[J-380] goal history initializes once from server values and same-day saves replace the full vector', async ({ request }) => {
@@ -194,9 +187,7 @@ test('[J-387] initialization racing a save preserves new goals and login compati
   for (const response of responses) expect(response.ok()).toBe(true);
   const settings = await (await request.get('/settings', { headers: user.headers })).json() as SettingsSnapshot;
   expect(settings.goal_history).toEqual([{ effective_date: new Date().toISOString().slice(0, 10), goals: changed }]);
-  await request.post('/auth/request-code', { data: { email: user.user.email } });
-  const { code } = await (await request.get(`/auth/test/last-code/${user.user.email}`)).json() as { code: string };
-  const login = await (await request.post('/auth/verify-code', { data: { email: user.user.email, code } })).json();
+  const login = await signInViaApi(request, user.user.email);
   expect(login.user).toMatchObject({ goal_kcal: changed.kcal, goal_protein: changed.protein, goal_carbs: changed.carbs, goal_fat: changed.fat });
 });
 

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-export type ReleaseDocument = Readonly<{ html: Buffer; policy: string }>;
+type ReleaseDocument = Readonly<{ html: Buffer; policy: string }>;
 
 const THEME_BOOTSTRAP_MARKER = '// Select the palette before CSS paints, independently of the app bundle.';
 

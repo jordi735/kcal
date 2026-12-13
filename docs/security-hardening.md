@@ -8,10 +8,10 @@ controls; a successful local suite does not verify the live hosting settings.
 
 `package-lock.json` is part of the release. Use `npm ci` for repeatable local
 installs and `npm ci --include=dev` for the existing production build/start
-workflow. `tsx` and the build tools are still required. npm's install-script
-allowlist in `package.json` pins approvals to the reviewed versions of
-`better-sqlite3` and `esbuild`. Review the approvals and the resolved package
-metadata when updating either dependency.
+workflow. `tsx` and the build tools are still required. In `package.json`,
+`allowScripts` sets install-script permission to `false` for `better-sqlite3`
+and `true` for `esbuild`. Both entries are version-specific.
+Revisit those decisions and the resolved metadata when updating either package.
 
 | Input | Limit |
 | --- | --- |
@@ -19,15 +19,18 @@ metadata when updating either dependency.
 | OAuth JSON/form body | 16 KiB |
 | Ordinary application/MCP JSON | 64 KiB |
 | Raw and normalized login email | 254 UTF-8 bytes |
-| Raw product search | 512 JavaScript string code units |
+| Raw product search in the app and REST | 512 UTF-16 code units |
+| Raw MCP product search | 512 Unicode code points |
 | New entry-group membership | 1,000 entries |
 | MCP tool argument members/elements | 2,048 |
 
 Request parsers reject compressed bodies instead of inflating them. Email
 validation bounds the raw string before normalization or regex evaluation and
 also checks normalized bytes. Its accepted-address syntax is otherwise
-unchanged. Search length is checked before trimming/tokenization; the UI's
-native length bound and programmatic-input guard use the same limit.
+unchanged. Search length is checked before trimming or tokenization. The UI's
+native length bound and programmatic-input guard match REST. The MCP search
+schema counts Unicode code points, so an emoji outside the Basic Multilingual
+Plane counts as one there and two in the app.
 
 Group limits apply to creation only. Existing larger groups remain readable,
 renamable, taggable, ungroupable and deletable. Incoming replay requests must

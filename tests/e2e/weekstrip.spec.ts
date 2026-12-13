@@ -1,15 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signInFresh } from './helpers';
 
-// WeekStrip.tsx — AXIS_LOCK_PX=8, COMMIT_THRESHOLD_PX=50. The .wrap
-// div hosts onPointerDown/Move/Up; Playwright's page.mouse (pointerType=
-// 'mouse') drives it — no 'touch' filter to bypass. animatingRef suppresses
-// a second swipe during the 300ms snap — we anchor on the global class
-// 'week-strip--snap' (added/removed via classList; NOT a CSS-module name)
-// to know when the animation has settled, replacing every waitForTimeout.
-async function swipeTrack(page: Page, deltaX: number) {
-  // Anchor via the .days viewport — CSS-module-hashed class, so match via
-  // the substring selector. Pointer events bubble up to .wrap.
+// Drag from the viewport center. Several moves let WeekStrip lock the gesture
+// to one axis before the pointer reaches the commit threshold.
+async function swipeTrack(page: Page, deltaX: number, deltaY = 0) {
   const viewport = page.locator('[class*="days"]').first();
   const box = await viewport.boundingBox();
   if (box === null) throw new Error('viewport has no bounding box');
@@ -17,25 +11,7 @@ async function swipeTrack(page: Page, deltaX: number) {
   const startY = box.y + box.height / 2;
   await page.mouse.move(startX, startY);
   await page.mouse.down();
-  // Stepping crosses AXIS_LOCK_PX incrementally. With horizontal-dominant
-  // motion (|dx| > |dy|), the handler locks axis='x' and setPointerCapture
-  // takes over — subsequent moves pan the track 1:1 with the cursor.
-  await page.mouse.move(startX + deltaX, startY, { steps: 10 });
-  await page.mouse.up();
-}
-
-// Vertical-only drag — first move has |dx|=0, |dy|=stepDelta, so the lock
-// resolves to 'y'. From that point on, onPointerMove is a no-op (no track
-// pan), and onPointerEnd returns early (lock !== 'x').
-async function dragTrackVertical(page: Page, deltaY: number) {
-  const viewport = page.locator('[class*="days"]').first();
-  const box = await viewport.boundingBox();
-  if (box === null) throw new Error('viewport has no bounding box');
-  const startX = box.x + box.width / 2;
-  const startY = box.y + box.height / 2;
-  await page.mouse.move(startX, startY);
-  await page.mouse.down();
-  await page.mouse.move(startX, startY + deltaY, { steps: 10 });
+  await page.mouse.move(startX + deltaX, startY + deltaY, { steps: 10 });
   await page.mouse.up();
 }
 
@@ -173,7 +149,7 @@ test('[J-163] vertical drag is a no-op (axis lock to "y")', async ({ page }) => 
   // Subsequent onPointerMove only moves the track for an 'x' lock,
   // and onPointerEnd hits `if (lock !== 'x') return` before
   // ever reaching the threshold check — no snapTrackBack, no commit.
-  await dragTrackVertical(page, 100);
+  await swipeTrack(page, 0, 100);
   await expect(caption).toHaveText(before ?? '');
 
   // Negative-path: gesture state isn't stranded after a y-lock. A
@@ -297,22 +273,7 @@ test.describe('animation lock', () => {
     // events can span more than 300ms under load, so a back-to-back swipe alone
     // cannot prove the second gesture began while the animation was active.
     const track = trackLocator(page);
-    const snap = await track.evaluateHandle((element) => {
-      const state = { animation: null as Animation | null };
-      const onRun = (event: Event) => {
-        if (!(event instanceof TransitionEvent) || event.target !== element || event.propertyName !== 'transform') return;
-        const animation = element.getAnimations().find(
-          (candidate) => candidate instanceof CSSTransition && candidate.transitionProperty === 'transform',
-        );
-        if (animation === undefined) return;
-        element.removeEventListener('transitionrun', onRun);
-        animation.pause();
-        animation.currentTime = 100;
-        state.animation = animation;
-      };
-      element.addEventListener('transitionrun', onRun);
-      return state;
-    });
+    const snap = await pauseNextTrackTransition(page);
     try {
       await swipeTrack(page, -60);
       await expect.poll(() => snap.evaluate(({ animation }) => animation?.playState)).toBe('paused');

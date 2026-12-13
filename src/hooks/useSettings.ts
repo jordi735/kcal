@@ -4,7 +4,7 @@ import { createMutationQueue } from '../mutationQueue';
 import { readStoredUser, userWithGoals } from '../session';
 import type { Goals, SettingsSaveResult, SettingsSnapshot, User } from '../types';
 
-export function localTimeZone(): string {
+function localTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
@@ -14,7 +14,7 @@ export function useSettings(
   const [snapshot, setSnapshot] = useState<SettingsSnapshot>();
   const [loadError, setLoadError] = useState(false);
   const [retryVersion, setRetryVersion] = useState(0);
-  const queue = useRef(createMutationQueue(session)).current;
+  const [queue] = useState(() => createMutationQueue(session));
   const mutationVersion = useRef(0);
   const readVersion = useRef(0);
   const appliedReadVersion = useRef(0);

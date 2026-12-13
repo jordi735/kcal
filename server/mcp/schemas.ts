@@ -34,7 +34,7 @@ export const productSchema = z.object({
   high_quality_protein: z.boolean(),
 });
 export const productTemplateSchema = productSchema.omit({ id: true, is_temp: true });
-export const entryGroupSchema = z.object({
+const entryGroupSchema = z.object({
   id: z.number().int(), name: z.string(), local_date: dateString,
 });
 export const entrySchema = z.object({
@@ -79,7 +79,7 @@ export const amount = z.number().min(MIN_ENTRY_AMOUNT).max(MAX_ENTRY_AMOUNT);
 export const idempotencyKey = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/)
   .describe('Generate a fresh key for each new creation in this KCAL account, across all create tools. A UUID is recommended. '
     + 'When retrying the same create request, use the same tool with the original key and arguments.');
-export const receiptSchema = z.object({
+const receiptSchema = z.object({
   idempotency_key: idempotencyKey.describe('The idempotency_key supplied with the original successful create request. A replay returns the same key.'),
   applied_at: z.iso.datetime(),
   replayed: z.boolean(),

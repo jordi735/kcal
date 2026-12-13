@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signInFresh } from './helpers';
+import { deferred, frame } from './app-refresh-helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -142,8 +143,7 @@ for (const [id, format, barcode] of [
       releaseResponse();
       const sheet = page.locator('.sheet');
       await expect(sheet.getByText('New Product', { exact: true })).toBeVisible();
-      await expect(sheet.locator('label').filter({ hasText: /^Barcode$/ }).locator('..')
-        .getByRole('textbox')).toHaveValue(barcode);
+      await expect(sheet.getByRole('textbox', { name: 'Barcode', exact: true })).toHaveValue(barcode);
       await expect(page.getByText('SCAN BARCODE', { exact: true })).toHaveCount(0);
       expect(await trackStates(page)).toEqual(['ended']);
     } finally {
@@ -151,6 +151,59 @@ for (const [id, format, barcode] of [
     }
   });
 }
+
+const decoderScript = '**/assets/barcodeReader-*.js';
+
+test('[J-549] cancelling during decoder download skips camera access until the next scan', async ({ page, request }) => {
+  await installCamera(page);
+  const release = deferred();
+  let downloads = 0;
+  await page.route(decoderScript, async (route) => {
+    downloads++;
+    await release.promise;
+    await route.continue();
+  });
+  try {
+    await signInFresh(page, request, 'barcode-loading');
+    await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
+    await expect(page.locator('.sheet')).toBeVisible();
+    expect(downloads).toBe(0);
+    await openScanner(page);
+    await expect.poll(() => downloads).toBe(1);
+    await page.getByRole('button', { name: '×', exact: true }).tap();
+    await expect(page.locator('.sheet').getByText('Add Food', { exact: true })).toBeVisible();
+
+    const response = page.waitForResponse(decoderScript);
+    release.resolve();
+    await (await response).finished();
+    await frame(page);
+    expect(await page.evaluate(() => window.__barcodeCamera.requests)).toBe(0);
+
+    await openScanner(page);
+    await expect.poll(() => trackStates(page)).toEqual(['live']);
+    expect(await page.evaluate(() => window.__barcodeCamera.requests)).toBe(1);
+    expect(downloads).toBe(1);
+    await page.getByRole('button', { name: '×', exact: true }).tap();
+    await expect.poll(() => trackStates(page)).toEqual(['ended']);
+  } finally {
+    release.resolve();
+  }
+});
+
+test('[J-550] a failed decoder download explains recovery and keeps the product draft', async ({ page, request }) => {
+  await installCamera(page);
+  await signInFresh(page, request, 'barcode-unavailable');
+  await page.route(decoderScript, route => route.abort());
+  await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
+  await page.locator('.sheet').getByRole('button', { name: 'Add New', exact: true }).tap();
+  const name = page.getByPlaceholder('e.g. Peanut Butter');
+  await name.fill('Unscanned draft');
+  await openScanner(page);
+  await expect(page.getByText('Could not load the scanner. Reload the app and try again.')).toBeVisible();
+  expect(await page.evaluate(() => window.__barcodeCamera.requests)).toBe(0);
+  await page.getByRole('button', { name: 'Close', exact: true }).tap();
+  await expect(name).toHaveValue('Unscanned draft');
+});
 
 test('[J-258] cancelling a live barcode camera releases its track and reopening scans with a new stream', async ({ page, request }) => {
   await installCamera(page);
@@ -170,8 +223,7 @@ test('[J-258] cancelling a live barcode camera releases its track and reopening 
   expect(await page.evaluate(() => window.__barcodeCamera.requests)).toBe(2);
   await showBarcode(page, '5901234123457');
   await expect(page.getByText('SCAN BARCODE', { exact: true })).toHaveCount(0);
-  await expect(page.locator('.sheet').locator('label').filter({ hasText: /^Barcode$/ }).locator('..')
-    .getByRole('textbox')).toHaveValue('5901234123457');
+  await expect(page.locator('.sheet').getByRole('textbox', { name: 'Barcode', exact: true })).toHaveValue('5901234123457');
   await expect(page.getByPlaceholder('e.g. Peanut Butter')).toHaveValue('E2E Camera Reopen Draft');
   await expect.poll(() => trackStates(page)).toEqual(['ended', 'ended']);
 });

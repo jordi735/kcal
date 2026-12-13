@@ -1,12 +1,15 @@
 # Themes
 
 Themes change colors only. Fonts, spacing, geometry, icons, and motion remain
-shared across the app. The picker presents one flat list of named themes.
-Carbon preserves the original palette and is the default; Paper, Midnight,
-and Catppuccin Mocha remain available alongside these additions:
+shared across the app. The picker presents one flat list in the order defined
+by [the theme catalog](../src/themes.ts). Carbon is the default.
 
 | Theme | Native scheme | Palette |
 | --- | --- | --- |
+| Carbon | Dark | Black canvas and cool gray surfaces |
+| Paper | Light | Warm ivory and dark ink |
+| Midnight | Dark | Deep navy and cool blue |
+| Catppuccin Mocha | Dark | Slate and mauve |
 | Jungle Radio | Dark | Forest green and electric lime |
 | Cherry Cola | Dark | Burgundy, cream, and peach |
 | Saffron Milk | Light | Custard yellow and toasted orange |
@@ -36,8 +39,7 @@ Rosé Pine Dawn, Gruvbox, and Dracula adapt their
 [Gruvbox](https://github.com/morhetz/gruvbox), and
 [Dracula](https://github.com/dracula/dracula-theme) palettes. Their semantic
 text and nutrition colors are tuned for readable app controls and surfaces,
-while retaining each palette's canvas and character. The other additions
-are original kcal palettes.
+while retaining each palette's canvas and character.
 
 The app stores `kcal_theme` in local storage for its origin in the current browser
 profile. A selection applies immediately, independently of goal Save/Cancel, and
@@ -52,9 +54,13 @@ category shown in the picker.
 1. Add a complete `[data-theme="stable-id"]` block to `src/themes.css`, after the
    Carbon default. Copy every color token and set the appropriate `color-scheme`.
    Keep the ID stable because browsers persist it.
-2. Add the same ID and its display metadata to the catalog in `src/themes.ts`.
-   The catalog drives the picker; do not add theme-specific branches to
-   components or copy palette values into TypeScript.
+2. Add the same ID and display name to the catalog in `src/themes.ts`.
+   The picker uses that catalog. Keep palette values in CSS and avoid
+   theme-specific branches in components.
+3. Record the expected canvas color and native scheme in the `firstPaint`
+   table in [the production CSP test](../tests/e2e/security-csp.spec.ts).
+   It checks the page before the app bundle executes.
+4. Add a row to the table above and run the [theme checks](#validation).
 
 Palette values have one source: CSS. The selectors also support a scoped element
 with `data-theme` for a palette preview. Every palette defines its full token set
@@ -106,6 +112,10 @@ that metadata. Installed-app launch surfaces and icons use the static manifest
 and branding defaults.
 
 ## Validation
+
+Run `npx playwright test tests/e2e/themes.spec.ts tests/e2e/security-csp.spec.ts`
+from the repository root. The theme tests cover the picker and its live
+previews. The CSP tests exercise first paint with the production policy.
 
 - Check all required tokens and each catalog/selector ID when adding a palette.
 - Check primary, secondary, macro, and danger text against all three surfaces;

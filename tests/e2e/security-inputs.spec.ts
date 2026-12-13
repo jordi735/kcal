@@ -90,20 +90,26 @@ test('[J-505] login guards bound raw and normalized UTF-8 email bytes before iss
 
 test('[J-506] REST and MCP search enforce the raw 512-character boundary before querying', async ({ request, account, mcp }) => {
   const headers = { Authorization: `Bearer ${account.token}` };
-  const boundary = 'q'.repeat(512);
+  // The UI and REST count UTF-16 code units. Zod's string limit counts
+  // Unicode code points, so include a character outside the BMP.
   for (const global of ['', '&global=1']) {
-    expect((await request.get(`/products/search?q=${boundary}${global}`, { headers })).status()).toBe(200);
-    for (const query of ['q'.repeat(513), ' '.repeat(513)]) {
+    for (const query of ['q'.repeat(512), '🫛'.repeat(256)]) {
+      const result = await request.get(`/products/search?q=${encodeURIComponent(query)}${global}`, { headers });
+      expect(result.status()).toBe(200);
+    }
+    for (const query of ['q'.repeat(513), ' '.repeat(513), '🫛'.repeat(256) + 'q']) {
       const result = await request.get(`/products/search?q=${encodeURIComponent(query)}${global}`, { headers });
       expect(result.status()).toBe(400);
       expect(await result.json()).toEqual({ error: 'invalid_query' });
     }
   }
-  const accepted = await mcp.callTool({ name: 'search_products', arguments: { query: boundary } });
-  expect(accepted.isError).not.toBe(true);
-  const rejected = await mcp.callTool({ name: 'search_products', arguments: { query: `${boundary}q` } });
-  expect(rejected.isError).toBe(true);
-  expect(rejected.structuredContent).toBeUndefined();
+  for (const query of ['q'.repeat(512), '🫛'.repeat(512)]) {
+    const accepted = await mcp.callTool({ name: 'search_products', arguments: { query } });
+    expect(accepted.isError).not.toBe(true);
+    const rejected = await mcp.callTool({ name: 'search_products', arguments: { query: query + 'q' } });
+    expect(rejected.isError).toBe(true);
+    expect(rejected.structuredContent).toBeUndefined();
+  }
   expect((await mcp.callTool({ name: 'search_products', arguments: {} })).isError).not.toBe(true);
 });
 

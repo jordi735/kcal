@@ -52,19 +52,6 @@ export type SettingsSnapshot = Macros & {
 };
 export type SettingsSaveResult = SettingsSnapshot & { effective_date: string };
 
-export type Product = {
-  id: number;
-  name: string;
-  brand: string | null;
-  unit: 'g' | 'ml';
-  barcode: string | null;
-  per100: Macros;
-  high_quality_protein: boolean;
-  is_temp: boolean;
-  // Only set on /products/search rows — undefined elsewhere.
-  is_mine?: boolean;
-};
-
 // Cross-user prefill payload: omits id/is_temp/created_by by construction.
 export type ProductTemplate = {
   name: string;
@@ -73,6 +60,13 @@ export type ProductTemplate = {
   barcode: string | null;
   per100: Macros;
   high_quality_protein: boolean;
+};
+
+export type Product = ProductTemplate & {
+  id: number;
+  is_temp: boolean;
+  // Only set on /products/search rows.
+  is_mine?: boolean;
 };
 
 export type BarcodeLookupResponse =

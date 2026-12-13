@@ -5,6 +5,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { requestSignInCode, submitSignInCode } from './auth-helpers';
 import { signInFresh } from './helpers';
 import { runServerFixture } from './server-fixture';
 import { beginOAuth, approveOAuth, consentCode, connectMcp, BrowserOAuth, clientForm, ORIGIN, RESOURCE, CALLBACK } from './oauth-helpers';
@@ -14,10 +15,8 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 const WRITE_SCOPE = 'kcal:read kcal:write';
 
 async function loginHere(page: Page, request: APIRequestContext, email: string) {
-  await page.getByPlaceholder('you@example.com').fill(email);
-  await page.getByRole('button', { name: 'Send sign-in code' }).tap();
-  const { code } = await (await request.get(`/auth/test/last-code/${email}`)).json();
-  await page.getByLabel('6-digit sign-in code').fill(code);
+  await requestSignInCode(page, email, 'tap');
+  await submitSignInCode(page, request, email);
   await expect(page.getByRole('button', { name: 'Allow access', exact: true })).toBeVisible();
 }
 

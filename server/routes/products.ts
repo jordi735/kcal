@@ -12,16 +12,16 @@ import {
 } from '../../shared/constraints.js';
 import { authMiddleware } from '../auth.js';
 import { parseProductText } from '../../shared/productText.js';
-import { isObject } from '../guards.js';
+import { isObject, parsePositiveInt } from '../guards.js';
 import { log } from '../log.js';
 import {
   adoptProduct, listOwnProducts, lookupBarcode, searchGlobalProducts, searchOwnProducts, searchProductPage,
 } from '../products.js';
-import { parsePositiveInt } from '../util.js';
 import { handleWriteError } from '../middleware/write-error.js';
 import { createProduct, deleteProduct, updateProduct } from '../writes.js';
 import type {
   BarcodeLookupResponse,
+  Macros,
   NewProductBody,
   UpdateProductBody,
 } from '../types.js';
@@ -101,18 +101,16 @@ productsRouter.post('/adopt/:id', (req, res) => {
   res.status(result.created ? 201 : 200).json(result.product);
 });
 
-// Per-macro caps: kcal ≤ 2000 per 100g (pure fat is 900 kcal/100g, so 2000 is a
-// comfortable ceiling); protein/carbs/fat ≤ 200 because >100 would require the
-// product to be pure protein/fat + something, tolerating rounding.
-function isPer100(v: unknown): v is { kcal: number; protein: number; carbs: number; fat: number } {
-  if (!isObject(v)) return false;
-  const { kcal, protein, carbs, fat } = v;
-  return (
-    typeof kcal === 'number' && Number.isFinite(kcal) && kcal >= 0 && kcal <= MAX_PRODUCT_KCAL_PER100 &&
-    typeof protein === 'number' && Number.isFinite(protein) && protein >= 0 && protein <= MAX_PRODUCT_MACRO_GRAMS_PER100 &&
-    typeof carbs === 'number' && Number.isFinite(carbs) && carbs >= 0 && carbs <= MAX_PRODUCT_MACRO_GRAMS_PER100 &&
-    typeof fat === 'number' && Number.isFinite(fat) && fat >= 0 && fat <= MAX_PRODUCT_MACRO_GRAMS_PER100
-  );
+function isNutrient(value: unknown, maximum: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= maximum;
+}
+
+function isPer100(value: unknown): value is Macros {
+  return isObject(value)
+    && isNutrient(value.kcal, MAX_PRODUCT_KCAL_PER100)
+    && isNutrient(value.protein, MAX_PRODUCT_MACRO_GRAMS_PER100)
+    && isNutrient(value.carbs, MAX_PRODUCT_MACRO_GRAMS_PER100)
+    && isNutrient(value.fat, MAX_PRODUCT_MACRO_GRAMS_PER100);
 }
 
 function isProductBaseBody(v: unknown): v is UpdateProductBody {
@@ -124,12 +122,11 @@ function isProductBaseBody(v: unknown): v is UpdateProductBody {
   if (barcode !== null && typeof barcode !== 'string') return false;
   if (high_quality_protein !== undefined && typeof high_quality_protein !== 'boolean') return false;
   if (parseProductText({ name, brand, barcode }) === null) return false;
-  if (!isPer100(v.per100)) return false;
-  return true;
+  return isPer100(v.per100);
 }
 
 function isNewProductBody(v: unknown): v is NewProductBody {
-  return isProductBaseBody(v) && typeof (v as { is_temp?: unknown }).is_temp === 'boolean';
+  return isProductBaseBody(v) && 'is_temp' in v && typeof v.is_temp === 'boolean';
 }
 
 productsRouter.post('/', (req, res) => {

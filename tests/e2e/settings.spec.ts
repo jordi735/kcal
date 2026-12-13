@@ -2,21 +2,14 @@ import { E2E_USER_STATE } from './test-config';
 import { expect, test, type Page } from '@playwright/test';
 import { tokenFrom } from './auth-helpers';
 
-// Settings.tsx renders 4 GoalField number inputs in order:
-// Protein, Carbs, Fat, Kcal (Kcal is last — see src/screens/Settings.tsx).
-// Macro and kcal fields are decoupled (Settings.tsx): bumping a macro
-// never overwrites the kcal field. The mismatch banner (Settings.tsx)
-// is the single source of drift signal between typed kcal and the macro-derived
-// total. MAX_KCAL=20000 and MAX_MACRO_GRAMS=2000 are server-only caps
-// (server/routes/settings.ts); the UI does not enforce them.
-
-// Each GoalField row has exactly 2 buttons — minus first, plus last.
-// Climb from the input three levels: input → valueBox → fieldRight → field row.
-function bumpButtons(page: Page, fieldIndex: number) {
-  const field = page.getByRole('spinbutton').nth(fieldIndex).locator('../../..');
+// Each macro has an independent daily target. Changing a macro can surface
+// a mismatch warning, but only editing the calorie field changes kcal.
+function bumpButtons(page: Page, label: string) {
+  const sheet = page.locator('.sheet');
+  const step = label === 'Kcal' ? 50 : 5;
   return {
-    minus: field.getByRole('button').first(),
-    plus: field.getByRole('button').last(),
+    minus: sheet.getByRole('button', { name: `Decrease ${label} by ${step}`, exact: true }),
+    plus: sheet.getByRole('button', { name: `Increase ${label} by ${step}`, exact: true }),
   };
 }
 
@@ -46,6 +39,24 @@ test('[J-018] change daily kcal goal persists and updates MacroSummary', async (
 });
 
 test.describe('advanced', () => {
+  test('[J-554] rounding the macro split keeps a zero fat goal at zero percent', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Settings' }).tap();
+    const sheet = page.locator('.sheet');
+    await sheet.getByRole('spinbutton', { name: 'Protein', exact: true }).fill('1');
+    await sheet.getByRole('spinbutton', { name: 'Carbs', exact: true }).fill('7');
+    await sheet.getByRole('spinbutton', { name: 'Fat', exact: true }).fill('0');
+    // Both energy shares end in .5. Rounding them independently gives 101%.
+    await expect(sheet.getByText('F 0%', { exact: true })).toBeVisible();
+    await expect(sheet.getByText('P 13%', { exact: true })).toBeVisible();
+    await expect(sheet.getByText('C 87%', { exact: true })).toBeVisible();
+    await sheet.getByRole('spinbutton', { name: 'Protein', exact: true }).fill('0');
+    await sheet.getByRole('spinbutton', { name: 'Carbs', exact: true }).fill('0');
+    for (const macro of ['P', 'C', 'F']) {
+      await expect(sheet.getByText(`${macro} 0%`, { exact: true })).toBeVisible();
+    }
+  });
+
   test('[J-019] + button increments protein without touching kcal', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Settings' }).tap();
@@ -57,7 +68,7 @@ test.describe('advanced', () => {
     const oldP = parseInt(await proteinIn.inputValue(), 10);
     const oldKcal = parseInt(await kcalIn.inputValue(), 10);
 
-    await bumpButtons(page, 0).plus.tap();
+    await bumpButtons(page, 'Protein').plus.tap();
 
     // The macro→kcal cross-derive in Settings.tsx was deliberately removed
     // (Settings.tsx). Editing a macro never overwrites kcal; drift
@@ -79,7 +90,7 @@ test.describe('advanced', () => {
     const oldC = parseInt(await carbsIn.inputValue(), 10);
     const oldKcal = parseInt(await kcalIn.inputValue(), 10);
 
-    await bumpButtons(page, 1).plus.tap();
+    await bumpButtons(page, 'Carbs').plus.tap();
 
     await expect(carbsIn).toHaveValue(String(oldC + 5));
     await expect(kcalIn).toHaveValue(String(oldKcal));
@@ -96,7 +107,7 @@ test.describe('advanced', () => {
     const oldF = parseInt(await fatIn.inputValue(), 10);
     const oldKcal = parseInt(await kcalIn.inputValue(), 10);
 
-    await bumpButtons(page, 2).plus.tap();
+    await bumpButtons(page, 'Fat').plus.tap();
 
     await expect(fatIn).toHaveValue(String(oldF + 5));
     await expect(kcalIn).toHaveValue(String(oldKcal));
@@ -114,10 +125,10 @@ test.describe('advanced', () => {
     const kcalIn = page.getByRole('spinbutton').nth(3);
     const oldKcal = parseInt(await kcalIn.inputValue(), 10);
 
-    await bumpButtons(page, 3).plus.tap();
+    await bumpButtons(page, 'Kcal').plus.tap();
     await expect(kcalIn).toHaveValue(String(oldKcal + 50));
 
-    await bumpButtons(page, 3).minus.tap();
+    await bumpButtons(page, 'Kcal').minus.tap();
     await expect(kcalIn).toHaveValue(String(oldKcal));
   });
 
@@ -133,7 +144,7 @@ test.describe('advanced', () => {
     // the first tap protein is 0; subsequent taps stay at 0. Mutation guard:
     // dropping `Math.max(0, …)` would let value drift to -22 over five taps.
     for (let i = 0; i < 5; i++) {
-      await bumpButtons(page, 0).minus.tap();
+      await bumpButtons(page, 'Protein').minus.tap();
     }
 
     await expect(proteinIn).toHaveValue('0');

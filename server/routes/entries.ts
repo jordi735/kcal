@@ -6,16 +6,15 @@ import { Router } from 'express';
 import { datesFromStart } from '../../shared/dates.js';
 import { log } from '../log.js';
 import { authMiddleware } from '../auth.js';
-import { DATE_RE, isObject, isPositiveInt } from '../guards.js';
+import { DATE_RE, isEntryGroupMemberIds, isObject, isPositiveInt, parsePositiveInt } from '../guards.js';
 import { statements } from '../statements.js';
 import { readDailyTotals, readDayEntries } from '../reads.js';
-import { parsePositiveInt } from '../util.js';
 import { handleWriteError } from '../middleware/write-error.js';
 import {
   createEntry, deleteEntry, updateEntry,
   createEntryGroup, updateEntryGroup, setEntryGroupTagged, ungroupEntries,
 } from '../writes.js';
-import { isEntryAmount, isLocalDate, isLocalTime, MAX_ENTRY_GROUP_MEMBERS, parseEntryGroupName } from '../../shared/constraints.js';
+import { isEntryAmount, isLocalDate, isLocalTime, parseEntryGroupName } from '../../shared/constraints.js';
 import type { EntryUpdate, NewEntryBody } from '../types.js';
 
 export const entriesRouter: Router = Router();
@@ -46,12 +45,8 @@ function isUpdateEntryBody(v: unknown): v is EntryUpdate {
 function parseNewEntryGroupBody(v: unknown): { name: string; entryIds: number[] } | null {
   if (!isObject(v)) return null;
   const name = parseEntryGroupName(v.name);
-  if (name === null || !Array.isArray(v.entry_ids)
-    || v.entry_ids.length < 2 || v.entry_ids.length > MAX_ENTRY_GROUP_MEMBERS) return null;
-  if (!v.entry_ids.every(isPositiveInt)) return null;
-  const entryIds = v.entry_ids as number[];
-  if (new Set(entryIds).size !== entryIds.length) return null;
-  return { name, entryIds };
+  if (name === null || !isEntryGroupMemberIds(v.entry_ids)) return null;
+  return { name, entryIds: v.entry_ids };
 }
 
 function parseRenameEntryGroupBody(v: unknown): string | null {
@@ -84,7 +79,7 @@ entriesRouter.get('/recent-amounts', (req, res) => {
     res.status(400).json({ error: 'invalid_product_id' });
     return;
   }
-  const rows = statements.entries.recentAmounts.all(req.userId!, productId) as { amount: number }[];
+  const rows = statements.entries.recentAmounts.all(req.userId!, productId);
   res.json({ amounts: rows.map((r) => r.amount) });
 });
 
