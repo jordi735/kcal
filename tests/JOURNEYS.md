@@ -15,6 +15,10 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-559 · Signed-out visitors can explore weighed meal prep, a shake tailored to remaining macros, weight and calorie trends, pizza night, product lookup and connection details on a narrow phone
 - J-560 · The app demo plays in view on desktop, respects reduced motion and manual pause, and fits the mobile viewport
 - J-561 · Visitors can switch between logging food, checking combined macros and grouping foods in the app demo
+- J-562 · FAQ answers expand and collapse smoothly and keyboard navigation skips hidden controls
+- J-563 · Reduced motion shows the full chat and FAQ immediately and cancels an answer transition already in progress
+- J-564 · Navigating directly to the FAQ skips loading the demo as it scrolls past
+- J-565 · Changing examples during a chat transition resizes the card from its current height
 
 - J-001 · Sign in via emailed 6-digit code
 - J-002 · Sign out clears the server session and returns to the landing page with sign-in available

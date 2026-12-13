@@ -5,8 +5,11 @@
 }
 
 .choices {
+  --log-width: 25%;
+  --group-width: 32%;
+  position: relative;
   display: grid;
-  grid-template-columns: .85fr 1.5fr 1.1fr;
+  grid-template-columns: var(--log-width) 1fr var(--group-width);
   border-bottom: 1px solid var(--line);
 }
 
@@ -25,8 +28,11 @@
   color: var(--copy);
 }
 
-.choices button:hover, .choices button[aria-pressed="true"] { color: var(--blue); }
-.choices button[aria-pressed="true"] { border-color: currentColor; }
+.choices button[aria-pressed="true"] { color: var(--blue); border-color: currentColor; }
+
+@media (hover: hover) {
+  .choices button:hover { color: var(--blue); }
+}
 
 /* Reserve space for the longest caption so switching clips never moves the phone. */
 .description {
@@ -75,6 +81,44 @@
   font-size: 15px;
   font-weight: 560;
   color: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .choices button { transition: color 160ms; }
+  .description p[aria-hidden="false"] { animation: captionIn 220ms var(--ease-out); }
+  .phone video { animation: clipIn 200ms ease-out; }
+
+  /* Slide a single underline between the three unequal columns. */
+  @supports selector(:has(*)) {
+    .choices button[aria-pressed="true"] { border-color: transparent; }
+    .choices::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      right: calc(100% - var(--log-width));
+      height: 3px;
+      background: var(--blue);
+      pointer-events: none;
+      transition: left 260ms var(--ease-out), right 260ms var(--ease-out);
+    }
+    .choices:has(:nth-child(2)[aria-pressed="true"])::after {
+      left: var(--log-width);
+      right: var(--group-width);
+    }
+    .choices:has(:last-child[aria-pressed="true"])::after {
+      left: calc(100% - var(--group-width));
+      right: 0;
+    }
+  }
+}
+
+@keyframes captionIn {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+@keyframes clipIn {
+  from { opacity: .65; }
 }
 
 @media (max-width: 760px) {

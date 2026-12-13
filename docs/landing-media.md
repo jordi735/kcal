@@ -20,10 +20,12 @@ The WebP posters show the key state even when reduced motion prevents autoplay.
 Keep the captions and accessible descriptions in [TrackerDemo](../src/components/TrackerDemo.tsx)
 in sync with the recordings.
 
-The player mounts one clip at a time with `preload="none"`. It requests
-playback when at least half the video is visible, unless the viewer has
-paused or requested reduced motion. **Watch app demo** explicitly starts
-the selected clip from the beginning. Scrolling it out of view pauses it.
+The player mounts one clip at a time with `preload="none"`. Autoplay waits
+until scrolling settles with at least half the video visible. A section
+link that scrolls past the demo should leave it on the poster. A manual
+pause applies across clips, and reduced motion disables autoplay.
+**Watch app demo** starts the selected clip from the beginning. Scrolling
+it out of view pauses it.
 
 - [Log food](../src/assets/log-food.mp4) starts on the [day view](../src/assets/log-food.webp).
   Open Add Food, choose Greek yogurt, change 100 g to 200 g and save.

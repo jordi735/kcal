@@ -45,10 +45,20 @@ Lead with an action people can take using their own data. In the
 [sample chats](src/components/ChatExamples.tsx), the user supplies portion
 weights and the assistant uses saved nutrition, targets and logged history.
 Use **Free forever** for KCAL and explain third-party availability separately.
-Keep the [demo player](src/components/TrackerDemo.tsx) silent. Show the
-selected clip's poster until playback starts, respect reduced motion and
-preserve a manual pause across clips. See the [media guide](docs/landing-media.md)
-for the sample values and recording steps.
+
+Keep the controls still while content changes. FAQ answers expand in
+280 ms and close in 220 ms. A second tap reverses the movement. Keep
+collapsed links out of the tab order, even during the closing animation.
+When someone changes examples, resize the card from its visible height
+and reveal the new messages in reading order. With reduced motion, show
+the whole answer or conversation immediately.
+
+Section links scroll smoothly when motion is enabled. Go straight to
+the field for sign-in and to the first frame for **Watch app demo**.
+Keep the [demo player](src/components/TrackerDemo.tsx) silent, show the
+selected clip's poster until playback starts and preserve a manual pause
+across clips. See the [media guide](docs/landing-media.md) for the sample
+values and recording steps.
 
 ### Layout and scrolling
 

@@ -17,6 +17,7 @@
   --gutter: clamp(24px, 6vw, 106px);
   --width: min(1216px, 100% - var(--gutter) * 2);
   --spacing: clamp(68px, 7vw, 108px);
+  --ease-out: cubic-bezier(.22, .72, .24, 1);
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
@@ -28,12 +29,17 @@
   -webkit-touch-callout: default;
 }
 
-.page :is(button, summary, a):focus-visible {
+.page :is(button, a):focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 4px;
 }
 
 .page [tabindex="-1"]:focus { outline: none; }
+
+/* Cancel any transitions already running when the preference changes. */
+@media (prefers-reduced-motion: reduce) {
+  .page *, .page *::before, .page *::after { transition-property: none; }
+}
 
 .header, .hero, .wrap, .tracker, .faq, .joinInner, .footer {
   width: var(--width);
@@ -162,14 +168,19 @@
 .page svg { fill-rule: evenodd; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .prompt { animation: popIn .4s ease-out backwards; }
-  .receipt { animation: popIn .45s .35s ease-out backwards; }
-  .rays { animation: popIn .35s .65s ease-out backwards; }
+  .page h1 svg { animation: underline 380ms 60ms var(--ease-out) backwards; }
+  .prompt { animation: popIn 400ms var(--ease-out) backwards; }
+  .receipt { animation: popIn 440ms 240ms var(--ease-out) backwards; }
+  .rays { animation: popIn 320ms 470ms var(--ease-out) backwards; }
+}
+
+@keyframes underline {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
 }
 
 @keyframes popIn {
-  from { opacity: 0; scale: .94; translate: 0 8px; }
-  to { opacity: 1; scale: 1; translate: 0 0; }
+  from { opacity: 0; scale: .97; translate: 0 8px; }
 }
 
 .actions {
@@ -184,7 +195,6 @@
   font-weight: 580;
   letter-spacing: -.02em;
   min-height: 54px;
-  transition: background .2s, color .2s, transform .2s;
 }
 
 .primary {
@@ -205,8 +215,23 @@
 }
 
 @media (hover: hover) {
-  .primary:hover { background: #1642c4; transform: translateY(-2px); }
+  .primary:hover { background: #1642c4; }
   .watch:hover, .header button:hover, .footer button:hover { color: var(--blue); }
+  .question h3 button:hover svg { color: var(--blue); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header button, .footer button, .primary, .watch {
+    transition: background-color 180ms, color 180ms, transform 180ms var(--ease-out);
+  }
+  .setup svg, .watch span { transition: transform 200ms var(--ease-out); }
+  .primary:active, .watch:active, .signIn:active { transform: scale(.98); transition-duration: 80ms; }
+
+  @media (hover: hover) {
+    .primary:hover:not(:active) { transform: translateY(-2px); }
+    .setup:hover svg { transform: translateX(4px); }
+    .watch:hover span { transform: scale(1.08); }
+  }
 }
 
 /* Size the meal prep, prompt and log together. */
@@ -340,7 +365,6 @@
   font-weight: 580;
   letter-spacing: -.02em;
 }
-.setup:hover { text-decoration: underline; }
 
 .tracker, .faq, .joinInner {
   display: grid;
@@ -361,23 +385,50 @@
   align-items: start;
 }
 
-.questions details { border-bottom: 1px solid var(--line); }
-.questions summary {
+.question { border-bottom: 1px solid var(--line); }
+.question h3 { margin-inline: -8px; }
+.question h3 button {
   display: flex;
+  width: 100%;
+  text-align: left;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  list-style: none;
-  cursor: pointer;
   font-size: clamp(18px, 1.55vw, 22px);
   letter-spacing: -.03em;
   font-weight: 540;
-  padding-block: 21px;
+  padding: 21px 8px;
+  scroll-margin-block-start: min(12svh, 108px);
 }
 
-.questions summary::-webkit-details-marker { display: none; }
-.questions summary svg { flex: none; width: 23px; height: 23px; transition: transform .2s; }
-.questions details[open] svg { transform: rotate(45deg); }
+.question h3 svg { flex: none; width: 23px; height: 23px; }
+.question h3 button:focus-visible { outline-offset: -3px; border-radius: 8px; }
+.question [aria-expanded="true"] svg { color: var(--blue); transform: rotate(45deg); }
+
+/* The inner box can shrink to zero, even when the answer contains the URL card. */
+.answer {
+  display: grid;
+  grid-template-rows: 1fr;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.answer > div { min-height: 0; }
+.answer[inert] {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .question h3 svg { transition: transform 280ms var(--ease-out), color 180ms; }
+  .answer {
+    transition: grid-template-rows 280ms cubic-bezier(.3, .1, .2, 1), opacity 200ms ease;
+  }
+  .answer[inert] {
+    transition: grid-template-rows 220ms ease, opacity 140ms ease, visibility 0s 220ms;
+  }
+}
+
 .questions p {
   font-size: 17px;
   line-height: 1.6;

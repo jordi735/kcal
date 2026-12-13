@@ -65,11 +65,129 @@ test('[J-559] chat examples and connector details are usable before sign-in on a
   await expect.poll(() => bottle.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByText('Saved the sauce to your library and logged 120 g for today. That’s 78 kcal.')).toBeVisible();
   await page.getByRole('button', { name: 'How to connect KCAL' }).tap();
+  await expect(page.getByRole('button', { name: 'How do I connect ChatGPT or Claude?' })).toBeFocused();
   const server = page.getByRole('textbox', { name: 'Server URL' });
   await expect(server).toBeInViewport();
   await expect(server).toHaveValue('https://usekcal.com/mcp');
   expect(await page.locator('#root > div').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(posts).toEqual([]);
+});
+
+test('[J-562] FAQ answers expand and collapse smoothly and skip hidden controls on Tab', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const faq = page.getByRole('region', { name: 'FAQ' });
+  const setup = faq.getByRole('button', { name: 'How do I connect ChatGPT or Claude?' });
+  await setup.scrollIntoViewIfNeeded();
+
+  // Sample the layout on the transition's own clock, independent of frame rate.
+  for (const opening of [true, false]) {
+    const { before, middle, after } = await setup.evaluate(async (trigger: HTMLElement) => {
+      const section = trigger.closest('section')!;
+      const height = () => section.getBoundingClientRect().height;
+      const before = height();
+      trigger.click();
+      await new Promise(requestAnimationFrame);
+      const slide = section.getAnimations({ subtree: true }).find(
+        motion => motion instanceof CSSTransition && motion.transitionProperty === 'grid-template-rows',
+      );
+      if (!slide?.effect) throw new Error('Expected the answer to change height gradually');
+      slide.pause();
+      slide.currentTime = Number(slide.effect.getComputedTiming().duration) / 2;
+      const middle = height();
+      slide.finish();
+      return { before, middle, after: height() };
+    });
+    expect(middle).toBeGreaterThan(opening ? before : after);
+    expect(middle).toBeLessThan(opening ? after : before);
+  }
+
+  await setup.press('Enter');
+  await expect(setup).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Tab');
+  await expect(faq.getByRole('link', { name: 'ChatGPT' })).toBeFocused();
+  await setup.press('Space');
+  await page.keyboard.press('Tab');
+  await expect(faq.getByRole('button', { name: 'What can my chat app change?' })).toBeFocused();
+  await expect(faq.getByRole('textbox', { name: 'Server URL' })).toHaveCount(0);
+});
+
+test('[J-563] reduced motion shows the complete chat and FAQ without a delayed reveal', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Daily shake' }).tap();
+  const chat = page.getByRole('region', { name: 'What can I ask?' }).locator('[aria-live]');
+  await expect(chat).toContainText('400 calories left');
+  expect(await chat.evaluate(region => region.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.getByRole('button', { name: 'How to connect KCAL' }).tap();
+  const faq = page.getByRole('region', { name: 'FAQ' });
+  await expect(faq.getByRole('textbox', { name: 'Server URL' })).toBeInViewport();
+  expect(await faq.evaluate(region => region.getAnimations({ subtree: true }).length)).toBe(0);
+
+  // Hold a transition open to verify a live preference change cancels it.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const first = faq.getByRole('button', { name: 'Is KCAL really free?' });
+  const count = await first.evaluate(async (button: HTMLElement) => {
+    button.click();
+    await new Promise(requestAnimationFrame);
+    const panel = document.getElementById(button.getAttribute('aria-controls')!)!;
+    const running = panel.getAnimations();
+    running.forEach(animation => animation.pause());
+    return running.length;
+  });
+  expect(count).toBeGreaterThan(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => faq.evaluate(region => region.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('[J-564] going straight to the FAQ skips the recording on the way', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const clips: string[] = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'media') clips.push(request.url());
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'FAQ', exact: true }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Where do the nutrition numbers come from?' })).toBeInViewport();
+  expect(clips).toEqual([]);
+});
+
+test('[J-565] switching chats mid-transition continues from the visible card height', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const examples = page.getByRole('region', { name: 'What can I ask?' });
+  await examples.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  const sizes = await examples.evaluate(async region => {
+    const card = region.querySelector('[aria-live]')!;
+    const height = () => card.getBoundingClientRect().height;
+    const choose = async (label: string) => {
+      const choice = [...region.querySelectorAll('button')].find(button => button.textContent === label);
+      if (!choice) throw new Error(`Missing example ${label}`);
+      choice.click();
+      await new Promise(requestAnimationFrame);
+      const [resize] = card.getAnimations();
+      if (!resize?.effect) throw new Error(`Expected the card to resize for ${label}`);
+      resize.pause();
+      return resize;
+    };
+    const start = height();
+    const first = await choose('Look up food');
+    first.currentTime = Number(first.effect!.getComputedTiming().duration) / 2;
+    const middle = height();
+    const second = await choose('Meal prep');
+    second.currentTime = 0;
+    const restart = height();
+    second.finish();
+    return { start, middle, restart, end: height() };
+  });
+  expect(sizes.middle).toBeGreaterThan(sizes.start);
+  expect(sizes.restart).toBeCloseTo(sizes.middle, 0);
+  expect(sizes.end).toBeCloseTo(sizes.start, 0);
+  await expect(examples.getByRole('button', { name: 'Meal prep' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('[J-560] reduced motion keeps the demo paused until Watch app demo brings the whole recording into view', async ({ page }) => {
@@ -102,6 +220,7 @@ test('[J-560] desktop navigation starts the silent demo only in view and keeps a
   await page.getByRole('button', { name: 'Pause demo' }).press('Enter');
   await expect(video).toHaveJSProperty('paused', true);
   await faq.press('Enter');
+  await expect(video).not.toBeInViewport();
   await app.press('Enter');
   await expect(video).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Play demo' })).toBeVisible();

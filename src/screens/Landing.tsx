@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useId, useImperativeHandle, useRef, useState } from 'preact/hooks';
 import { ArrowRightIcon, CalendarDaysIcon, CheckCircleIcon, PlayIcon, PlusIcon } from '../components/Icon';
 import claude from '../assets/claude-color.svg';
 import openai from '../assets/openai.svg';
@@ -37,19 +37,53 @@ function MealPrepExample() {
   );
 }
 
-function Questions({ setup }: { setup: RefObject<HTMLDetailsElement | null> }) {
+function jumpTo(section: HTMLElement | null) {
+  section?.focus({ preventScroll: true });
+  const smooth = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+  section?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'instant' });
+}
+
+type RevealQuestion = RefObject<(() => void) | null>;
+
+function Question({ title, reveal, children }: {
+  title: string;
+  reveal?: RevealQuestion;
+  children: ComponentChildren;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+
+  // The setup shortcut always opens the answer. Its heading stays put as the body grows.
+  useImperativeHandle(reveal, () => () => {
+    setOpen(true);
+    jumpTo(button.current);
+  }, []);
+
+  return (
+    <div className={styles.question}>
+      <h3>
+        <button ref={button} aria-controls={id} aria-expanded={open} onClick={() => setOpen(value => !value)}>
+          {title}<PlusIcon />
+        </button>
+      </h3>
+      <div id={id} className={styles.answer} inert={!open}>
+        <div>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function Questions({ setup }: { setup: RevealQuestion }) {
   return (
     <div className={styles.questions}>
-      <details>
-        <summary>Is KCAL really free?<PlusIcon /></summary>
+      <Question title="Is KCAL really free?">
         <p>Yes. Everything in KCAL is free and will stay free. ChatGPT and Claude have their own plans and rules for custom connections.</p>
-      </details>
-      <details>
-        <summary>Do I need a chat app?<PlusIcon /></summary>
+      </Question>
+      <Question title="Do I need a chat app?">
         <p>No. You can log meals, scan barcodes, set your own goals and track your weight in KCAL. Connect a chat app whenever you like.</p>
-      </details>
-      <details ref={setup}>
-        <summary>How do I connect ChatGPT or Claude?<PlusIcon /></summary>
+      </Question>
+      <Question title="How do I connect ChatGPT or Claude?" reveal={setup}>
         <p>
           Add KCAL as a custom MCP server in{' '}
           <a href="https://developers.openai.com/api/docs/guides/custom-mcp-server" target="_blank" rel="noopener noreferrer">ChatGPT</a> or{' '}
@@ -61,17 +95,15 @@ function Questions({ setup }: { setup: RefObject<HTMLDetailsElement | null> }) {
           Read access is enough for charts. To log meals, check that the connection requests both read and write access.
           If asked for scopes, enter <code>kcal:read kcal:write</code>.
         </p>
-      </details>
-      <details>
-        <summary>What can my chat app change?<PlusIcon /></summary>
+      </Question>
+      <Question title="What can my chat app change?">
         <p>
           Read access lets it see your food log, saved foods, goals and weigh-ins.
           With read and write access it can also add, edit and delete meals and saved foods.
           You edit goals and weigh-ins in KCAL.
         </p>
-      </details>
-      <details>
-        <summary>Where do the nutrition numbers come from?<PlusIcon /></summary>
+      </Question>
+      <Question title="Where do the nutrition numbers come from?">
         <p>
           KCAL uses the nutrition values in your food library and the portions you enter.
           Weigh out three lunches and tell your chat app the grams for each day. KCAL calculates each portion separately.
@@ -80,7 +112,7 @@ function Questions({ setup }: { setup: RefObject<HTMLDetailsElement | null> }) {
           For packaged foods, a chat app with web search can look up nutrition facts online.
           Check the product and serving size against the label before saving.
         </p>
-      </details>
+      </Question>
     </div>
   );
 }
@@ -90,14 +122,9 @@ export function Landing({ children }: { children: ComponentChildren }) {
   const examples = useRef<HTMLElement>(null);
   const tracker = useRef<HTMLElement>(null);
   const faq = useRef<HTMLElement>(null);
-  const setup = useRef<HTMLDetailsElement>(null);
+  const setup = useRef<(() => void) | null>(null);
   const signIn = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-
-  function jumpTo(section: HTMLElement | null) {
-    section?.focus({ preventScroll: true });
-    section?.scrollIntoView({ block: 'start' });
-  }
 
   function start() {
     // The form stays mounted so returning here can resume an in-progress code.
@@ -106,13 +133,6 @@ export function Landing({ children }: { children: ComponentChildren }) {
     signIn.current?.scrollIntoView({ block: 'start' });
     // On short screens the section heading and the code may not fit together.
     field?.scrollIntoView({ block: 'nearest' });
-  }
-
-  function showSetup() {
-    if (!setup.current) return;
-    setup.current.open = true;
-    setup.current.querySelector('summary')?.focus({ preventScroll: true });
-    setup.current.scrollIntoView({ block: 'center' });
   }
 
   function watch() {
@@ -172,7 +192,7 @@ export function Landing({ children }: { children: ComponentChildren }) {
               <p>Connect KCAL to ChatGPT or Claude through MCP. You weigh the portions. Your chat app does the math and updates your log.</p>
             </div>
             <ChatExamples />
-            <button className={styles.setup} onClick={showSetup}>How to connect KCAL <ArrowRightIcon /></button>
+            <button className={styles.setup} onClick={() => setup.current?.()}>How to connect KCAL <ArrowRightIcon /></button>
           </div>
         </section>
 

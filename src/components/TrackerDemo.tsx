@@ -36,7 +36,8 @@ export function TrackerDemo({ video }: { video: VideoRef }) {
 
   function choose(demo: Demo) {
     // On phones the subtotal and play control can be below the fold.
-    video.current?.closest('figure')?.scrollIntoView({ block: 'nearest' });
+    const smooth = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+    video.current?.closest('figure')?.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'instant' });
     setSelected(demo);
   }
 
@@ -54,7 +55,9 @@ export function TrackerDemo({ video }: { video: VideoRef }) {
           {demos.map(demo => <p key={demo.label} aria-hidden={demo !== selected}>{demo.copy}</p>)}
         </div>
       </div>
-      <Player key={selected.label} demo={selected} video={video} pausedByUser={pausedByUser} />
+      <figure className={styles.demo}>
+        <Player key={selected.label} demo={selected} video={video} pausedByUser={pausedByUser} />
+      </figure>
     </>
   );
 }
@@ -71,17 +74,31 @@ function Player({ demo, video, pausedByUser }: {
     const clip = video.current;
     if (!clip) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const observer = new IntersectionObserver(([entry]) => {
+    // A jump to the FAQ can briefly put the entire demo on screen. Only
+    // start a download when the viewer actually stops at the recording.
+    let pendingPlay = 0;
+    const playWhenStill = () => {
+      const top = clip.getBoundingClientRect().top;
+      pendingPlay = window.setTimeout(() => {
+        if (!clip.isConnected || !clip.paused || reduced.matches || pausedByUser.current) return;
+        if (clip.getBoundingClientRect().top !== top) return playWhenStill();
+        void clip.play().catch(() => { /* Some browsers require a tap. */ });
+      }, 80);
+    };
+    const observer = new IntersectionObserver(entries => {
+      const entry = entries.at(-1);
+      clearTimeout(pendingPlay);
       if (!entry || entry.intersectionRatio < .5) {
         clip.pause();
       } else if (!reduced.matches && !pausedByUser.current) {
-        void clip.play().catch(() => { /* Some browsers require a tap. */ });
+        playWhenStill();
       }
     }, { threshold: .5 });
     observer.observe(clip);
     const stopMotion = () => { if (reduced.matches) clip.pause(); };
     reduced.addEventListener('change', stopMotion);
     return () => {
+      clearTimeout(pendingPlay);
       observer.disconnect();
       reduced.removeEventListener('change', stopMotion);
     };
@@ -96,7 +113,7 @@ function Player({ demo, video, pausedByUser }: {
   }
 
   return (
-    <figure className={styles.demo}>
+    <>
       <div className={styles.phone}>
         <video ref={video} muted playsInline loop preload="none" poster={demo.poster} src={demo.recording}
           width="720" height="1440"
@@ -112,6 +129,6 @@ function Player({ demo, video, pausedByUser }: {
             {playing ? <PauseIcon /> : <PlayIcon />}
             {playing ? 'Pause demo' : 'Play demo'}
           </button>}
-    </figure>
+    </>
   );
 }

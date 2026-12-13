@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { CalendarDaysIcon, ChartBarIcon, CheckCircleIcon, MagnifyingGlassIcon, PencilIcon, SparklesIcon } from './Icon';
 import { MACRO_KEYS, MACRO_META } from '../macros';
 import { cssVars } from '../styles';
@@ -71,7 +71,7 @@ function Trend({ label, values }: { label: string; values: number[] }) {
     <div className={styles.trend}>
       <span>{label}</span>
       <svg viewBox="0 0 316 73" role="img" aria-label={`${label} by week: ${values.join(', ')}`}>
-        <polyline points={points.map(({ x, y }) => `${x},${y}`).join(' ')} />
+        <polyline pathLength="1" points={points.map(({ x, y }) => `${x},${y}`).join(' ')} />
         {points.map(({ x, y, value }) => (
           <g key={x}>
             <circle cx={x} cy={y} r="4" />
@@ -151,19 +151,48 @@ const examples = [
   },
 ] as const;
 
+type Example = (typeof examples)[number];
+
 export function ChatExamples() {
-  const [selected, setSelected] = useState<(typeof examples)[number]>(examples[0]);
+  const [selected, setSelected] = useState<Example>(examples[0]);
+  const card = useRef<HTMLDivElement>(null);
+  const previousHeight = useRef(0);
+
+  function choose(example: Example) {
+    if (example === selected) return;
+    // Measure mid-transition too, so another tap continues from the visible height.
+    previousHeight.current = card.current?.getBoundingClientRect().height ?? 0;
+    setSelected(example);
+  }
+
+  useLayoutEffect(() => {
+    const panel = card.current;
+    const from = previousHeight.current;
+    if (!panel || !from) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (reduced.matches) return;
+    const to = panel.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) return;
+    const resize = panel.animate({ height: [`${from}px`, `${to}px`] }, { duration: 240, easing: 'ease-out' });
+    const cancel = () => resize.cancel();
+    reduced.addEventListener('change', cancel, { once: true });
+    return () => {
+      reduced.removeEventListener('change', cancel);
+      cancel();
+    };
+  }, [selected]);
+
   return (
     <>
       <div className={styles.choices} role="group" aria-label="Example conversations">
         {examples.map(example => (
-          <button key={example.label} aria-pressed={example === selected} onClick={() => setSelected(example)}>
+          <button key={example.label} aria-pressed={example === selected} onClick={() => choose(example)}>
             <example.Icon size={19} />{example.label}
           </button>
         ))}
       </div>
-      <div aria-live="polite" aria-atomic="true">
-        <div className={styles.example} key={selected.label}>
+      <div className={styles.example} ref={card} aria-live="polite" aria-atomic="true">
+        <div className={styles.content} key={selected.label}>
           <selected.Visual />
           <div className={styles.conversation}>
             <p className={styles.question}>{selected.question}</p>
