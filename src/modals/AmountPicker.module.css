@@ -108,7 +108,8 @@
 
 .amountBox {
   margin: 0 20px;
-  padding: 24px;
+  /* Grow the side padding from 12px at 320px to 24px at 344px. */
+  padding: 24px clamp(12px, 50% - 148px, 24px);
   background: var(--bg-elev-2);
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -118,8 +119,10 @@
 .amountControls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 14px;
+  /* Keep the controls still when a longer amount needs smaller type. */
+  font: 56px var(--mono);
+  min-height: 1lh;
 }
 
 .bumpBtn {
@@ -142,13 +145,17 @@
 
 .amountRow {
   display: flex;
+  flex: 1;
+  container-type: inline-size;
+  justify-content: center;
   align-items: baseline;
   gap: 6px;
   min-width: 0;
 }
 
 .amountInput {
-  font-size: 56px;
+  /* Reserve 30px for the gap and “ml”. Each mono character uses about 0.6em. */
+  font-size: clamp(16px, (100cqi - 30px) / (var(--ch, 2) * 0.6), 1em);
   font-weight: 500;
   letter-spacing: -0.03em;
   color: var(--fg);

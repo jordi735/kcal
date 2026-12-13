@@ -115,6 +115,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-092 · Recent amounts replace the default quick row and update portion nutrition separately from the existing daily total
 - J-093 · Add-mode AmountPicker shows the pencil (`Edit product`, escalation to product-edit) but hides the trash (`Delete entry` is edit-only)
 - J-094 · Protein/carbs/fat GoalRow projections render with one-decimal formatting (not integer)
+- J-557 · A 320px screen shows whole and decimal amounts without clipping the digits, unit or stepper buttons
 - J-168 · Future-day entries stay in insertion order: a pre-log remains above next-morning and later additions before and after reload
 
 - J-231 · Serialized entry requests preserve insertion order and totals across reload

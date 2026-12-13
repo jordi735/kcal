@@ -103,6 +103,39 @@ async function entryEditorApp(page: Page, grouped = false, temporary = false,
   return state;
 }
 
+test('[J-557] whole and decimal amounts fit between the steppers on a 320px screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await entryEditorApp(page);
+  const sheet = page.locator('.sheet');
+  const amount = sheet.getByRole('spinbutton', { name: 'Amount' });
+  const unit = sheet.getByText('ml', { exact: true });
+  await page.evaluate(async () => { await document.fonts.ready; });
+  await amount.scrollIntoViewIfNeeded();
+
+  const expectAmountFits = async (value: string) => {
+    await expect(amount).toHaveValue(value);
+    await expect(amount).toBeInViewport({ ratio: 1 });
+    // A number input can clip digits even when the entire control is visible.
+    await expect.poll(() => amount.evaluate(input => input.scrollWidth - input.clientWidth),
+      { message: `Clipped digits in ${value} ml` }).toBe(0);
+    await expect(unit).toBeInViewport({ ratio: 1 });
+    for (const action of ['Decrease', 'Increase']) {
+      const stepper = sheet.getByRole('button', { name: `${action} amount by 10 ml`, exact: true });
+      await expect(stepper).toBeInViewport({ ratio: 1 });
+      await expect(stepper).toHaveCSS('width', '44px');
+    }
+  };
+
+  await expectAmountFits('250');
+  await expect(amount).toHaveCSS('font-size', '56px');
+  await amount.fill('250.5');
+  await amount.blur();
+  await expectAmountFits('250.5');
+
+  await page.setViewportSize({ width: 412, height: 839 });
+  await expect(amount).toHaveCSS('font-size', '56px');
+});
+
 test('[J-461] replacing a grouped food keeps its quantity, identity, time and group while updating totals', async ({ page }) => {
   const state = await entryEditorApp(page, true);
   const sheet = page.locator('.sheet');
