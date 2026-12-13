@@ -20,10 +20,10 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-564 · Navigating directly to the FAQ skips loading the demo as it scrolls past
 - J-565 · Changing examples during a chat transition resizes the card from its current height
 - J-570 · Visitors try the recorded Greek yogurt example, edit a portion, exit and restart on a narrow phone
-- J-571 · Demo goals, weight history and protein display changes stay local and reset on reload
+- J-571 · Demo goals, weights and protein display reset on reload while an explicitly chosen theme stays on this device
 - J-572 · Create account resumes an unfinished sign-in without bringing demo foods into the real account
 - J-573 · Signing in from another tab discards the demo and any open draft across logout
-- J-574 · Demo visitors can group breakfast, browse earlier meals and log a new saved food without API calls
+- J-574 · Demo visitors can expand Breakfast, group lunch separately, browse earlier meals and log a new food without API calls
 - J-575 · A short landscape phone can reach the demo log, Add Food and the sign-in form after rotation
 - J-576 · Demo product edits update linked meals while changing one logged food leaves the other days intact
 - J-577 · A visitor with browser storage blocked can try a portion edit and exit the demo

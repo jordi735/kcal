@@ -15,15 +15,17 @@ poster for every clip with reduced motion enabled.
 
 **Try demo** opens the same tracker screens as a signed-in session. Each
 visit starts with a [fresh sample log](../src/demo/seed.ts) dated relative to
-the device's local day. Today's four foods match the **Log food** recording.
+the device's local day. Today's four foods match the **Log food** recording,
+with the oats and latte grouped as **Breakfast** (490 kcal).
 The sample also includes the previous three days, saved foods, daily targets
 and eight weekly weigh-ins.
 
-The [demo data hook](../src/demo/useDemoData.ts) keeps all edits in memory.
+The [demo data hook](../src/demo/useDemoData.ts) keeps sample data in memory.
 The food picker and weight editor use [tracker services](../src/trackerServices.ts)
-bound to that visit. Global search, scanning and device theme changes are
-available after sign-in. **Exit** returns to the landing page. **Create
-account** returns to the email or code field. Both discard the demo, as
+bound to that visit. Global search and scanning require sign-in. Choosing
+a theme saves it in this browser immediately. **Exit** returns to the
+landing page. **Create account** returns to the email or code field.
+Both discard the demo, as
 does a sign-in in another tab. No demo data carries over to the account.
 
 Run `npx playwright test tests/e2e/demo.spec.ts tests/e2e/demo-isolation.spec.ts`

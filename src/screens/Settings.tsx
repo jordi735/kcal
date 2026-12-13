@@ -278,13 +278,13 @@ function SettingsInner({ goals, ready, loadError, onRetry, onSave, account, acti
           >
             Goal history
           </button>
-          {account && <button
+          <button
             type="button"
             className={`btn-ghost ${styles.navigationBtn}`}
             onClick={(event) => onOpenThemes(event.currentTarget)}
           >
             Themes
-          </button>}
+          </button>
         </div>
 
         <div className={styles.connectionSection}>

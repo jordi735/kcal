@@ -18,8 +18,8 @@ async function openDemo(page: Page) {
   await start.tap();
   const title = page.getByRole('heading', { name: 'KCAL demo' });
   await expect(title).toBeFocused();
-  await expect(title).toHaveAccessibleDescription('Changes reset on exit.');
-  await expect(page.getByText('Changes reset on exit.')).toBeInViewport();
+  await expect(title).toHaveAccessibleDescription('Log resets on exit.');
+  await expect(page.getByText('Log resets on exit.')).toBeInViewport();
   await expect(page.getByRole('textbox', { name: 'Email' })).toHaveCount(0);
   const consumed = page.getByText('Consumed', { exact: true }).locator('..');
   await expect(consumed).toContainText('1167 kcal');
@@ -30,6 +30,10 @@ async function openDemo(page: Page) {
       expect(requests).toEqual([]);
     },
   };
+}
+
+async function expandBreakfast(page: Page) {
+  await page.getByRole('button', { name: 'Expand Breakfast', exact: true }).tap();
 }
 
 test('[J-570] a visitor can try the recorded yogurt example on a small phone and start over', async ({ page }) => {
@@ -90,7 +94,7 @@ test('[J-571] goals, weigh-ins and display choices stay in the demo and disappea
   await toggle.tap();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(sheet.getByRole('button', { name: /Sign out|Themes/ })).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Increase Kcal by 50' }).tap();
   await sheet.getByRole('button', { name: 'Save', exact: true }).tap();
   await expect(sheet).toHaveCount(0);
@@ -120,23 +124,54 @@ test('[J-571] goals, weigh-ins and display choices stay in the demo and disappea
   await expectLocalOnly();
 });
 
-test('[J-574] visitors can group breakfast, explore another day and add a local food', async ({ page }) => {
+test('[J-571] choosing a theme in the demo saves only the device theme', async ({ page }) => {
+  const { sheet, start, requests } = await openDemo(page);
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  await sheet.getByRole('button', { name: 'Increase Kcal by 50' }).tap();
+  await sheet.getByRole('button', { name: 'Themes', exact: true }).tap();
+  const paper = sheet.getByRole('radio', { name: 'Paper', exact: true });
+  await paper.locator('..').tap();
+  await expect(paper).toBeChecked();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper');
+  await sheet.getByRole('button', { name: 'Back' }).tap();
+  await expect(sheet.getByLabel('Kcal', { exact: true })).toHaveValue('2150');
+  await sheet.getByRole('button', { name: 'Save', exact: true }).tap();
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: 'Exit demo' }).tap();
+  await page.reload();
+  await start.tap();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper');
+  await expect(page.getByText('/ 2100', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ kcal_theme: 'paper' });
+  expect(requests).toEqual([]);
+});
+
+test('[J-574] visitors can expand breakfast, group lunch, explore another day and add a local food', async ({ page }) => {
   const { sheet, consumed, expectLocalOnly } = await openDemo(page);
   const rows = page.locator('.food-row');
   const todayDot = page.getByRole('button', { name: /^W\s*7$/ }).locator('div');
   const progress = await todayDot.evaluate(dot => dot.style.getPropertyValue('--dot-opacity'));
   expect(Number(progress)).toBeCloseTo(1167 / 2100);
-  await longPress(rows.getByRole('button', { name: /Overnight oats/ }));
-  await rows.getByRole('button', { name: /Oat latte/ }).tap();
+  const breakfast = page.locator('.entry-group').filter({ hasText: 'Breakfast' });
+  await expect(breakfast).toBeInViewport({ ratio: .99 });
+  await expect(breakfast).toContainText('2 items');
+  await expect(breakfast).toContainText('490');
+  await expandBreakfast(page);
+  await expect(rows.filter({ hasText: 'Overnight oats' })).toContainText('250g');
+  await expect(rows.filter({ hasText: 'Oat latte' })).toContainText('250ml');
+  await breakfast.getByRole('button', { name: 'Collapse Breakfast' }).tap();
+  await longPress(rows.getByRole('button', { name: /Salmon bowl/ }));
+  await rows.getByRole('button', { name: /Blueberries/ }).tap();
   await page.getByRole('button', { name: 'Group 2 selected' }).tap();
-  await sheet.getByLabel('Group name').fill('Breakfast');
+  await sheet.getByLabel('Group name').fill('Lunch');
   await sheet.getByRole('button', { name: 'Group items' }).tap();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Clear selection' })).toHaveCount(0);
-  const group = page.locator('.entry-group');
-  await expect(group).toContainText('490');
-  await group.getByRole('button', { name: 'Mark Breakfast as eaten' }).tap();
-  await group.getByRole('button', { name: 'Expand Breakfast' }).tap();
+  const lunch = page.locator('.entry-group').filter({ hasText: 'Lunch' });
+  await expect(lunch).toContainText('677');
+  await breakfast.getByRole('button', { name: 'Mark Breakfast as eaten' }).tap();
+  await expect(lunch.getByRole('button', { name: 'Mark Lunch as eaten' })).toBeVisible();
+  await expandBreakfast(page);
   await expect(rows.getByRole('button', { name: 'Mark as not eaten' })).toHaveCount(2);
   await expect(consumed).toContainText('1167 kcal');
   expect(await todayDot.evaluate(dot => dot.style.getPropertyValue('--dot-opacity'))).toBe(progress);
@@ -145,7 +180,8 @@ test('[J-574] visitors can group breakfast, explore another day and add a local 
   await expect(rows.filter({ hasText: 'Chicken curry & rice' })).toContainText('405g');
   await seedProductAndLog(page, 'Demo bread', { kcal: '250', protein: '9', carbs: '45', fat: '4' }, '80');
   await page.getByRole('button', { name: /^W\s*7$/ }).tap();
-  await expect(group).toContainText('Breakfast');
+  await expect(breakfast).toContainText('490');
+  await expect(lunch).toContainText('677');
   await expect(consumed).toContainText('1167 kcal');
   await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
   await sheet.getByRole('button', { name: /Demo bread/ }).tap();
@@ -155,6 +191,7 @@ test('[J-574] visitors can group breakfast, explore another day and add a local 
 
 test('[J-575] rotating a phone leaves the sample log, Add Food and the return to sign-in reachable', async ({ page }) => {
   const { start, sheet, expectLocalOnly } = await openDemo(page);
+  await expandBreakfast(page);
   await page.setViewportSize({ width: 568, height: 320 });
   const oats = page.locator('.food-row').getByRole('button', { name: /Overnight oats/ });
   await expect(oats).toBeInViewport({ ratio: .9 });
@@ -172,6 +209,7 @@ test('[J-575] rotating a phone leaves the sample log, Add Food and the return to
   await page.setViewportSize({ width: 568, height: 320 });
   await sheet.getByRole('button', { name: 'Save', exact: true }).tap();
   await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: 'Collapse Breakfast' }).tap();
   const add = page.getByRole('button', { name: 'ADD FOOD', exact: true });
   // Two strokes within the viewport cover the log without relying on inertia.
   const body = page.locator('body');
@@ -194,6 +232,7 @@ test('[J-575] rotating a phone leaves the sample log, Add Food and the return to
 
 test('[J-576] editing a demo food changes linked meals while replacing a food changes one entry', async ({ page }) => {
   const { sheet, consumed, expectLocalOnly } = await openDemo(page);
+  await expandBreakfast(page);
   const oats = page.locator('.food-row').getByRole('button', { name: /Overnight oats/ });
   await oats.tap();
   await sheet.getByRole('button', { name: 'Edit product' }).tap();
@@ -225,6 +264,8 @@ test('[J-576] editing a demo food changes linked meals while replacing a food ch
   await expect(page.locator('.food-row').filter({ hasText: 'Milk' })).toContainText('250ml');
   await expect(oats).toHaveCount(0);
   await page.getByRole('button', { name: /^W\s*7$/ }).tap();
+  await expect(page.locator('.entry-group')).toContainText('540');
+  await expandBreakfast(page);
   await expect(oats).toContainText('400');
   await expect(consumed).toContainText('1217 kcal');
   await expectLocalOnly();
@@ -239,6 +280,7 @@ test('[J-577] a phone that blocks site storage can still open and edit the demo'
     });
   });
   const { sheet, consumed, start, requests } = await openDemo(page);
+  await expandBreakfast(page);
   await page.locator('.food-row').getByRole('button', { name: /Overnight oats/ }).tap();
   await sheet.getByLabel('Amount', { exact: true }).fill('100');
   await sheet.getByRole('button', { name: 'Save', exact: true }).tap();
@@ -257,6 +299,7 @@ test('[J-577] a phone that blocks site storage can still open and edit the demo'
 
 test('[J-578] keyboard visitors stay in the demo editor and can dismiss an unsaved portion', async ({ page }) => {
   const { sheet, consumed, expectLocalOnly } = await openDemo(page);
+  await page.getByRole('button', { name: 'Expand Breakfast' }).press('Enter');
   const oats = page.locator('.food-row').getByRole('button', { name: /Overnight oats/ });
   await oats.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Edit entry' })).toBeFocused();
@@ -295,6 +338,7 @@ test('[J-579] tabbing through the demo calendar only visits the displayed week',
 
 test('[J-580] deleting a selected demo food clears selection and leaves the next row editable', async ({ page }) => {
   const { sheet, consumed, expectLocalOnly } = await openDemo(page);
+  await expandBreakfast(page);
   const rows = page.locator('.food-row');
   await longPress(rows.getByRole('button', { name: /Overnight oats/ }));
   const selection = page.getByRole('group', { name: 'Selected entries' });
@@ -306,6 +350,7 @@ test('[J-580] deleting a selected demo food clears selection and leaves the next
   await sheet.getByRole('button', { name: 'Confirm delete' }).tap();
   await expect(sheet).toHaveCount(0);
   await expect(consumed).toContainText('817 kcal');
+  await expect(page.locator('.entry-group')).toHaveCount(0);
   await expect(selection).toHaveCount(0);
   await rows.getByRole('button', { name: /Oat latte/ }).tap();
   await expect(sheet.getByLabel('Amount', { exact: true })).toHaveValue('250');
@@ -352,6 +397,7 @@ test('[J-583] resuming a demo preserves edits without changing existing browser 
   await expect(display).toHaveAttribute('aria-pressed', 'false');
   await display.tap();
   await display.tap();
+  await expandBreakfast(page);
   await page.locator('.food-row').getByRole('button', { name: /Overnight oats/ }).tap();
   await sheet.getByLabel('Amount', { exact: true }).fill('100');
   await sheet.getByRole('button', { name: 'Save', exact: true }).tap();
@@ -397,6 +443,7 @@ test('[J-584] a first edit as recent portions arrive controls the preview and th
 
 test('[J-585] keyboard focus stays in food and weight subviews until Escape dismisses the sheet', async ({ page }) => {
   const { sheet, expectLocalOnly } = await openDemo(page);
+  await page.getByRole('button', { name: 'Expand Breakfast' }).press('Enter');
   const oats = page.locator('.food-row').getByRole('button', { name: /Overnight oats/ });
   await oats.press('Enter');
   await sheet.getByRole('button', { name: 'Change food', exact: true }).press('Enter');
@@ -422,6 +469,7 @@ test('[J-585] keyboard focus stays in food and weight subviews until Escape dism
 test('[J-586] a touch hold selects once and a vertical swipe scrolls without selecting', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 600 });
   const { sheet, consumed, expectLocalOnly } = await openDemo(page);
+  await expandBreakfast(page);
   const rows = page.locator('.food-row');
   const oats = rows.getByRole('button', { name: /Overnight oats/ });
   const selection = page.getByRole('group', { name: 'Selected entries' });
@@ -445,7 +493,7 @@ test('[J-586] a touch hold selects once and a vertical swipe scrolls without sel
   await expect(selection).toContainText('2 selected');
   await selection.getByRole('button', { name: 'Clear selection' }).tap();
   await expect(selection).toHaveCount(0);
-  await swipe(page, oats, -120);
+  await swipe(page, oats, -170);
   await expect(rows.filter({ hasText: 'Blueberries' })).toBeInViewport({ ratio: .9 });
   await expect(selection).toHaveCount(0);
   await expect(sheet).toHaveCount(0);

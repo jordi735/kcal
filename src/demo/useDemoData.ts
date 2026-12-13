@@ -77,7 +77,7 @@ export function useDemoData(selectedDate: string) {
   const [snapshot, setSnapshot] = useState(seed.settings);
   const [weights] = useState(() => demoWeights(seed.weights));
   const services = useMemo(() => demoServices(products, cache, weights), [products, cache, weights]);
-  const ids = useRef({ product: seed.products.length, entry: seed.entries.length, group: 0 });
+  const ids = useRef({ product: seed.products.length, entry: seed.entries.length, group: seed.lastGroupId });
   const day = cache.entriesByDate[selectedDate] ?? [];
 
   function changeDay(

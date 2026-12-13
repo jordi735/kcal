@@ -50,9 +50,11 @@ The native-control color scheme is an internal palette detail, not a theme
 category shown in the picker.
 
 The signed-out [landing page](../src/screens/Landing.module.css) uses a fixed
-ivory and blue palette for the introduction, demos, public connection guides
-and FAQ. The same guides inside a Sheet follow the tracker theme. The sign-in
-section uses the current theme's canvas, text, fields and actions. The
+ivory and blue palette for the introduction, recordings, public connection
+guides and FAQ. The interactive demo shares the tracker's theme picker.
+The selection persists after you exit the demo. Guides inside a Sheet follow
+the tracker theme. The sign-in section uses the current theme's canvas,
+text, fields and actions. The
 standalone OAuth login and consent screens also follow that theme. Viewing
 the public page leaves the saved preference intact.
 

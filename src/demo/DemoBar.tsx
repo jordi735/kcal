@@ -13,7 +13,7 @@ export function DemoBar({ onExit, onStart }: DemoActions) {
     <header className={styles.bar}>
       <div>
         <h1 ref={title} tabIndex={-1} aria-describedby={resetNotice} className="mono tiny caps">KCAL demo</h1>
-        <p id={resetNotice}>Changes reset on exit.</p>
+        <p id={resetNotice}>Log resets on exit.</p>
       </div>
       <button className={styles.exit} onClick={onExit} aria-label="Exit demo">Exit</button>
       <button className={styles.start} onClick={onStart}>Create account <ArrowRightIcon /></button>

@@ -39,11 +39,13 @@ Run `npm run dev` and open [localhost:5173](http://localhost:5173/) in a private
 window to keep your regular session open. Vite alone serves the sample
 conversations, recordings and interactive demo.
 
-Choose **Try demo** to open a fictional food log. Tap **Add Food**, pick
+Choose **Try demo** to open a fictional food log. Expand **Breakfast** to
+see the overnight oats and oat latte. Tap **Add Food**, pick
 **Greek yogurt**, then tap **200**. The preview shows 146 kcal for the
 portion and 1,313 kcal for the day. Tap **Add to day** to update the log.
 You can also edit meals, try different goals or open Weights. Leaving the
-demo or reloading the page discards all changes.
+demo or reloading the page resets the sample data. A theme chosen in
+**Settings → Themes** stays on this device.
 
 **Create account** in the demo, **Get started** and **Sign in** take you to
 the same email-code form. Real sign-in requires Express and working email

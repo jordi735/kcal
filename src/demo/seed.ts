@@ -1,6 +1,6 @@
 import { addDays, toLocalDateString } from '../dates';
 import { computeMacros } from '../macros';
-import type { EntryWithMacros, Macros, Product, SettingsSnapshot, WeightEntry } from '../types';
+import type { EntryGroupRef, EntryWithMacros, Macros, Product, SettingsSnapshot, WeightEntry } from '../types';
 
 // Each visit starts with its own copy of the fictional foods from the landing page.
 export function createDemoSeed(today: Date) {
@@ -37,10 +37,10 @@ export function createDemoSeed(today: Date) {
   food('Sourdough bread', { kcal: 245, protein: 9, carbs: 48, fat: 2 });
   food('Peanut butter', { kcal: 600, protein: 25, carbs: 12, fat: 50 });
 
-  function log(offset: number, local_time: string, product: Product, amount: number) {
+  function log(offset: number, local_time: string, product: Product, amount: number, group: EntryGroupRef | null = null) {
     entries.push({
       id: entries.length + 1, product, amount, local_date: date(offset), local_time,
-      macros: computeMacros(product, amount), tagged: offset < 0, group: null,
+      macros: computeMacros(product, amount), tagged: offset < 0, group,
     });
   }
 
@@ -65,9 +65,10 @@ export function createDemoSeed(today: Date) {
   log(-1, '19:00', wrap, 350);
   log(-1, '20:00', yogurt, 100);
 
-  // Match the Log food clip, including its 1,167 kcal starting total.
-  log(0, '08:15', oats, 250);
-  log(0, '08:30', latte, 250);
+  // Start with the Breakfast group from the Group foods clip.
+  const breakfast = { id: 1, name: 'Breakfast' };
+  log(0, '08:15', oats, 250, breakfast);
+  log(0, '08:30', latte, 250, breakfast);
   log(0, '12:30', salmon, 400);
   log(0, '15:40', berries, 100);
 
@@ -81,5 +82,6 @@ export function createDemoSeed(today: Date) {
       weight_kg, note: null, peed: false, pooped: false,
     }));
 
-  return { products, entries, settings, weights };
+  const lastGroupId = Math.max(0, ...entries.map(entry => entry.group?.id ?? 0));
+  return { products, entries, settings, weights, lastGroupId };
 }

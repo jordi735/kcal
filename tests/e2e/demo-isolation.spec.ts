@@ -11,6 +11,7 @@ test('[J-572] Create account resumes an unfinished sign-in without importing dem
   await code.fill('12');
 
   await page.getByRole('button', { name: 'Try demo', exact: true }).tap();
+  await page.getByRole('button', { name: 'Expand Breakfast' }).tap();
   const oats = page.locator('.food-row').getByRole('button', { name: /Overnight oats/ });
   await oats.tap();
   const sheet = page.locator('.sheet');
@@ -36,6 +37,7 @@ test('[J-573] signing in from another tab discards the demo and its open editor 
   await page.goto('/');
   const start = page.getByRole('button', { name: 'Try demo', exact: true });
   await start.tap();
+  await page.getByRole('button', { name: 'Expand Breakfast' }).tap();
   await page.locator('.food-row').getByRole('button', { name: /Overnight oats/ }).tap();
   const sheet = page.locator('.sheet');
   await sheet.getByRole('spinbutton', { name: 'Amount' }).fill('325');
