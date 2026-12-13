@@ -47,6 +47,7 @@ Playwright commands sequentially because they share port 3001 and
 
 ## Project guidance
 
+- [Screen design, interaction patterns and UI examples](DESIGN.md)
 - [Repository conventions and invariants](AGENTS.md)
 - [Test journeys](tests/JOURNEYS.md)
 - [MCP setup and contracts](docs/mcp.md)
