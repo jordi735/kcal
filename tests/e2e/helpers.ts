@@ -56,10 +56,8 @@ export async function swipe(page: Page, target: Locator, deltaY: number) {
   }
 }
 
-// FoodRow.tsx handles long-press via onContextMenu. Dispatching the
-// native event directly sidesteps every touch/mouse/timer question — no
-// pointer dance, no waitForTimeout, and it works identically on the Pixel 7
-// mobile profile and a desktop viewport.
+// Most selection tests use the context-menu path directly. The demo also
+// covers a stationary touch hold and the browser's subsequent click.
 export async function longPress(locator: Locator) {
   await locator.dispatchEvent('contextmenu');
 }

@@ -8,6 +8,7 @@ import { cssVars } from '../styles';
 import { Sheet, useSheetClose } from '../components/Sheet';
 import { ClearableField } from '../components/ClearableField';
 import { ConnectionCard, ConnectionGuide } from '../components/ConnectionGuide';
+import { useTrackerServices } from '../trackerServices';
 import { useSheetSubview } from '../hooks/useSheetSubview';
 import { ArrowRightIcon, BarcodeIcon, ExclamationTriangleIcon, TrashIcon } from '../components/Icon';
 import styles from './NewProductForm.module.css';
@@ -87,6 +88,7 @@ export function NewProductForm(props: NewProductFormProps) {
     props.onDismiss !== undefined ? { onDismiss: props.onDismiss } : {};
   return (
     <Sheet
+      label={props.mode === 'edit' ? 'Edit product' : props.initial?.is_temp ? 'Add temporary item' : 'New product'}
       onClose={props.onClose}
       {...dismissProp}
       style={cssVars({ '--sheet-max-height': '100%', '--sheet-height': guide.isOpen ? '92%' : 'auto' })}
@@ -105,6 +107,7 @@ type InnerProps = Omit<NewProductFormProps, 'onClose'> & {
 };
 
 function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onScanBarcode, active, onOpenGuide }: InnerProps) {
+  const { demo } = useTrackerServices();
   const close = useSheetClose();
   const nameId = useId();
   const brandId = useId();
@@ -225,7 +228,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
           />
         </div>
 
-        <div className="field">
+        {!demo && <div className="field">
           <label for={barcodeId} className="field-label">Barcode</label>
           <div className={styles.barcodeRow}>
             <ClearableField
@@ -247,7 +250,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
               <BarcodeIcon size={20} />
             </button>
           </div>
-        </div>
+        </div>}
 
         <div className="field">
           <span id={unitId} className="field-label">Measured in</span>

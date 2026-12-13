@@ -1,6 +1,6 @@
 // Weight history and its small add/edit flow, kept inside one dismissible Sheet.
 
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   isWeightAmount, MAX_WEIGHT_KG, MAX_WEIGHT_NOTE_LENGTH, MIN_WEIGHT_KG, WEIGHT_STEP_KG,
 } from '../../shared/constraints';
@@ -39,7 +39,7 @@ function formatDate(localDate: string): string {
 
 export function WeightTracker({ onClose, ...refreshProps }: WeightTrackerProps) {
   return (
-    <Sheet onClose={onClose} style={cssVars({ '--sheet-height': '92%' })}>
+    <Sheet label="Weights" onClose={onClose} style={cssVars({ '--sheet-height': '92%' })}>
       <WeightTrackerInner {...refreshProps} />
     </Sheet>
   );
@@ -51,6 +51,10 @@ function WeightTrackerInner({
 }: Omit<WeightTrackerProps, 'onClose'>) {
   const close = useSheetClose();
   const [view, setView] = useState<View>({ kind: 'history' });
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (view.kind === 'history') heading.current?.focus({ preventScroll: true });
+  }, [view.kind]);
   const showHistory = () => setView({ kind: 'history' });
   const { entries, loadError, retry, save, remove } = useWeightHistory(
     refreshVersion, onRefreshError, showHistory,
@@ -78,7 +82,7 @@ function WeightTrackerInner({
   return (
     <>
       <div className={styles.header}>
-        <span className={`mono caps ${styles.title}`}>Weight history</span>
+        <h2 ref={heading} tabIndex={-1} className={`mono caps ${styles.title}`}>Weight history</h2>
         <button type="button" onClick={close} className={`mono tiny caps ${styles.closeBtn}`}>
           Close
         </button>

@@ -36,6 +36,13 @@ login or consent screen directly. Keep one email-code form mounted on
 Landing. **Get started** and **Sign in** focus the current field, including
 a partially entered code when someone returns from another section.
 
+**Try demo** opens a sample day in one tap. Keep the demo label, reset
+message, **Exit** and **Create account** together above the week. Hide the
+landing page while the demo is open so its sign-in form keeps the current
+draft. Return focus to the launcher on exit or to the current sign-in field
+on account creation. On short landscape screens let the demo scroll as a
+whole when the week and dock would otherwise hide the food log.
+
 The [landing page](src/screens/Landing.module.css) scrolls inside the app
 root. Pair text and visuals on wide screens and stack them at 760px and
 below. Use the local Geist face, ivory canvas and blue actions for the
@@ -163,7 +170,7 @@ per-100 fields. Give the most important action the strongest fill.
 | Fields and day pills | 12px radius. Match adjacent heights, as in the 48px search and scan pair |
 | Primary action | `.btn-primary`, 14px radius, 15px semibold uppercase. Scale to 0.98 on press and dim when disabled. Home uses a 54px action row |
 | Alternatives | `.btn-secondary` for Add Temp, outlined `.btn-ghost` for navigation like Themes |
-| Amount panel | 20px radius, 24px vertical and 12–24px horizontal padding. Keep 44px steppers and the unit visible as longer amounts scale down |
+| Amount panel | 20px radius, 24px vertical and 12–24px horizontal padding. At heights up to 640px, use 12px vertical padding to keep recent portions in view. Keep 44px steppers and the unit visible as longer amounts scale down |
 
 - Use `.field`, `.field-label` and `.field-input` for text inputs (16px type,
   14px × 16px padding). [ClearableField](src/components/ClearableField.tsx)
@@ -193,8 +200,9 @@ In the **amount editor**, [exclude the old entry](src/components/AppModals.tsx)
 before adding the draft. Above the input, show four projected totals on
 `--bg-elev-2` tracks. Each track pairs a dim segment for existing food with
 a bright segment for the draft, such as `--macro-p-dim` and `--macro-p`.
-Below the input, put four colored values above their labels. “Daily totals”
-and “This portion” are accessible names only.
+Below the input, put four colored values above their labels. On short
+landscape screens, move the daily totals to the left of the amount so
+both stay in view. “Daily totals” and “This portion” are accessible names only.
 
 In the **dock**, pair Kcal remaining with Consumed. Put a full-width kcal bar
 above three equal [P/C/F columns](src/components/MacroBar.tsx). Use neutral
@@ -278,8 +286,10 @@ the default maximum of 92% of the root. The product form can reach 100%.
 | --- | --- |
 | **Back** | Return to the mounted form and restore focus to the launcher with [useSheetSubview](src/hooks/useSheetSubview.ts) |
 | **Cancel** | To exit a Sheet, call the handler from `useSheetClose()`. After the slide, `onClose` can return to a parent. New Product returns to Add Food |
-| **Dismiss** | Backdrop tap or downward drag of at least 80px closes the whole flow. Supply `onDismiss` whenever Cancel would go back |
+| **Dismiss** | Escape, a backdrop tap or a downward drag of at least 80px closes the whole flow. Supply `onDismiss` whenever Cancel would go back |
 
+Give each Sheet a dialog label and keep Home inert while it is open. Return
+keyboard focus to the launcher when it still exists after dismissal.
 For a **local view**, follow Goal history in [Settings](src/screens/Settings.tsx).
 Keep the form mounted but hidden. Focus the new heading, put Back in the
 header and give only the visible pane `data-sheet-scroll`. A touch starting
@@ -311,9 +321,11 @@ copy the URL above.”
   “No food logged” with a tappable invitation. Offer Retry on failed initial
   settings, weight or picker loads. Keep Recent and All independently usable.
   Reuse search results only for the same query and scope.
-- **Keep invalid input editable.** Show the range by the field. Check
+- **Keep invalid input editable.** Show the correction by the field. Check
   [shared limits](shared/constraints.ts) on tap and Enter. Clamp steppers.
   Goals use whole numbers. New portions accept decimals from 1 g or ml.
+  Show the minimum with its unit for small portions. For oversized
+  portions, say “Enter a smaller amount.” Keep the numeric maximum internal.
   An out-of-range amount contributes zero to the preview.
 - **Preserve drafts.** Start a new portion at 100 g or ml. Use the most
   recent amount if available and still unedited. Focus clears the field

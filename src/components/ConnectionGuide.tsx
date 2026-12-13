@@ -1,10 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { createContext, type RefObject } from 'preact';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import claude from '../assets/claude-color.svg';
 import { ArrowLeftIcon, ArrowRightIcon, PlayIcon, PlusIcon, SparklesIcon } from './Icon';
 import { ConnectionDemo } from './ConnectionDemo';
 import styles from './ConnectionGuide.module.css';
 
 export type ChatApp = 'chatgpt' | 'claude';
+// An OAuth sign-in can finish in another tab while a visitor is reading
+// either the inline guide or a demo sheet. Preserve just the visible provider.
+export const SignedOutGuide = createContext<RefObject<ChatApp | null> | null>(null);
+
 const MCP_URL = 'https://usekcal.com/mcp';
 const CLAUDE_URL = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=KCAL&connectorUrl=${encodeURIComponent(MCP_URL)}`;
 const CHATGPT_URL = 'https://chatgpt.com/plugins';
@@ -185,6 +190,13 @@ export function ConnectionSteps({ app, onChange, placement = 'sheet' }: {
   placement?: 'sheet' | 'inline' | 'standalone';
 }) {
   const Heading = placement === 'inline' ? 'h2' : 'h1';
+  const activeGuide = useContext(SignedOutGuide);
+  useLayoutEffect(() => {
+    if (!activeGuide) return;
+    activeGuide.current = app;
+    return () => { activeGuide.current = null; };
+  }, [activeGuide, app]);
+
   return (
     <div className={styles.guide}>
       <div className={styles.top}>

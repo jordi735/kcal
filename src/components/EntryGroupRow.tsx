@@ -4,6 +4,7 @@
 import { useMemo } from 'preact/hooks';
 import type { EntryGroup, EntryWithMacros } from '../types';
 import { sumMacros } from '../macros';
+import { useRowPress } from '../hooks/useRowPress';
 import { MacroBreakdown } from './MacroBreakdown';
 import {
   ArrowRightIcon,
@@ -41,6 +42,7 @@ export function EntryGroupRow({
   const allTagged = entries.length > 0 && entries.every((entry) => entry.tagged);
   const someTagged = entries.some((entry) => entry.tagged);
   const pressed: boolean | 'mixed' = allTagged ? true : someTagged ? 'mixed' : false;
+  const press = useRowPress(selectionMode ? onToggleSelect : onToggleExpanded, onToggleSelect);
 
   return (
     <div className={`entry-group ${styles.row}${selected ? ` ${styles.selected}` : ''}`}>
@@ -63,14 +65,7 @@ export function EntryGroupRow({
       <button
         type="button"
         className={styles.main}
-        onClick={() => {
-          if (selectionMode) onToggleSelect();
-          else onToggleExpanded();
-        }}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          onToggleSelect();
-        }}
+        {...press}
         aria-label={`${expanded ? 'Collapse' : 'Expand'} ${group.name}`}
         aria-expanded={expanded}
       >

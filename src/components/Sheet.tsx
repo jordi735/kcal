@@ -43,6 +43,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'pre
 import { FADE_EXIT_MS } from '../hooks/useFadeClose';
 
 type SheetProps = {
+  label: string;
   onClose: () => void;
   // Optional override for backdrop-tap and drag-commit dismiss paths. Wire
   // this when `onClose` performs back-nav so interactive dismiss still
@@ -97,7 +98,7 @@ type DragState = {
   startY: number;
 };
 
-export function Sheet({ onClose, onDismiss, children, style }: SheetProps) {
+export function Sheet({ label, onClose, onDismiss, children, style }: SheetProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitingRef = useRef(false);
@@ -144,6 +145,13 @@ export function Sheet({ onClose, onDismiss, children, style }: SheetProps) {
 
   const requestClose = useCallback(() => beginExit('close'), [beginExit]);
   const requestDismiss = useCallback(() => beginExit('dismiss'), [beginExit]);
+
+  // Start keyboard navigation inside the sheet without opening a phone's
+  // keyboard or clearing a portion field. Respect a form's own autofocus.
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (sheet && !sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true });
+  }, []);
 
   // Guard: if this component unmounts mid-exit (e.g. parent force-closes),
   // clear the pending timer so a stale onClose doesn't fire.
@@ -313,7 +321,14 @@ export function Sheet({ onClose, onDismiss, children, style }: SheetProps) {
     <SheetCloseContext.Provider value={requestClose}>
       <div
         className="sheet"
+        role="dialog"
+        aria-label={label}
+        aria-modal="true"
         ref={sheetRef}
+        tabIndex={-1}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) requestDismiss();
+        }}
         style={style}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

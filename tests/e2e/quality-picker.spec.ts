@@ -138,15 +138,22 @@ async function openAmount(page: Page) {
   return { state, sheet, input: sheet.getByRole('spinbutton') };
 }
 
+const invalidAmounts = [
+  [String(MAX_ENTRY_AMOUNT + 1), 'Enter a smaller amount.'],
+  ['0.5', 'Enter at least 1 g.'],
+  ['0', 'Enter at least 1 g.'],
+  ['-100', 'Enter at least 1 g.'],
+] as const;
+
 test('[J-424] invalid amounts stay editable after a button tap and corrected decimal portions save', async ({ page }) => {
   const { state, sheet, input } = await openAmount(page);
-  for (const raw of [String(MAX_ENTRY_AMOUNT + 1), '0.5', '0']) {
+  for (const [raw, message] of invalidAmounts) {
     await input.fill(raw);
     await sheet.getByRole('button', { name: 'Add to day' }).tap();
     await frame(page);
     expect(state.amounts).toEqual([]);
     await expect(input).toHaveValue(raw);
-    await expect(sheet.getByRole('alert')).toContainText('Amount must be');
+    await expect(sheet.getByRole('alert')).toHaveText(message);
   }
   await input.fill('29.5');
   await sheet.getByRole('button', { name: 'Add to day', exact: false }).tap();
@@ -157,13 +164,13 @@ test('[J-424] invalid amounts stay editable after a button tap and corrected dec
 test('[J-425] out-of-range amounts leave the preview at zero and Enter accepts the exact maximum', async ({ page }) => {
   const { state, sheet, input } = await openAmount(page);
   const portion = sheet.getByRole('region', { name: 'This portion' });
-  for (const raw of ['-100', String(MAX_ENTRY_AMOUNT + 1), '0.5']) {
+  for (const [raw, message] of invalidAmounts) {
     await input.fill(raw);
     await input.press('Enter');
     await frame(page);
     expect(state.amounts).toEqual([]);
     await expect(input).toHaveValue(raw);
-    await expect(sheet.getByRole('alert')).toContainText('Amount must be');
+    await expect(sheet.getByRole('alert')).toHaveText(message);
     await expect(portion.getByRole('definition')).toHaveText(['0', '0.0 g', '0.0 g', '0.0 g']);
   }
   await input.fill(String(MAX_ENTRY_AMOUNT));

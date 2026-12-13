@@ -1,14 +1,21 @@
 import { useEffect, useState } from 'preact/hooks';
 import { captureSession, SESSION_CHANGED_EVENT, SESSION_TOKEN_KEY, USER_KEY, type SessionScope } from '../api';
-import { readStoredUser } from '../session';
+import { isStorageDenied, readStoredUser } from '../session';
 import type { User } from '../types';
 
 export type AuthenticatedSession = { scope: SessionScope; user: User };
 
 function readSession(): AuthenticatedSession | null {
-  const scope = captureSession();
-  const user = readStoredUser();
-  return scope.token !== null && user !== null ? { scope, user } : null;
+  try {
+    const scope = captureSession();
+    const user = readStoredUser();
+    return scope.token !== null && user !== null ? { scope, user } : null;
+  } catch (error) {
+    // Some in-app browsers deny site storage. Public pages and the demo
+    // can still run without an account. Leave API session checks intact.
+    if (isStorageDenied(error)) return null;
+    throw error;
+  }
 }
 
 // Tracker's generation key ensures every login/logout (including another tab)

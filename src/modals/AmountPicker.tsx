@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Goals, Macros, Product } from '../types';
 import { computeMacros, MACRO_KEYS, MACRO_META } from '../macros';
 import { cssVars } from '../styles';
-import { api } from '../api';
+import { useTrackerServices } from '../trackerServices';
 import { Sheet } from '../components/Sheet';
 import { useSheetSubview } from '../hooks/useSheetSubview';
 import { isEntryAmount, isLocalTime, MAX_ENTRY_AMOUNT, MIN_ENTRY_AMOUNT } from '../../shared/constraints';
@@ -44,7 +44,7 @@ const fmtOneDecimal = (n: number): string => (Math.round(n * 10) / 10).toFixed(1
 
 export function AmountPicker(props: AmountPickerProps) {
   return (
-    <Sheet onClose={props.onClose}>
+    <Sheet label={props.mode === 'edit' ? 'Edit entry' : 'Add portion'} onClose={props.onClose}>
       <AmountPickerInner {...props} />
     </Sheet>
   );
@@ -124,11 +124,12 @@ function AmountPickerInner({
   refreshVersion,
   onRefreshError,
 }: Omit<AmountPickerProps, 'onClose'>) {
+  const { recentAmounts } = useTrackerServices();
   const foodPicker = useSheetSubview();
   const [replacement, setReplacement] = useState<Product | null>(null);
   const product = replacement ?? originalProduct;
   const [history, setHistory] = useState<number[] | null>(null);
-  const [amount, setAmount] = useState<number | null>(() => initialDraft !== undefined
+  const [draftAmount, setDraftAmount] = useState<number | null>(() => initialDraft !== undefined
     ? initialDraft.amountText.trim() === '' ? null : Number(initialDraft.amountText)
     : initialAmount ?? 100);
   const [userChangedAmount, setUserChangedAmount] = useState(initialDraft?.amountChanged ?? false);
@@ -140,6 +141,11 @@ function AmountPickerInner({
   const timeRef = useRef<HTMLInputElement | null>(null);
   const unit = product.unit;
 
+  // Derive the prefill instead of writing to the draft after paint. Input
+  // in the frame that history arrives must also win for previews and steps.
+  const prefillFromHistory = mode === 'add' && !userChangedAmount && initialAmount === undefined && initialDraft === undefined;
+  const amount = prefillFromHistory ? history?.[0] ?? 100 : draftAmount;
+
   useEffect(() => {
     if (!focused.current) setText(amount === null ? '' : String(amount));
   }, [amount]);
@@ -148,10 +154,8 @@ function AmountPickerInner({
     let cancelled = false;
     (async () => {
       try {
-        const data = await api<{ amounts: number[] }>(
-          `/entries/recent-amounts?product_id=${product.id}`,
-        );
-        if (!cancelled) setHistory(data.amounts);
+        const amounts = await recentAmounts(product.id);
+        if (!cancelled) setHistory(amounts);
       } catch {
         if (!cancelled) setHistory([]);
       }
@@ -159,21 +163,9 @@ function AmountPickerInner({
     return () => {
       cancelled = true;
     };
-  }, [product.id]);
+  }, [product.id, recentAmounts]);
 
-  useEffect(() => {
-    if (mode !== 'add') return;
-    if (userChangedAmount) return;
-    if (initialAmount !== undefined) return;
-    if (initialDraft !== undefined) return;
-    const mostRecent = history?.[0];
-    if (mostRecent !== undefined) setAmount(mostRecent);
-  }, [history, mode, initialAmount, initialDraft, userChangedAmount]);
-
-  const quickValues =
-    history !== null && history.length > 0
-      ? history.map((v) => Math.round(v))
-      : DEFAULT_QUICK_VALUES;
+  const quickValues = history?.length ? history : DEFAULT_QUICK_VALUES;
 
   // Button-triggered amount change (bump +/- and quick-value row). Syncs
   // `text` alongside `amount` because iOS Safari keeps focus on the input
@@ -181,13 +173,18 @@ function AmountPickerInner({
   // Only bump buttons clamp to the limits. Typed values stay editable.
   const selectAmount = (next: number) => {
     setUserChangedAmount(true);
-    setAmount(next);
+    setDraftAmount(next);
     setText(String(next));
   };
 
-  const bump = (delta: number) => selectAmount(
-    Math.min(MAX_ENTRY_AMOUNT, Math.max(MIN_ENTRY_AMOUNT, (amount ?? 0) + delta)),
-  );
+  const bump = (delta: number) => {
+    // A whole-unit step keeps the portion's decimal precision. Otherwise
+    // 133.45 minus 10 can leave 123.44999999999999 in the input and log.
+    const current = amount ?? 0;
+    const decimals = String(current).split('.')[1]?.length ?? 0;
+    const next = Number((current + delta).toFixed(decimals));
+    selectAmount(Math.min(MAX_ENTRY_AMOUNT, Math.max(MIN_ENTRY_AMOUNT, next)));
+  };
   // Unchanged legacy fields remain usable for partial corrections. Their old
   // values are omitted from the update. New input follows current validation.
   const preserveAmount = mode === 'edit' && !userChangedAmount && amount === initialAmount && unit === initialUnit;
@@ -211,11 +208,11 @@ function AmountPickerInner({
   const pickReplacement = (next: Product) => {
     if (next.unit !== product.unit) {
       setUserChangedAmount(true);
-      setAmount(null);
+      setDraftAmount(null);
       setText('');
     }
     setReplacement(next);
-    setHistory(null);
+    if (next.id !== product.id) setHistory(null);
     foodPicker.close();
   };
 
@@ -227,7 +224,7 @@ function AmountPickerInner({
     const amount = Number(raw);
     const unchangedAmount = preserveAmount && amount === initialAmount;
     if (!unchangedAmount && !isEntryAmount(amount)) {
-      setAmount(amount);
+      setDraftAmount(amount);
       setText(raw);
       return;
     }
@@ -236,6 +233,8 @@ function AmountPickerInner({
       setLocalTime(time);
       return;
     }
+    // Keep invalid input focused so typing and Escape still reach the editor.
+    inputRef.current?.blur();
     onConfirm({ product_id: product.id, unit, amount,
       ...(mode === 'edit' && userChangedTime ? { local_time: time } : {}),
     });
@@ -338,15 +337,12 @@ function AmountPickerInner({
                     // Clearing the field on focus keeps the prior amount for blur.
                     if (raw.trim() === '') return;
                     setUserChangedAmount(true);
-                    setAmount(Number(raw));
+                    setDraftAmount(Number(raw));
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      const raw = e.currentTarget.value;
-                      if (raw.trim() === '') return;
-                      e.currentTarget.blur();
-                      confirmCurrentValue(raw);
+                      confirmCurrentValue(e.currentTarget.value);
                     }
                   }}
                   className={`mono ${styles.amountInput}`}
@@ -360,7 +356,9 @@ function AmountPickerInner({
             </div>
 
             {amountError && <p id="amount-error" role="alert" className={styles.amountError}>
-              Amount must be between {MIN_ENTRY_AMOUNT} and {MAX_ENTRY_AMOUNT} {unit}.
+              {amount !== null && amount > MAX_ENTRY_AMOUNT
+                ? 'Enter a smaller amount.'
+                : `Enter at least ${MIN_ENTRY_AMOUNT} ${unit}.`}
             </p>}
 
             <section className={styles.portion} aria-label="This portion">

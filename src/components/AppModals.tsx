@@ -1,7 +1,7 @@
 import type { EntryWithMacros, Goals, GoalHistoryItem, Product } from '../types';
 import { sumMacros } from '../macros';
 import { productToDraft, type ModalState } from '../modalState';
-import { Settings } from '../screens/Settings';
+import { Settings, type SettingsAccount } from '../screens/Settings';
 import { AddPicker } from '../modals/AddPicker';
 import { BarcodeScanner } from '../modals/BarcodeScanner';
 import { NewProductForm, type ProductDraft } from '../modals/NewProductForm';
@@ -26,7 +26,6 @@ type AppModalHandlers = {
   onProductDelete: () => Promise<void>;
   onEditProductClose: () => void;
   onSaveGoals: (goals: Goals) => Promise<void>;
-  onLogout: () => void;
   onCreateEntryGroup: (name: string) => Promise<void>;
   onRenameEntryGroup: (name: string) => Promise<void>;
   onUngroupEntries: () => Promise<void>;
@@ -48,7 +47,7 @@ type AppModalsProps = {
   addedProductIds: ReadonlySet<number>;
   refreshVersion: number;
   onRefreshError: () => void;
-  userEmail: string;
+  account: SettingsAccount | null;
   registerSheetClose: (close: (() => void) | null) => void;
   notifySheetExit: () => void;
   handlers: AppModalHandlers;
@@ -68,7 +67,7 @@ export function AppModals({
   addedProductIds,
   refreshVersion,
   onRefreshError,
-  userEmail,
+  account,
   registerSheetClose,
   notifySheetExit,
   handlers,
@@ -148,8 +147,7 @@ export function AppModals({
             goalHistory={goalHistory}
             onSave={handlers.onSaveGoals}
             onClose={handlers.closeModal}
-            onLogout={handlers.onLogout}
-            userEmail={userEmail}
+            account={account}
           />
         )}
 

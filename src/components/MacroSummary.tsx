@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState } from 'preact/hooks';
 import type { EntryWithMacros, Goals } from '../types';
 import { MACRO_KEYS, MACRO_META, sumMacros } from '../macros';
+import { useTrackerServices } from '../trackerServices';
 import { cssVars } from '../styles';
 import { MacroBar } from './MacroBar';
 import { CogIcon, PlusIcon, WeightIcon } from './Icon';
@@ -24,12 +25,14 @@ type MacroSummaryProps = {
 };
 
 export function MacroSummary({ entries, goals, onSettings, onWeights, onAdd }: MacroSummaryProps) {
+  const { demo } = useTrackerServices();
   const totals = useMemo(() => sumMacros(entries), [entries]);
   const highQualityProtein = useMemo(
     () => entries.reduce((sum, entry) => entry.product.high_quality_protein ? sum + entry.macros.protein : sum, 0),
     [entries],
   );
   const [proteinDisplay, setProteinDisplay] = useState<ProteinDisplay>(() => {
+    if (demo) return 'total';
     try { return readProteinDisplay(); }
     catch { return 'total'; }
   });
@@ -39,6 +42,7 @@ export function MacroSummary({ entries, goals, onSettings, onWeights, onAdd }: M
   const proteinGoal = goals?.protein;
 
   useEffect(() => {
+    if (demo) return;
     const onStorage = (event: StorageEvent) => {
       if (event.key !== PROTEIN_DISPLAY_STORAGE_KEY && event.key !== null) return;
       try {
@@ -47,11 +51,12 @@ export function MacroSummary({ entries, goals, onSettings, onWeights, onAdd }: M
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [demo]);
 
   const toggleProtein = () => {
     const next = showHighQuality ? 'total' : 'high_quality';
     setProteinDisplay(next);
+    if (demo) return;
     try { localStorage.setItem(PROTEIN_DISPLAY_STORAGE_KEY, next); }
     catch { /* The toggle still works for the mounted page. */ }
   };

@@ -49,6 +49,7 @@ type DayPillProps = {
 };
 
 type WeekGridProps = {
+  adjacent?: boolean;
   monday: Date;
   selectedDate: Date;
   today: Date;
@@ -65,6 +66,7 @@ function DayPill({ date, dayLetter, isSelected, isToday, progress, onSelect }: D
 
   return (
     <button
+      aria-pressed={isSelected}
       onClick={() => onSelect(date)}
       className={cx(
         styles.pill,
@@ -85,6 +87,7 @@ function DayPill({ date, dayLetter, isSelected, isToday, progress, onSelect }: D
 }
 
 function WeekGrid({
+  adjacent = false,
   monday,
   selectedDate,
   today,
@@ -94,7 +97,7 @@ function WeekGrid({
 }: WeekGridProps) {
   const days = weekDays(monday);
   return (
-    <div className={styles.weekGrid}>
+    <div className={styles.weekGrid} inert={adjacent}>
       {days.map((d, i) => {
         const isSelected = isSameDay(d, selectedDate);
         const isToday = isSameDay(d, today);
@@ -286,12 +289,13 @@ export function WeekStrip({
       </div>
 
       <div className={styles.row}>
-        <button onClick={() => shiftWeek(-1)} className={styles.prevBtn}>
+        <button aria-label="Previous week" onClick={() => shiftWeek(-1)} className={styles.prevBtn}>
           <ArrowLeftIcon size={16} />
         </button>
         <div className={styles.days} ref={viewportRef}>
           <div className={styles.track} ref={trackRef}>
             <WeekGrid
+              adjacent
               monday={prevMonday}
               selectedDate={selectedDate}
               today={today}
@@ -308,6 +312,7 @@ export function WeekStrip({
               onSelect={onSelectDate}
             />
             <WeekGrid
+              adjacent
               monday={nextMonday}
               selectedDate={selectedDate}
               today={today}
@@ -317,7 +322,7 @@ export function WeekStrip({
             />
           </div>
         </div>
-        <button onClick={() => shiftWeek(1)} className={styles.nextBtn}>
+        <button aria-label="Next week" onClick={() => shiftWeek(1)} className={styles.nextBtn}>
           <ArrowRightIcon size={16} />
         </button>
       </div>

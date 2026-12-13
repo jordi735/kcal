@@ -1,19 +1,26 @@
 // App shell — owns top-level state, routes between screens/modals.
 
+import type { ComponentChildren } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import type {
   BarcodeLookupResponse,
   EntryGroup,
   EntryUpdate,
   EntryWithMacros,
+  Goals,
   Product,
+  SettingsSnapshot,
 } from './types';
 import { getMonday, toLocalDateString, toLocalTimeString } from './dates';
 import { Login, LoginForm } from './screens/Login';
 import { ConnectionPage, Landing } from './screens/Landing';
-import { guidePath, type ChatApp } from './components/ConnectionGuide';
+import { guidePath, SignedOutGuide, type ChatApp } from './components/ConnectionGuide';
 import { OAuthConnect } from './screens/OAuthConnect';
 import { Home } from './screens/Home';
+import type { SettingsAccount } from './screens/Settings';
+import { accountServices, TrackerContext, type TrackerServices } from './trackerServices';
+import { DemoBar, type DemoActions } from './demo/DemoBar';
+import { useDemoData } from './demo/useDemoData';
 import type { ProductDraft } from './modals/NewProductForm';
 import type { AmountSelection, EntryEditorDraft } from './modals/AmountPicker';
 import { AppModals } from './components/AppModals';
@@ -34,7 +41,7 @@ import { api, ApiError, clearStoredSession, oauthRequestId, requestLoginCode, ve
 export function App() {
   const session = useSessionState();
   const request = oauthRequestId();
-  const [guide, setGuide] = useState<ChatApp | null>(null);
+  const guide = useRef<ChatApp | null>(null);
   const login = { onRequestCode: requestLoginCode, onVerifyCode: verifyLoginCode };
   if (request !== null) {
     return session === null ? <Login {...login} />
@@ -47,34 +54,97 @@ export function App() {
   if (path === guidePath('chatgpt') || path === '/connect') return <ConnectionPage initialApp="chatgpt" />;
   if (session === null) {
     return (
-      <Landing guide={guide} onGuide={setGuide}>
-        <LoginForm onRequestCode={requestLoginCode} onVerifyCode={(email, code) => {
-          // A sign-in started on this page is an explicit request to open the tracker.
-          setGuide(null);
-          return verifyLoginCode(email, code);
-        }} />
-      </Landing>
+      <SignedOutGuide.Provider value={guide}>
+        <Landing Demo={DemoTracker}>
+          <LoginForm onRequestCode={requestLoginCode} onVerifyCode={(email, code) => {
+            // A sign-in started on this page is an explicit request to open the tracker.
+            guide.current = null;
+            return verifyLoginCode(email, code);
+          }} />
+        </Landing>
+      </SignedOutGuide.Provider>
     );
   }
-  if (guide !== null) return <ConnectionPage initialApp={guide} />;
-  return <Tracker key={session.scope.generation} session={session} />;
+  if (guide.current !== null) return <ConnectionPage initialApp={guide.current} />;
+  return <AccountTracker key={session.scope.generation} session={session} />;
 }
 
-function Tracker({ session }: { session: AuthenticatedSession }) {
-  const scope = useRef(session.scope).current;
-  const user = session.user;
+function useTrackerView() {
   const { transientError, errorExiting, reportError } = useTransientError();
   const { refreshVersion, onRefreshError } = useAppRefresh(reportError);
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [weekStart, setWeekStart] = useState<Date>(() => getMonday(new Date()));
   const todayKey = toLocalDateString(new Date());
   const selectedKey = toLocalDateString(selectedDate);
+  return {
+    transientError, errorExiting, reportError, refreshVersion, onRefreshError,
+    selectedDate, setSelectedDate, weekStart, setWeekStart, todayKey, selectedKey,
+  };
+}
+
+function AccountTracker({ session }: { session: AuthenticatedSession }) {
+  const scope = useRef(session.scope).current;
+  const view = useTrackerView();
+  const { selectedKey, todayKey, weekStart, refreshVersion, onRefreshError } = view;
+  const food = useFoodData(scope, { selectedDate: selectedKey, today: todayKey, weekStart }, refreshVersion, onRefreshError);
+  const settings = useSettings(scope, session.user, refreshVersion, onRefreshError);
+  const account = {
+    email: session.user.email,
+    adoptProduct: food.adoptProduct,
+    lookupBarcode: (code: string) => api<BarcodeLookupResponse>(
+      `/products/barcode/${encodeURIComponent(code)}`, { session: scope },
+    ),
+    onLogout() {
+      // Start with this session's bearer, then immediately unmount its caches.
+      void api<{ ok: true }>('/auth/logout', { method: 'POST', session: scope }).catch(() => {});
+      clearStoredSession();
+    },
+  };
+  return (
+    <Tracker view={view} services={accountServices} food={food} settings={settings}
+      currentGoals={settings.snapshot ?? userToGoals(session.user)} account={account} />
+  );
+}
+
+function DemoTracker(actions: DemoActions) {
+  const view = useTrackerView();
+  const { food, services, snapshot, save } = useDemoData(view.selectedKey);
+  return (
+    <Tracker view={view} services={services} food={food} settings={{ snapshot, save }}
+      currentGoals={snapshot} account={null} banner={<DemoBar {...actions} />} />
+  );
+}
+
+type FoodData = ReturnType<typeof useFoodData>;
+type TrackerProps = {
+  view: ReturnType<typeof useTrackerView>;
+  services: TrackerServices;
+  food: Omit<FoodData, 'adoptProduct'>;
+  settings: {
+    snapshot: SettingsSnapshot | undefined;
+    save: (goals: Goals) => Promise<void>;
+    loadError?: boolean;
+    retry?: () => void;
+    dismissNotice?: (version: number) => Promise<void>;
+  };
+  currentGoals: Goals;
+  account: (SettingsAccount & {
+    adoptProduct: FoodData['adoptProduct'];
+    lookupBarcode: (code: string) => Promise<BarcodeLookupResponse>;
+  }) | null;
+  banner?: ComponentChildren;
+};
+
+function Tracker({ view, services, food, settings, currentGoals, account, banner }: TrackerProps) {
+  const {
+    transientError, errorExiting, reportError, refreshVersion, onRefreshError,
+    selectedDate, setSelectedDate, weekStart, setWeekStart, todayKey, selectedKey,
+  } = view;
   const {
     entriesByDate,
     weekTotals,
     loadedDates,
     createProduct,
-    adoptProduct,
     updateProduct,
     deleteProduct,
     add: addEntry,
@@ -84,7 +154,7 @@ function Tracker({ session }: { session: AuthenticatedSession }) {
     renameGroup,
     toggleGroupTagged,
     ungroup,
-  } = useFoodData(scope, { selectedDate: selectedKey, today: todayKey, weekStart }, refreshVersion, onRefreshError);
+  } = food;
   const {
     modal, setModal, runModalAction, sheetExiting, registerSheetClose,
     requestSheetClose, notifySheetExit, onScannerCloseStart,
@@ -92,16 +162,15 @@ function Tracker({ session }: { session: AuthenticatedSession }) {
   const [selectionResetVersion, setSelectionResetVersion] = useState(0);
 
   const entriesForSelected = entriesByDate[selectedKey] ?? [];
-  const selectedLoaded = loadedDates.has(selectedKey);
+  const selectedLoaded = services.demo || loadedDates.has(selectedKey);
   const todayEntries = entriesByDate[todayKey] ?? [];
   const addedProductIds = useMemo(
     () => new Set(todayEntries.map((e) => e.product.id)),
     [todayEntries],
   );
 
-  const { snapshot, loadError: settingsLoadError, retry: retrySettings, save: onSaveGoals, dismissNotice } = useSettings(scope, user, refreshVersion, onRefreshError);
+  const { snapshot, loadError = false, retry = () => {}, save: onSaveGoals, dismissNotice = async () => {} } = settings;
   const goals = snapshot === undefined ? undefined : resolveGoals(snapshot.goal_history, selectedKey);
-  const currentGoals = snapshot ?? userToGoals(user);
 
   const closeModal = () => setModal({ kind: 'none' });
 
@@ -179,9 +248,10 @@ function Tracker({ session }: { session: AuthenticatedSession }) {
       return;
     }
 
+    if (!account) return;
     // Global search results need an owned copy before they can be logged.
     await runModalAction(async () => {
-      const owned = await adoptProduct(product.id);
+      const owned = await account.adoptProduct(product.id);
       return { kind: 'amount-picker', product: owned, entry: undefined };
     }, "Couldn't add product");
   };
@@ -205,10 +275,9 @@ function Tracker({ session }: { session: AuthenticatedSession }) {
   };
 
   const onBarcodeDetect = (code: string) => runModalAction(async () => {
+    if (!account) return { kind: 'add-picker' };
     try {
-      const result = await api<BarcodeLookupResponse>(
-        `/products/barcode/${encodeURIComponent(code)}`, { session: scope },
-      );
+      const result = await account.lookupBarcode(code);
       if (result.kind === 'own') {
         return { kind: 'amount-picker', product: result.product, entry: undefined };
       }
@@ -322,17 +391,13 @@ function Tracker({ session }: { session: AuthenticatedSession }) {
     closeModal();
   };
 
-  const onLogout = () => {
-    // Start with this session's bearer, then immediately unmount its caches.
-    void api<{ ok: true }>('/auth/logout', { method: 'POST', session: scope }).catch(() => {});
-    clearStoredSession();
-  };
-
   return (
-    <>
+    <TrackerContext.Provider value={services}>
       <TransientErrorToast message={transientError} exiting={errorExiting} />
 
       <Home
+        banner={banner}
+        covered={modal.kind !== 'none'}
         selectedDate={selectedDate}
         onSelectDate={setSelectedDate}
         weekStart={weekStart}
@@ -370,12 +435,12 @@ function Tracker({ session }: { session: AuthenticatedSession }) {
         dayGoals={goals}
         currentGoals={currentGoals}
         settingsReady={snapshot !== undefined}
-        settingsLoadError={settingsLoadError}
-        onRetrySettings={retrySettings}
+        settingsLoadError={loadError}
+        onRetrySettings={retry}
         goalHistory={snapshot?.goal_history}
         entriesForSelected={entriesForSelected}
         addedProductIds={addedProductIds}
-        userEmail={user.email}
+        account={account}
         registerSheetClose={registerSheetClose}
         notifySheetExit={notifySheetExit}
         handlers={{
@@ -394,7 +459,6 @@ function Tracker({ session }: { session: AuthenticatedSession }) {
           onProductDelete,
           onEditProductClose,
           onSaveGoals,
-          onLogout,
           onCreateEntryGroup,
           onRenameEntryGroup,
           onUngroupEntries,
@@ -404,6 +468,6 @@ function Tracker({ session }: { session: AuthenticatedSession }) {
           onBarcodeFillClose,
         }}
       />
-    </>
+    </TrackerContext.Provider>
   );
 }

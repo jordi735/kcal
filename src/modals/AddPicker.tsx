@@ -1,8 +1,8 @@
-// AddPicker — server-side search + recents + actions (scan barcode / create new product).
+// AddPicker — saved food search, recents and actions for adding a product.
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Product } from '../types';
-import { api } from '../api';
+import { useTrackerServices } from '../trackerServices';
 import { cssVars } from '../styles';
 import { MAX_PRODUCT_SEARCH_QUERY_LENGTH } from '../../shared/constraints';
 import { MacroBreakdown } from '../components/MacroBreakdown';
@@ -32,7 +32,7 @@ type AddPickerProps = PickerContentProps & AddActions & { onClose: () => void };
 
 export function AddPicker({ onClose, ...contentProps }: AddPickerProps) {
   return (
-    <Sheet onClose={onClose} style={cssVars({ '--sheet-height': '92%' })}>
+    <Sheet label="Add food" onClose={onClose} style={cssVars({ '--sheet-height': '92%' })}>
       <AddPickerContent {...contentProps} mode="add" />
     </Sheet>
   );
@@ -47,7 +47,12 @@ const initialLoad: ProductLoad = { status: 'loading', products: null };
 // Also renders as a local entry-editor subview, without nesting Sheets.
 export function AddPickerContent(props: AddPickerContentProps) {
   const { onPick, refreshVersion, onRefreshError } = props;
+  const { demo, recentProducts: loadRecent, allProducts: loadAll, searchProducts } = useTrackerServices();
   const close = useSheetClose();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (props.mode === 'replace') heading.current?.focus({ preventScroll: true });
+  }, [props.mode]);
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
   const [recents, setRecents] = useState<ProductLoad>(initialLoad);
@@ -73,10 +78,10 @@ export function AddPickerContent(props: AddPickerContentProps) {
 
     // Both sections load independently. A failed refresh retains any usable
     // products in that section and leaves the other section interactive.
-    async function loadSection(path: string, setSection: typeof setRecents) {
+    async function loadSection(load: () => Promise<Product[]>, setSection: typeof setRecents) {
       setSection(current => ({ ...current, status: 'loading' }));
       try {
-        const products = await api<Product[]>(path);
+        const products = await load();
         if (!cancelled) setSection({ products, status: 'success' });
       } catch {
         if (cancelled) return;
@@ -85,10 +90,10 @@ export function AddPickerContent(props: AddPickerContentProps) {
       }
     }
 
-    void loadSection('/products/recent', setRecents);
-    void loadSection('/products/all', setAllProducts);
+    void loadSection(loadRecent, setRecents);
+    void loadSection(loadAll, setAllProducts);
     return () => { cancelled = true; };
-  }, [refreshVersion, libraryRetry]);
+  }, [refreshVersion, libraryRetry, loadRecent, loadAll]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q), 250);
@@ -116,9 +121,7 @@ export function AddPickerContent(props: AddPickerContentProps) {
     }));
     (async () => {
       try {
-        const data = await api<Product[]>(
-          `/products/search?q=${encodeURIComponent(query)}${global ? '&global=1' : ''}`,
-        );
+        const data = await searchProducts(query, global);
         if (!cancelled) setResults({ query, global, products: data, status: 'success' });
       } catch {
         if (!cancelled) {
@@ -130,7 +133,7 @@ export function AddPickerContent(props: AddPickerContentProps) {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQ, global, refreshVersion, searchRetry]);
+  }, [debouncedQ, global, refreshVersion, searchRetry, searchProducts]);
 
   const query = q.length > MAX_PRODUCT_SEARCH_QUERY_LENGTH ? q : q.trim();
   const showingSearch = query.length > 0;
@@ -179,7 +182,9 @@ export function AddPickerContent(props: AddPickerContentProps) {
   return (
     <>
       <div className={styles.header}>
-        <span className={`mono caps ${styles.title}`}>{props.mode === 'replace' ? 'Change food' : 'Add Food'}</span>
+        <h2 ref={heading} tabIndex={-1} className={`mono caps ${styles.title}`}>
+          {props.mode === 'replace' ? 'Change food' : 'Add Food'}
+        </h2>
         <button onClick={props.mode === 'replace' ? props.onBack : close} className={`mono tiny caps ${styles.cancelBtn}`}>
           {props.mode === 'replace' ? 'Back' : 'Cancel'}
         </button>
@@ -209,12 +214,12 @@ export function AddPickerContent(props: AddPickerContentProps) {
             </button>
           )}
         </div>
-        {props.mode === 'add' && <button onClick={props.onScanBarcode} className={styles.scanBtn} aria-label="Scan barcode">
+        {props.mode === 'add' && !demo && <button onClick={props.onScanBarcode} className={styles.scanBtn} aria-label="Scan barcode">
           <BarcodeIcon size={20} />
         </button>}
       </div>
 
-      {props.mode === 'add' && <div className={styles.scopeRow}>
+      {props.mode === 'add' && !demo && <div className={styles.scopeRow}>
         <button
           onClick={() => setGlobal(false)}
           className={`${styles.scopeBtn}${!global ? ` ${styles.scopeBtnActive}` : ''}`}

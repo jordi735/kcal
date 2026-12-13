@@ -167,7 +167,7 @@ test('[J-462] switching quantity units requires a new amount and blocks blank bu
   await amount.press('Enter');
   await frame(page);
   expect(state.patches).toEqual([]);
-  await expect(sheet.getByText(/Amount must be/)).toBeVisible();
+  await expect(sheet.getByRole('alert')).toHaveText('Enter at least 1 g.');
   await expect(amount).toHaveValue('');
   await amount.fill('29.5');
   await amount.press('Enter');
@@ -304,7 +304,7 @@ test('[J-548] editing an amount below the minimum keeps the draft open until cor
   await frame(page);
   expect(state.patches).toEqual([]);
   await expect(amount).toHaveValue('0.5');
-  await expect(sheet.getByRole('alert')).toContainText('Amount must be');
+  await expect(sheet.getByRole('alert')).toHaveText('Enter at least 1 ml.');
   await amount.fill('1');
   await amount.press('Enter');
   await expect.poll(() => state.patches).toEqual([{ amount: 1 }]);

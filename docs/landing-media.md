@@ -11,6 +11,24 @@ To check the page after changing media, run
 mobile and desktop, the text and numbers in each conversation and the
 poster for every clip with reduced motion enabled.
 
+## Interactive demo
+
+**Try demo** opens the same tracker screens as a signed-in session. Each
+visit starts with a [fresh sample log](../src/demo/seed.ts) dated relative to
+the device's local day. Today's four foods match the **Log food** recording.
+The sample also includes the previous three days, saved foods, daily targets
+and eight weekly weigh-ins.
+
+The [demo data hook](../src/demo/useDemoData.ts) keeps all edits in memory.
+The food picker and weight editor use [tracker services](../src/trackerServices.ts)
+bound to that visit. Global search, scanning and device theme changes are
+available after sign-in. **Exit** returns to the landing page. **Create
+account** returns to the email or code field. Both discard the demo, as
+does a sign-in in another tab. No demo data carries over to the account.
+
+Run `npx playwright test tests/e2e/demo.spec.ts tests/e2e/demo-isolation.spec.ts`
+to check the interactive flows and isolation from accounts.
+
 ## App recordings
 
 All three clips show the KCAL tracker in Chromium with the Carbon theme and

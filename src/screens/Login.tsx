@@ -3,6 +3,7 @@ import { BrandMark } from '../components/BrandMark';
 import { ClearableField } from '../components/ClearableField';
 import { ArrowRightIcon } from '../components/Icon';
 import { ApiError } from '../api';
+import { isStorageDenied } from '../session';
 import { isEmail } from '../../shared/email';
 import { MAX_EMAIL_BYTES } from '../../shared/constraints';
 import styles from './Login.module.css';
@@ -15,6 +16,11 @@ type LoginProps = {
 type Step = 'email' | 'code';
 
 const RESEND_COOLDOWN_S = 30;
+
+function loginError(error: unknown, fallback: string): string {
+  if (isStorageDenied(error)) return 'Allow site storage to sign in.';
+  return error instanceof ApiError ? error.message : fallback;
+}
 
 export function Login(props: LoginProps) {
   return (
@@ -84,7 +90,7 @@ export function LoginForm({ onRequestCode, onVerifyCode }: LoginProps) {
       setCode('');
       setResendCooldown(RESEND_COOLDOWN_S);
     } catch (err) {
-      if (!throttle(err)) setError(err instanceof ApiError ? err.message : 'Could not send code');
+      if (!throttle(err)) setError(loginError(err, 'Could not send code'));
     } finally {
       setSubmitting(false);
     }
@@ -102,7 +108,7 @@ export function LoginForm({ onRequestCode, onVerifyCode }: LoginProps) {
       setResendCooldown(RESEND_COOLDOWN_S);
       codeInputRef.current?.focus();
     } catch (err) {
-      if (!throttle(err)) setError(err instanceof ApiError ? err.message : 'Could not resend code');
+      if (!throttle(err)) setError(loginError(err, 'Could not resend code'));
     } finally {
       setSubmitting(false);
     }
@@ -123,7 +129,7 @@ export function LoginForm({ onRequestCode, onVerifyCode }: LoginProps) {
         setCode('');
         setError('Too many attempts — request a new code.');
       } else {
-        const message = err instanceof ApiError ? err.message : 'Verification failed';
+        const message = loginError(err, 'Verification failed');
         setError(
           message === 'invalid_or_expired_code' ? 'Invalid or expired code.' : message,
         );

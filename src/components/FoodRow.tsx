@@ -1,6 +1,7 @@
 // Food entry row — dot toggles tagged; body taps to edit, long-press multi-selects.
 
 import type { EntryWithMacros } from '../types';
+import { useRowPress } from '../hooks/useRowPress';
 import { MacroBreakdown } from './MacroBreakdown';
 import { CheckCircleIcon, CircleIcon } from './Icon';
 import styles from './FoodRow.module.css';
@@ -12,7 +13,6 @@ type FoodRowProps = {
   onEdit: (entry: EntryWithMacros) => void;
   onToggleSelect: (entry: EntryWithMacros) => void;
   onToggleTagged: (entry: EntryWithMacros) => void;
-  onLongPress: (entry: EntryWithMacros) => void;
 };
 
 export function FoodRow({
@@ -22,9 +22,10 @@ export function FoodRow({
   onEdit,
   onToggleSelect,
   onToggleTagged,
-  onLongPress,
 }: FoodRowProps) {
   const { product, macros, amount, local_time } = entry;
+  const select = () => onToggleSelect(entry);
+  const press = useRowPress(selectionMode ? select : () => onEdit(entry), select);
 
   return (
     <div className={`food-row ${styles.row}${selected ? ` ${styles.selected}` : ''}`}>
@@ -38,14 +39,7 @@ export function FoodRow({
         {entry.tagged ? <CheckCircleIcon size={20} /> : <CircleIcon size={20} />}
       </button>
       <button
-        onClick={() => {
-          if (selectionMode) onToggleSelect(entry);
-          else onEdit(entry);
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onLongPress(entry);
-        }}
+        {...press}
         className={styles.main}
       >
         <div className={styles.info}>

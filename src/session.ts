@@ -1,6 +1,10 @@
 import { USER_KEY } from './api';
 import type { Goals, User } from './types';
 
+export function isStorageDenied(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'SecurityError';
+}
+
 export function readStoredUser(): User | null {
   const raw = localStorage.getItem(USER_KEY);
   if (raw === null) return null;

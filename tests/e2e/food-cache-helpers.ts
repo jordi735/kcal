@@ -247,7 +247,7 @@ export async function expectReadWindow(state: FoodState, start: number, selected
 }
 
 export const consumed = (page: Page) => page.getByText('Consumed', { exact: true }).locator('..');
-const weekArrows = (page: Page) => page.getByText(/· W\d{2}$/).locator('..').getByRole('button', { name: '', exact: true });
+const weekArrows = (page: Page) => page.getByRole('button', { name: /^(Previous|Next) week$/ });
 const centerMonday = (page: Page) => page.getByRole('button', { name: /^M \d{1,2}$/ }).nth(1);
 export const mondayDot = (page: Page) => centerMonday(page).locator('[style*="--dot-opacity"]');
 

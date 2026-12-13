@@ -1,5 +1,6 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, ComponentType } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { DemoActions } from '../demo/DemoBar';
 import { ArrowRightIcon, CalendarDaysIcon, CheckCircleIcon, PlayIcon, PlusIcon } from '../components/Icon';
 import claude from '../assets/claude-color.svg';
 import openai from '../assets/openai.svg';
@@ -100,7 +101,7 @@ function Questions({ setup }: { setup: (app: ChatApp) => void }) {
 export function ConnectionPage({ initialApp }: { initialApp: ChatApp }) {
   const [app, setApp] = useState(initialApp);
 
-  // A sign-in in another tab can bring us here from an inline guide at /.
+  // A sign-in in another tab can bring us here from a guide at /.
   useLayoutEffect(() => {
     history.replaceState(null, '', guidePath(app));
   }, [app]);
@@ -118,11 +119,14 @@ export function ConnectionPage({ initialApp }: { initialApp: ChatApp }) {
   );
 }
 
-export function Landing({ children, guide, onGuide }: {
+export function Landing({ children, Demo }: {
   children: ComponentChildren;
-  guide: ChatApp | null;
-  onGuide: (app: ChatApp | null) => void;
+  Demo: ComponentType<DemoActions>;
 }) {
+  const [guide, setGuide] = useState<ChatApp | null>(null);
+  const [demoOpen, setDemoOpen] = useState(false);
+  const demoButton = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<'demo' | 'login' | null>(null);
   const top = useRef<HTMLElement>(null);
   const examples = useRef<HTMLElement>(null);
   const tracker = useRef<HTMLElement>(null);
@@ -133,7 +137,7 @@ export function Landing({ children, guide, onGuide }: {
   const video = useRef<HTMLVideoElement>(null);
 
   function showGuide(app: ChatApp) {
-    onGuide(app);
+    setGuide(app);
     requestAnimationFrame(() => jumpTo(setup.current));
   }
 
@@ -146,6 +150,18 @@ export function Landing({ children, guide, onGuide }: {
     field?.scrollIntoView({ block: 'nearest' });
   }
 
+  function leaveDemo(target: 'demo' | 'login') {
+    returnTo.current = target;
+    setDemoOpen(false);
+  }
+
+  useLayoutEffect(() => {
+    if (demoOpen) return;
+    if (returnTo.current === 'login') start();
+    if (returnTo.current === 'demo') demoButton.current?.focus();
+    returnTo.current = null;
+  }, [demoOpen]);
+
   function watch() {
     const demo = video.current;
     if (demo) {
@@ -156,8 +172,8 @@ export function Landing({ children, guide, onGuide }: {
     }
   }
 
-  return (
-    <div className={styles.page}>
+  const landing = (
+    <div className={styles.page} hidden={demoOpen} inert={demoOpen}>
       <header ref={top} tabIndex={-1} className={styles.header}>
         <Wordmark />
         <nav aria-label="Explore KCAL">
@@ -188,9 +204,12 @@ export function Landing({ children, guide, onGuide }: {
               <strong>KCAL is free forever.</strong>
             </p>
             <div className={styles.actions}>
-              <button onClick={start} className={styles.primary}>Get started <ArrowRightIcon size={20} /></button>
+              <button ref={demoButton} onClick={() => setDemoOpen(true)} className={styles.primary}>
+                Try demo <ArrowRightIcon size={20} />
+              </button>
               <button onClick={watch} className={styles.watch}><span><PlayIcon size={15} /></span> Watch app demo</button>
             </div>
+            <p className={styles.demoHint}>Edit a sample food log. No email needed.</p>
           </div>
           <MealPrepExample />
         </div>
@@ -204,12 +223,12 @@ export function Landing({ children, guide, onGuide }: {
             </div>
             <ChatExamples />
             <button className={styles.setup} aria-controls={guideId} aria-expanded={guide !== null}
-              onClick={() => guide === null ? showGuide('chatgpt') : onGuide(null)}>
+              onClick={() => guide === null ? showGuide('chatgpt') : setGuide(null)}>
               {guide === null ? 'How to connect KCAL' : 'Hide connection guide'} <ArrowRightIcon />
             </button>
             <div id={guideId} ref={setup} hidden={guide === null} tabIndex={-1}
               className={styles.guide} role="region" aria-label="Connection guide">
-              {guide !== null && <ConnectionSteps placement="inline" app={guide} onChange={onGuide} />}
+              {!demoOpen && guide !== null && <ConnectionSteps placement="inline" app={guide} onChange={setGuide} />}
             </div>
           </div>
         </section>
@@ -244,5 +263,11 @@ export function Landing({ children, guide, onGuide }: {
         <button onClick={() => jumpTo(top.current)}>Back to top <ArrowRightIcon /></button>
       </footer>
     </div>
+  );
+  return (
+    <>
+      {landing}
+      {demoOpen && <Demo onExit={() => leaveDemo('demo')} onStart={() => leaveDemo('login')} />}
+    </>
   );
 }

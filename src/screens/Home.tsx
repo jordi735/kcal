@@ -1,6 +1,7 @@
 // Home screen — week strip, flat entry list, selection strip, bottom macro summary.
 
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EntryGroup, EntryWithMacros, Goals, GoalHistoryItem, Macros } from '../types';
 import { McpNotice } from '../components/McpNotice';
 import { WeekStrip } from '../components/WeekStrip';
@@ -9,9 +10,12 @@ import { FoodRow } from '../components/FoodRow';
 import { EntryGroupRow } from '../components/EntryGroupRow';
 import { SelectionBar } from '../components/SelectionBar';
 import { PlusIcon } from '../components/Icon';
+import { useTrackerServices } from '../trackerServices';
 import styles from './Home.module.css';
 
 type HomeProps = {
+  banner?: ComponentChildren;
+  covered: boolean;
   selectedDate: Date;
   onSelectDate: (d: Date) => void;
   weekStart: Date;
@@ -68,6 +72,8 @@ function buildDayList(entries: EntryWithMacros[]): DayListItem[] {
 }
 
 export function Home({
+  banner,
+  covered,
   selectedDate,
   onSelectDate,
   weekStart,
@@ -93,6 +99,24 @@ export function Home({
 }: HomeProps) {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<number>>(() => new Set());
+  const { demo } = useTrackerServices();
+  const list = useRef<HTMLDivElement>(null);
+  const previousDay = useRef({ date: selectedDate, count: entries.length });
+  const opener = useRef<HTMLElement | null>(null);
+
+  // A demo day is always complete. A new row on the same day is a local
+  // addition, so reveal it even when the phone only fits part of the log.
+  useLayoutEffect(() => {
+    if (demo && list.current) {
+      if (previousDay.current.date !== selectedDate) list.current.scrollTop = 0;
+      else if (entries.length > previousDay.current.count) list.current.scrollTop = list.current.scrollHeight;
+    }
+    previousDay.current = { date: selectedDate, count: entries.length };
+  }, [demo, selectedDate, entries.length]);
+
+  useLayoutEffect(() => {
+    if (!covered) opener.current?.focus({ preventScroll: true });
+  }, [covered]);
 
   // Reset selection when the user navigates to a different day.
   useEffect(() => {
@@ -106,11 +130,12 @@ export function Home({
     setSelectedIds(new Set());
   }, [selectionResetVersion]);
 
-  const selectionMode = selectedIds.size > 0;
   const selectedEntries = useMemo(
     () => entries.filter((e) => selectedIds.has(e.id)),
     [entries, selectedIds],
   );
+  // A product deletion can remove selected rows while its sheet is open.
+  const selectionMode = selectedEntries.length > 0;
   const dayList = useMemo(() => buildDayList(entries), [entries]);
 
   const clearSelection = () => setSelectedIds(new Set());
@@ -160,12 +185,19 @@ export function Home({
       onEdit={onEditEntry}
       onToggleSelect={toggleSelect}
       onToggleTagged={(en) => onMarkTagged([en], !en.tagged)}
-      onLongPress={toggleSelect}
     />
   );
 
   return (
-    <div className={styles.shell}>
+    <div
+      className={`${styles.shell}${banner ? ` ${styles.withBanner}` : ''}`}
+      inert={covered}
+      onClickCapture={event => {
+        opener.current = event.detail === 0 && event.target instanceof Element
+          ? event.target.closest('button') : null;
+      }}
+    >
+      {banner}
       <McpNotice version={noticeVersion} onDismiss={onDismissNotice} onOpenGuide={onOpenConnectionGuide} />
       <WeekStrip
         selectedDate={selectedDate}
@@ -176,7 +208,7 @@ export function Home({
         goalHistory={goalHistory}
       />
 
-      <div className={`no-scroll ${styles.list}`}>
+      <div ref={list} className={`no-scroll ${styles.list}`}>
         {entries.length === 0 && !loaded ? (
           <div className={`mono tiny caps ${styles.loading}`}>Loading...</div>
         ) : entries.length === 0 ? (

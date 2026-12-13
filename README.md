@@ -37,12 +37,18 @@ the release.
 
 Run `npm run dev` and open [localhost:5173](http://localhost:5173/) in a private
 window to keep your regular session open. Vite alone serves the sample
-conversations and app recordings. They use fictional data and work without
-an account or MCP connection.
+conversations, recordings and interactive demo.
 
-**Get started** and **Sign in** take you to the same email-code form. Real
-sign-in requires Express and working email delivery. Signed-in visitors go
-straight to the tracker. Open `/connect/chatgpt` or `/connect/claude` to
+Choose **Try demo** to open a fictional food log. Tap **Add Food**, pick
+**Greek yogurt**, then tap **200**. The preview shows 146 kcal for the
+portion and 1,313 kcal for the day. Tap **Add to day** to update the log.
+You can also edit meals, try different goals or open Weights. Leaving the
+demo or reloading the page discards all changes.
+
+**Create account** in the demo, **Get started** and **Sign in** take you to
+the same email-code form. Real sign-in requires Express and working email
+delivery. Signed-in visitors go straight to the tracker.
+Open `/connect/chatgpt` or `/connect/claude` to
 view the setup guide with or without a session. A pending OAuth request
 opens sign-in or consent directly so the connection flow can continue.
 

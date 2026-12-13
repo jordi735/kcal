@@ -19,6 +19,24 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-563 · Reduced motion shows the full chat and FAQ immediately and cancels an answer transition already in progress
 - J-564 · Navigating directly to the FAQ skips loading the demo as it scrolls past
 - J-565 · Changing examples during a chat transition resizes the card from its current height
+- J-570 · Visitors try the recorded Greek yogurt example, edit a portion, exit and restart on a narrow phone
+- J-571 · Demo goals, weight history and protein display changes stay local and reset on reload
+- J-572 · Create account resumes an unfinished sign-in without bringing demo foods into the real account
+- J-573 · Signing in from another tab discards the demo and any open draft across logout
+- J-574 · Demo visitors can group breakfast, browse earlier meals and log a new saved food without API calls
+- J-575 · A short landscape phone can reach the demo log, Add Food and the sign-in form after rotation
+- J-576 · Demo product edits update linked meals while changing one logged food leaves the other days intact
+- J-577 · A visitor with browser storage blocked can try a portion edit and exit the demo
+- J-578 · Keyboard visitors retain focus on invalid portions, dismiss drafts and return to the same demo food
+- J-579 · Tabbing through the calendar only reaches days in the visible week and named week controls
+- J-580 · Deleting the only selected demo product leaves the other foods editable
+- J-581 · A setup guide opened from the demo remains visible through sign-in in another tab
+- J-582 · Quick portions and stepper buttons preserve decimal amounts on a phone
+- J-583 · Resuming a demo preserves local edits without changing saved browser preferences
+- J-584 · Typing as recent portions arrive keeps the input, preview, steppers and saved log in sync
+- J-585 · Food and weight subviews keep keyboard focus inside the sheet and restore it on dismissal
+- J-586 · A touch hold selects a food once across native context menus and release, while a swipe scrolls
+- J-587 · Short phones show the full prompt for an empty day and log the first food on that date
 
 - J-001 · Sign in via emailed 6-digit code
 - J-002 · Sign out clears the server session and returns to the landing page with sign-in available
@@ -433,7 +451,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-421 · Search failures preserve query and scope without showing unrelated results
 - J-422 · Partial library failures retain usable sections and recover on Retry
 - J-423 · Failed foreground searches retain only matching cached results
-- J-424 · A button tap rejects amounts outside the allowed range and preserves the input for a decimal correction
+- J-424 · A button tap shows specific guidance for small or oversized amounts and keeps the input editable
 - J-425 · Invalid amounts contribute zero to the preview and cannot submit with Enter. The exact maximum is valid
 - J-426 · Portion increments stop at the maximum and blank Enter never logs food
 - J-430 · REST, MCP and the UI agree on half-calorie portion arithmetic

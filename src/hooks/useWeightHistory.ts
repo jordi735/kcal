@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { api, ApiError, captureSession, isSessionCurrent } from '../api';
+import { ApiError } from '../api';
+import { useTrackerServices } from '../trackerServices';
 import type { WeightEntry, WeightInput } from '../types';
 
 function sortEntries(entries: WeightEntry[]): WeightEntry[] {
@@ -15,7 +16,8 @@ export function useWeightHistory(
   const [entries, setEntries] = useState<WeightEntry[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [retryVersion, setRetryVersion] = useState(0);
-  const [session] = useState(captureSession);
+  const { openWeights } = useTrackerServices();
+  const [weights] = useState(openWeights);
   const mounted = useRef(true);
   const refreshError = useRef(onRefreshError);
   refreshError.current = onRefreshError;
@@ -40,21 +42,21 @@ export function useWeightHistory(
     const reportRefreshError = refreshError.current;
     setLoadError(false);
     try {
-      const list = await api<WeightEntry[]>('/weights', { session });
+      const list = await weights.list();
       if (mounted.current && generation === readGeneration.current) {
         appliedReadVersion.current++;
         hasLoaded.current = true;
         setEntries(sortEntries(list));
       }
     } catch {
-      if (mounted.current && isSessionCurrent(session) && generation === readGeneration.current) {
+      if (mounted.current && weights.isCurrent() && generation === readGeneration.current) {
         if (!hasLoaded.current) setLoadError(true);
         if (isRefresh) reportRefreshError();
       }
     } finally {
       if (pendingRead.current === generation) pendingRead.current = null;
     }
-  }, [session]);
+  }, [weights]);
 
   useEffect(() => {
     const isRefresh = hasLoaded.current || previousRefreshVersion.current !== refreshVersion;
@@ -68,7 +70,7 @@ export function useWeightHistory(
     readVersion: number,
     updateEntries: (current: WeightEntry[]) => WeightEntry[],
   ): Promise<void> => {
-    if (!mounted.current || !isSessionCurrent(session)) return;
+    if (!mounted.current || !weights.isCurrent()) return;
     const hadPendingRead = pendingRead.current !== null;
     const newerReadApplied = readVersion !== appliedReadVersion.current;
 
@@ -81,7 +83,7 @@ export function useWeightHistory(
     if (hadPendingRead || newerReadApplied) await loadWeights(true);
 
     // Even when reconciliation failed, the write succeeded.
-    if (mounted.current && isSessionCurrent(session)) onWriteComplete();
+    if (mounted.current && weights.isCurrent()) onWriteComplete();
   };
 
   const save = async (input: WeightInput, existingId: number | null): Promise<void> => {
@@ -91,14 +93,7 @@ export function useWeightHistory(
     if (collision) throw new ApiError('weight_exists', 409);
 
     const readVersion = appliedReadVersion.current;
-    const saved = await api<WeightEntry>(
-      existingId === null ? '/weights' : `/weights/${existingId}`,
-      {
-        method: existingId === null ? 'POST' : 'PUT',
-        body: input,
-        session,
-      },
-    );
+    const saved = await weights.save(input, existingId);
     await finishMutation(readVersion, (current) => {
       const remaining = current.filter((entry) => entry.id !== saved.id);
       return sortEntries([...remaining, saved]);
@@ -107,7 +102,7 @@ export function useWeightHistory(
 
   const remove = async (entry: WeightEntry): Promise<void> => {
     const readVersion = appliedReadVersion.current;
-    await api<{ ok: true }>(`/weights/${entry.id}`, { method: 'DELETE', session });
+    await weights.remove(entry.id);
     await finishMutation(readVersion, (current) => current.filter((item) => item.id !== entry.id));
   };
 

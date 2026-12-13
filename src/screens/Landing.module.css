@@ -192,6 +192,13 @@
   margin-top: 37px;
 }
 
+.demoHint {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--copy);
+  letter-spacing: -.01em;
+}
+
 .primary, .watch {
   font-size: 17px;
   font-weight: 580;
@@ -278,7 +285,7 @@
   font-size: 3.64cqw;
   font-weight: 530;
   padding: .68em 1.12em;
-  border-radius: 1.6em 1.6em 1.6em .38em;
+  border-radius: 1.6em;
   transform: rotate(-6deg);
 }
 
@@ -538,5 +545,5 @@
   .actions { gap: 12px; }
   .primary, .watch { font-size: 14px; gap: 6px; }
   .primary { padding: 12px; }
-  .primary svg { display: none; }
+  .tracker > .primary svg { display: none; }
 }

@@ -16,7 +16,7 @@ type EntryGroupFormProps = {
 
 export function EntryGroupForm(props: EntryGroupFormProps) {
   return (
-    <Sheet onClose={props.onClose}>
+    <Sheet label={props.mode === 'create' ? 'Name group' : 'Edit group'} onClose={props.onClose}>
       <EntryGroupFormInner {...props} />
     </Sheet>
   );

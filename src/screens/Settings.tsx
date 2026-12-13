@@ -14,6 +14,8 @@ import { CheckCircleIcon, CircleIcon, MinusIcon, PlusIcon } from '../components/
 import { useFocusClearableNumber } from '../hooks/useFocusClearableNumber';
 import styles from './Settings.module.css';
 
+export type SettingsAccount = { email: string; onLogout: () => void };
+
 type SettingsProps = {
   initialGuide?: boolean;
   goals: Goals;
@@ -23,8 +25,7 @@ type SettingsProps = {
   goalHistory: GoalHistoryItem[] | undefined;
   onSave: (goals: Goals) => Promise<void>;
   onClose: () => void;
-  onLogout: () => void;
-  userEmail: string | null;
+  account: SettingsAccount | null;
 };
 
 export function Settings(props: SettingsProps) {
@@ -33,7 +34,7 @@ export function Settings(props: SettingsProps) {
   const themes = useSheetSubview();
   const active = !guide.isOpen && !history.isOpen && !themes.isOpen;
   return (
-    <Sheet onClose={props.onClose} style={cssVars({ '--sheet-height': '92%' })}>
+    <Sheet label="Settings" onClose={props.onClose} style={cssVars({ '--sheet-height': '92%' })}>
       <div className={styles.pane} hidden={!active}>
         <SettingsInner {...props} active={active} onOpenGuide={guide.open} onOpenHistory={history.open} onOpenThemes={themes.open} />
       </div>
@@ -146,7 +147,7 @@ function LegendDot({ macroKey, label }: LegendDotProps) {
   );
 }
 
-function SettingsInner({ goals, ready, loadError, onRetry, onSave, onLogout, userEmail, active, onOpenGuide, onOpenHistory, onOpenThemes }: InnerProps) {
+function SettingsInner({ goals, ready, loadError, onRetry, onSave, account, active, onOpenGuide, onOpenHistory, onOpenThemes }: InnerProps) {
   const close = useSheetClose();
   const [draft, setDraft] = useState<Goals | null>(null);
   const [saving, setSaving] = useState(false);
@@ -277,26 +278,26 @@ function SettingsInner({ goals, ready, loadError, onRetry, onSave, onLogout, use
           >
             Goal history
           </button>
-          <button
+          {account && <button
             type="button"
             className={`btn-ghost ${styles.navigationBtn}`}
             onClick={(event) => onOpenThemes(event.currentTarget)}
           >
             Themes
-          </button>
+          </button>}
         </div>
 
         <div className={styles.connectionSection}>
           <ConnectionCard onOpen={onOpenGuide} />
         </div>
 
-        <div className={styles.accountSection}>
+        {account && <div className={styles.accountSection}>
           <div className={`mono tiny caps ${styles.sectionLabel}`}>Account</div>
-          <AccountCard email={userEmail ?? 'you@example.com'} />
-          <button onClick={onLogout} className={`btn-ghost ${styles.logoutBtn}`}>
+          <AccountCard email={account.email} />
+          <button onClick={account.onLogout} className={`btn-ghost ${styles.logoutBtn}`}>
             Sign out
           </button>
-        </div>
+        </div>}
 
         <div className={styles.footer}>kcal. v1</div>
       </div>

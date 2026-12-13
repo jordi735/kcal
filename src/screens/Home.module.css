@@ -11,6 +11,13 @@
   border-top: 1px solid var(--border);
 }
 
+/* On a landscape phone the banner, week and dock can fill the screen.
+   Let the whole demo scroll so the log and actions both remain reachable. */
+@media (max-height: 500px) {
+  .withBanner { overflow-y: auto; }
+  .withBanner .list { flex: 1 0 auto; overflow: visible; }
+}
+
 .loading {
   padding: 60px 24px;
   text-align: center;
@@ -25,6 +32,16 @@
   align-items: center;
   gap: 12px;
   text-align: center;
+}
+
+/* Center the prompt in the space left between the demo header and totals. */
+@media (min-height: 501px) and (max-height: 680px) {
+  .withBanner .emptyBtn {
+    min-height: 100%;
+    padding-block: 0;
+    justify-content: center;
+    gap: 8px;
+  }
 }
 
 .plusIcon {
