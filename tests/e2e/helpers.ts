@@ -34,6 +34,28 @@ export async function tapBackdrop(page: Page) {
   await page.locator('.overlay').tap({ position: { x: 8, y: 8 } });
 }
 
+export async function swipe(page: Page, target: Locator, deltaY: number) {
+  // Use real touch input so the browser handles native overflow scrolling.
+  const box = await target.boundingBox();
+  if (box === null) throw new Error('Swipe target has no bounding box');
+  // Stay in the content gutter so an input cannot take over the gesture.
+  const x = box.x + 10;
+  const startY = box.y + box.height * (deltaY < 0 ? 0.75 : 0.3);
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: startY }] });
+    for (let step = 1; step <= 10; step++) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove', touchPoints: [{ x, y: startY + deltaY * step / 10 }],
+      });
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally {
+    await session.detach();
+  }
+}
+
 // FoodRow.tsx handles long-press via onContextMenu. Dispatching the
 // native event directly sidesteps every touch/mouse/timer question — no
 // pointer dance, no waitForTimeout, and it works identically on the Pixel 7

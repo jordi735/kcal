@@ -185,25 +185,8 @@
   margin-bottom: 30px;
 }
 
-.accountCard {
-  padding: 16px;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  margin-bottom: 10px;
-}
-
-.accountCardLabel {
-  color: var(--fg-dimmer);
-  margin-bottom: 4px;
-}
-
-.accountCardEmail {
-  color: var(--fg);
-  font-size: 14px;
-}
-
 .logoutBtn:global(.btn-ghost) {
+  margin-top: 10px;
   color: var(--danger);
   border-color: color-mix(in oklab, var(--danger) 30%, transparent);
 }

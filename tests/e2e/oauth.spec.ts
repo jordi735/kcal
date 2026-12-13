@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { requestSignInCode, submitSignInCode } from './auth-helpers';
-import { signInFresh } from './helpers';
+import { signInFresh, swipe } from './helpers';
 import { runServerFixture } from './server-fixture';
 import { beginOAuth, approveOAuth, consentCode, connectMcp, BrowserOAuth, clientForm, ORIGIN, RESOURCE, CALLBACK } from './oauth-helpers';
 
@@ -59,6 +59,8 @@ test('[J-194] OAuth connects public and confidential clients through email login
       await expect(page.getByText(email, { exact: true })).toBeVisible();
       await expect(page.getByText(oauth.clientMetadata.client_name!, { exact: true })).toBeVisible();
       await expect(page.locator('img')).toHaveCount(0);
+      await expect(page.getByText('Read', { exact: true })).toBeVisible();
+      await expect(page.getByText('Write', { exact: true })).toHaveCount(0);
       await expect(page.getByText('Your data cannot be changed through this connection.', { exact: true })).toBeVisible();
       await approveOAuth(page, oauth);
       expect(oauth.savedTokens?.scope).toBe('kcal:read');
@@ -122,6 +124,7 @@ test('[J-195] OAuth consent binds the browser, supports denial and preserves log
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('expired');
   await expect(page.getByRole('button', { name: 'Allow access', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Back to KCAL' })).toHaveAttribute('href', '/');
 });
 
 test('[J-196] OAuth rejects unsafe registrations, mismatched PKCE, callbacks and resources, and reused codes', async ({ page, request }) => {
@@ -273,6 +276,9 @@ test('[J-211] OAuth advertises both scopes and requires explicit read and write 
   for (const method of ['none', 'client_secret_post'] as const) {
     const oauth = await beginOAuth(page, new BrowserOAuth(method, WRITE_SCOPE));
     await expect(page.getByText('wants read and write access to your KCAL account.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Read', { exact: true })).toBeVisible();
+    await expect(page.getByText('Write', { exact: true })).toBeVisible();
+    await expect(page.getByText(new URL(CALLBACK).host, { exact: true })).toBeVisible();
     await expect(page.getByText('Add, edit, and delete food logs and saved foods.', { exact: true })).toBeVisible();
     await expect(page.getByText('Editing saved food nutrition updates past totals. Deleting a saved food also deletes its food logs.', { exact: true })).toBeVisible();
     await expect(page.getByText('Your data cannot be changed through this connection.', { exact: true })).toHaveCount(0);
@@ -289,6 +295,31 @@ test('[J-211] OAuth advertises both scopes and requires explicit read and write 
     expect((await request.post('/products', {
       headers: { Authorization: `Bearer ${oauth.savedTokens!.access_token}` }, data: {},
     })).status()).toBe(401);
+  }
+});
+
+test('[J-556] short screens can scroll to both OAuth decisions for read and write access', async ({ page, request }) => {
+  await signInFresh(page, request, 'oauth-scroll');
+  await page.setViewportSize({ width: 320, height: 568 });
+  const allow = page.getByRole('button', { name: 'Allow access', exact: true });
+  const deny = page.getByRole('button', { name: 'Deny', exact: true });
+
+  for (const decision of ['deny', 'allow']) {
+    const oauth = await beginOAuth(page, new BrowserOAuth('none', WRITE_SCOPE));
+    await expect(deny).toBeVisible();
+    // A locator tap would scroll even an overflow-hidden ancestor into position.
+    await swipe(page, page.locator('body'), -360);
+    await expect(deny).toBeInViewport({ ratio: 1 });
+    await expect(allow).toBeInViewport({ ratio: 1 });
+
+    if (decision === 'deny') {
+      await deny.tap();
+      await page.waitForURL((url) => url.pathname === '/oauth-callback');
+      expect(new URL(page.url()).searchParams.get('error')).toBe('access_denied');
+    } else {
+      await approveOAuth(page, oauth);
+      expect(oauth.savedTokens?.scope).toBe(WRITE_SCOPE);
+    }
   }
 });
 

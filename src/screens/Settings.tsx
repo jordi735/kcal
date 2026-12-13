@@ -4,6 +4,7 @@ import type { Goals, GoalHistoryItem } from '../types';
 import { caloriesFromMacros, MACRO_KEYS, MACRO_META, type MacroKey } from '../macros';
 import { cssVars } from '../styles';
 import { Sheet, useSheetClose } from '../components/Sheet';
+import { AccountCard } from '../components/AccountCard';
 import { ChatGPTConnectCard, ChatGPTGuide } from '../components/ChatGPTGuide';
 import { MacroBreakdown } from '../components/MacroBreakdown';
 import { useSheetSubview } from '../hooks/useSheetSubview';
@@ -291,12 +292,7 @@ function SettingsInner({ goals, ready, loadError, onRetry, onSave, onLogout, use
 
         <div className={styles.accountSection}>
           <div className={`mono tiny caps ${styles.sectionLabel}`}>Account</div>
-          <div className={styles.accountCard}>
-            <div className={`mono tiny caps ${styles.accountCardLabel}`}>Signed in as</div>
-            <div className={`mono ${styles.accountCardEmail}`}>
-              {userEmail ?? 'you@example.com'}
-            </div>
-          </div>
+          <AccountCard email={userEmail ?? 'you@example.com'} />
           <button onClick={onLogout} className={`btn-ghost ${styles.logoutBtn}`}>
             Sign out
           </button>

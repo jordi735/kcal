@@ -1,0 +1,22 @@
+.icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 18px;
+  border-radius: 16px;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.intro h1 {
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  margin: 0 0 12px;
+  max-width: 320px;
+}
+
+.intro h1:focus { outline: none; }
+.intro p { color: var(--fg-dim); font-size: 14px; line-height: 1.65; }
+.intro strong { color: var(--fg); font-weight: 600; }

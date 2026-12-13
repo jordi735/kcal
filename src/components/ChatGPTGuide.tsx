@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { ConnectionIntro } from './ConnectionIntro';
 import { ArrowLeftIcon, ArrowRightIcon, SparklesIcon } from './Icon';
 import styles from './ChatGPTGuide.module.css';
 
@@ -49,12 +50,11 @@ export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
         <span className={`mono tiny caps ${styles.eyebrow}`}>Connection guide</span>
       </div>
       <div data-sheet-scroll className={`no-scroll ${styles.content}`}>
-        <div className={styles.intro}>
-          <div className={styles.heroIcon}><SparklesIcon size={26} /></div>
+        <ConnectionIntro>
           <h1 ref={heading} tabIndex={-1}>Connect KCAL to ChatGPT</h1>
           <p>Use photos to add foods, log your meals, and ask about your macros — right in ChatGPT.</p>
           <span className={`mono tiny ${styles.desktopNote}`}>Set up in a web browser on a PC or Mac</span>
-        </div>
+        </ConnectionIntro>
 
         <ol className={styles.steps}>
           <li>

@@ -1,0 +1,17 @@
+.card {
+  padding: 16px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.label {
+  color: var(--fg-dimmer);
+  margin-bottom: 4px;
+}
+
+.email {
+  color: var(--fg);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}

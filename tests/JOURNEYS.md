@@ -300,6 +300,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-209 · MCP write validation rejects malformed and unsupported inputs without mutation
 - J-210 · MCP product deletion cascades through owned history and cleans groups while preserving adopted copies
 - J-211 · OAuth advertises both scopes and requires explicit read and write consent
+- J-556 · On short screens, a touch scroll brings both OAuth decisions into full view for read and write access, and either decision works
 - J-212 · OAuth reconnects legacy clients for write without upgrading old or omitted-scope grants
 - J-213 · OAuth refresh preserves or narrows scope without restoring write permissions
 - J-214 · OAuth scope migration preserves legacy requests grants and tokens as read-only

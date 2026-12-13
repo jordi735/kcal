@@ -1,7 +1,7 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { Product } from '../../shared/types';
 import type { Goals } from '../../src/types';
-import { fillNutField, settledSheetTop, signInFresh, tapBackdrop } from './helpers';
+import { fillNutField, settledSheetTop, signInFresh, swipe, tapBackdrop } from './helpers';
 
 const MCP_URL = 'https://usekcal.com/mcp';
 const CHATGPT_URL = 'https://chatgpt.com/';
@@ -200,29 +200,6 @@ test('[J-266] clipboard denial keeps the guide usable and exposes manual copying
   await backFromGuide(page);
   await expect(page.getByPlaceholder('e.g. Peanut Butter')).toBeVisible();
 });
-
-async function swipe(page: Page, target: Locator, deltaY: number) {
-  // Actual touch input exercises native overflow scrolling as well as the
-  // Sheet's touch-only scroll-vs-dismiss arbitration.
-  const box = await target.boundingBox();
-  if (box === null) throw new Error('Swipe target has no bounding box');
-  // Stay in the content gutter so an input cannot take over the gesture.
-  const x = box.x + 10;
-  const startY = box.y + box.height * (deltaY < 0 ? 0.75 : 0.3);
-  const session = await page.context().newCDPSession(page);
-  try {
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: startY }] });
-    for (let step = 1; step <= 10; step++) {
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchMove', touchPoints: [{ x, y: startY + deltaY * step / 10 }],
-      });
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-    }
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  } finally {
-    await session.detach();
-  }
-}
 
 test('[J-267] mobile guide scrolling takes priority over dismissal until the scroll is at the top', async ({ page, request }) => {
   await signInFresh(page, request, 'guide-scroll');
