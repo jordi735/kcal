@@ -5,7 +5,7 @@ import { caloriesFromMacros, MACRO_KEYS, MACRO_META, type MacroKey } from '../ma
 import { cssVars } from '../styles';
 import { Sheet, useSheetClose } from '../components/Sheet';
 import { AccountCard } from '../components/AccountCard';
-import { ChatGPTConnectCard, ChatGPTGuide } from '../components/ChatGPTGuide';
+import { ConnectionCard, ConnectionGuide } from '../components/ConnectionGuide';
 import { MacroBreakdown } from '../components/MacroBreakdown';
 import { useSheetSubview } from '../hooks/useSheetSubview';
 import { useTheme } from '../hooks/useTheme';
@@ -37,7 +37,7 @@ export function Settings(props: SettingsProps) {
       <div className={styles.pane} hidden={!active}>
         <SettingsInner {...props} active={active} onOpenGuide={guide.open} onOpenHistory={history.open} onOpenThemes={themes.open} />
       </div>
-      {guide.isOpen && <ChatGPTGuide onBack={guide.close} />}
+      {guide.isOpen && <ConnectionGuide onBack={guide.close} />}
       {history.isOpen && <GoalHistory history={props.goalHistory} onBack={history.close} />}
       {themes.isOpen && <ThemePicker onBack={themes.close} />}
     </Sheet>
@@ -287,7 +287,7 @@ function SettingsInner({ goals, ready, loadError, onRetry, onSave, onLogout, use
         </div>
 
         <div className={styles.connectionSection}>
-          <ChatGPTConnectCard onOpen={onOpenGuide} />
+          <ConnectionCard onOpen={onOpenGuide} />
         </div>
 
         <div className={styles.accountSection}>

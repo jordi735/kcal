@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, type SessionScope } from '../api';
-import type { OAuthConsent, OAuthDecision } from '../types';
+import type { OAuthApproval, OAuthConsent, OAuthDecision } from '../types';
 import { AccountCard } from '../components/AccountCard';
 import { ConnectionIntro } from '../components/ConnectionIntro';
 import { ArrowLeftIcon, ArrowRightIcon } from '../components/Icon';
@@ -10,7 +10,7 @@ export function OAuthConnect({ request, session }: { request: string; session: S
   const scope = useRef(session).current;
   const [consent, setConsent] = useState<OAuthConsent | null>(null);
   const [error, setError] = useState('');
-  const [pending, setPending] = useState<'allow' | 'deny' | null>(null);
+  const [pending, setPending] = useState<OAuthApproval | null>(null);
   const canWrite = consent?.scopes.includes('kcal:write') === true;
 
   useEffect(() => {
@@ -23,13 +23,13 @@ export function OAuthConnect({ request, session }: { request: string; session: S
     return () => { cancelled = true; };
   }, [request, scope]);
 
-  const decide = async (decision: 'allow' | 'deny') => {
-    if (pending) return;
-    setPending(decision);
+  const decide = async (allow: OAuthApproval) => {
+    if (pending !== null) return;
+    setPending(allow);
     setError('');
     try {
       const result = await api<OAuthDecision>('/oauth/consent', {
-        method: 'POST', body: { request, allow: decision === 'allow' }, session: scope,
+        method: 'POST', body: { request, allow }, session: scope,
       });
       window.location.assign(result.redirect_url);
     } catch (err) {
@@ -74,11 +74,16 @@ export function OAuthConnect({ request, session }: { request: string; session: S
         {error && <p role="alert" className={styles.error}>{error}</p>}
         {consent ? (
           <div className={styles.actions}>
-            <button className="btn-primary" disabled={pending !== null} onClick={() => void decide('allow')}>
-              {pending === 'allow' ? 'Connecting…' : <>Allow access <ArrowRightIcon /></>}
+            <button className="btn-primary" disabled={pending !== null} onClick={() => void decide(true)}>
+              {pending === true ? 'Connecting…' : <>{canWrite ? 'Allow read and write' : 'Allow access'} <ArrowRightIcon /></>}
             </button>
-            <button className="btn-secondary" disabled={pending !== null} onClick={() => void decide('deny')}>
-              {pending === 'deny' ? 'Denying…' : 'Deny'}
+            {canWrite && (
+              <button className="btn-secondary" disabled={pending !== null} onClick={() => void decide('read')}>
+                {pending === 'read' ? 'Connecting…' : 'Allow read access only'}
+              </button>
+            )}
+            <button className={canWrite ? 'btn-ghost' : 'btn-secondary'} disabled={pending !== null} onClick={() => void decide(false)}>
+              {pending === false ? 'Denying…' : 'Deny'}
             </button>
           </div>
         ) : error && (

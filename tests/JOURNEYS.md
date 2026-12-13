@@ -309,8 +309,9 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-208 · MCP writes reject foreign and missing products and entries without mutation
 - J-209 · MCP write validation rejects malformed and unsupported inputs without mutation
 - J-210 · MCP product deletion cascades through owned history and cleans groups while preserving adopted copies
-- J-211 · OAuth advertises both scopes and requires explicit read and write consent
-- J-556 · On short screens, a touch scroll brings both OAuth decisions into full view for read and write access, and either decision works
+- J-211 · OAuth clients discover both scopes from the initial challenge and resource metadata, then request explicit read and write consent
+- J-566 · Choosing read-only access limits a broader request through approval, code exchange and refresh
+- J-556 · On short screens, a touch scroll brings the OAuth actions into full view for read and write access, and approval and denial work
 - J-212 · OAuth reconnects legacy clients for write without upgrading old or omitted-scope grants
 - J-213 · OAuth refresh preserves or narrows scope without restoring write permissions
 - J-214 · OAuth scope migration preserves legacy requests grants and tokens as read-only
@@ -345,16 +346,19 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-552 · A group checkmark change overlapping a refresh reconciles only the group's day and preserves totals
 - J-553 · Ungrouping during a refresh reconciles only the group's day, preserving individual entries and totals
 
-# 18. ChatGPT connection guide
+# 18. ChatGPT and Claude connection guide
 
 - J-262 · Opening and returning from the guide preserves a new product's raw metadata, unit, incomplete nutrition and protein checkbox. Completed values save correctly
 - J-263 · Opening and returning from the guide preserves a temporary product's raw metadata, unit, incomplete nutrition and protein checkbox. The saved product remains temporary
 - J-264 · Settings goals survive guide navigation, persist on Save and remain unchanged on Cancel
-- J-265 · The guide copies the production MCP URL and opens ChatGPT and official setup documentation in new tabs
+- J-265 · The guide copies the production MCP URL and opens ChatGPT Plugins, help and prefilled Claude setup in new tabs
 - J-266 · Clipboard denial shows a manual-copy fallback and leaves the server URL available
 - J-267 · The guide scrolls on mobile, a downward touch while scrolled does not dismiss, and a downward touch at the top closes the whole sheet
 - J-268 · Backdrop dismissal closes the guide and its underlying product form together
 - J-269 · Keyboard navigation opens the guide, reaches its visible controls, and returns focus to the originating button on desktop
+- J-567 · Visitors can open a provider from the FAQ and share a public guide, copy scopes and try a first message
+- J-568 · The selected guide stays available across OAuth sign-in in another tab and opens directly for signed-in users
+- J-569 · Illustrated demos advance automatically, respect changes to reduced motion, allow stepping and replay, and reset on provider switches
 
 # 19. MCP v4, product discovery, and dated goals
 

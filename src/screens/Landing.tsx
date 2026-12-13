@@ -1,11 +1,11 @@
-import type { ComponentChildren, RefObject } from 'preact';
-import { useId, useImperativeHandle, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ArrowRightIcon, CalendarDaysIcon, CheckCircleIcon, PlayIcon, PlusIcon } from '../components/Icon';
 import claude from '../assets/claude-color.svg';
 import openai from '../assets/openai.svg';
 import lunches from '../assets/meal-prep.webp';
 import { ChatExamples, mealPrep } from '../components/ChatExamples';
-import { McpServerUrl } from '../components/ChatGPTGuide';
+import { ConnectionSteps, guidePath, type ChatApp } from '../components/ConnectionGuide';
 import { TrackerDemo } from '../components/TrackerDemo';
 import styles from './Landing.module.css';
 
@@ -43,27 +43,13 @@ function jumpTo(section: HTMLElement | null) {
   section?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'instant' });
 }
 
-type RevealQuestion = RefObject<(() => void) | null>;
-
-function Question({ title, reveal, children }: {
-  title: string;
-  reveal?: RevealQuestion;
-  children: ComponentChildren;
-}) {
+function Question({ title, children }: { title: string; children: ComponentChildren }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
-
-  // The setup shortcut always opens the answer. Its heading stays put as the body grows.
-  useImperativeHandle(reveal, () => () => {
-    setOpen(true);
-    jumpTo(button.current);
-  }, []);
-
   return (
     <div className={styles.question}>
       <h3>
-        <button ref={button} aria-controls={id} aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        <button aria-controls={id} aria-expanded={open} onClick={() => setOpen(value => !value)}>
           {title}<PlusIcon />
         </button>
       </h3>
@@ -74,7 +60,7 @@ function Question({ title, reveal, children }: {
   );
 }
 
-function Questions({ setup }: { setup: RevealQuestion }) {
+function Questions({ setup }: { setup: (app: ChatApp) => void }) {
   return (
     <div className={styles.questions}>
       <Question title="Is KCAL really free?">
@@ -83,17 +69,11 @@ function Questions({ setup }: { setup: RevealQuestion }) {
       <Question title="Do I need a chat app?">
         <p>No. You can log meals, scan barcodes, set your own goals and track your weight in KCAL. Connect a chat app whenever you like.</p>
       </Question>
-      <Question title="How do I connect ChatGPT or Claude?" reveal={setup}>
+      <Question title="How do I connect ChatGPT or Claude?">
         <p>
-          Add KCAL as a custom MCP server in{' '}
-          <a href="https://developers.openai.com/api/docs/guides/custom-mcp-server" target="_blank" rel="noopener noreferrer">ChatGPT</a> or{' '}
-          <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp" target="_blank" rel="noopener noreferrer">Claude</a> using this URL.
-        </p>
-        <div className={styles.server}><McpServerUrl /></div>
-        <p>
-          Choose OAuth and automatic registration, then sign in to KCAL.
-          Read access is enough for charts. To log meals, check that the connection requests both read and write access.
-          If asked for scopes, enter <code>kcal:read kcal:write</code>.
+          Choose <button onClick={() => setup('chatgpt')}>ChatGPT</button> or{' '}
+          <button onClick={() => setup('claude')}>Claude</button> for step-by-step instructions.
+          You can sign in to KCAL during setup.
         </p>
       </Question>
       <Question title="What can my chat app change?">
@@ -117,14 +97,45 @@ function Questions({ setup }: { setup: RevealQuestion }) {
   );
 }
 
-export function Landing({ children }: { children: ComponentChildren }) {
+export function ConnectionPage({ initialApp }: { initialApp: ChatApp }) {
+  const [app, setApp] = useState(initialApp);
+
+  // A sign-in in another tab can bring us here from an inline guide at /.
+  useLayoutEffect(() => {
+    history.replaceState(null, '', guidePath(app));
+  }, [app]);
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <Wordmark />
+        <a className={styles.signIn} href="/">Open KCAL <ArrowRightIcon /></a>
+      </header>
+      <main className={styles.standalone}>
+        <div className={styles.guide}><ConnectionSteps placement="standalone" app={app} onChange={setApp} /></div>
+      </main>
+    </div>
+  );
+}
+
+export function Landing({ children, guide, onGuide }: {
+  children: ComponentChildren;
+  guide: ChatApp | null;
+  onGuide: (app: ChatApp | null) => void;
+}) {
   const top = useRef<HTMLElement>(null);
   const examples = useRef<HTMLElement>(null);
   const tracker = useRef<HTMLElement>(null);
   const faq = useRef<HTMLElement>(null);
-  const setup = useRef<(() => void) | null>(null);
+  const setup = useRef<HTMLDivElement>(null);
+  const guideId = useId();
   const signIn = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+
+  function showGuide(app: ChatApp) {
+    onGuide(app);
+    requestAnimationFrame(() => jumpTo(setup.current));
+  }
 
   function start() {
     // The form stays mounted so returning here can resume an in-progress code.
@@ -189,10 +200,17 @@ export function Landing({ children }: { children: ComponentChildren }) {
             <div className={styles.sectionTitle}>
               <p className={styles.kicker}>Example chats</p>
               <h2 id="chat-heading">What can I ask?</h2>
-              <p>Connect KCAL to ChatGPT or Claude through MCP. You weigh the portions. Your chat app does the math and updates your log.</p>
+              <p>Connect KCAL to ChatGPT or Claude. You weigh the portions. Your chat app does the math and updates your log.</p>
             </div>
             <ChatExamples />
-            <button className={styles.setup} onClick={() => setup.current?.()}>How to connect KCAL <ArrowRightIcon /></button>
+            <button className={styles.setup} aria-controls={guideId} aria-expanded={guide !== null}
+              onClick={() => guide === null ? showGuide('chatgpt') : onGuide(null)}>
+              {guide === null ? 'How to connect KCAL' : 'Hide connection guide'} <ArrowRightIcon />
+            </button>
+            <div id={guideId} ref={setup} hidden={guide === null} tabIndex={-1}
+              className={styles.guide} role="region" aria-label="Connection guide">
+              {guide !== null && <ConnectionSteps placement="inline" app={guide} onChange={onGuide} />}
+            </div>
           </div>
         </section>
 
@@ -208,7 +226,7 @@ export function Landing({ children }: { children: ComponentChildren }) {
 
         <section ref={faq} tabIndex={-1} className={styles.faq} aria-labelledby="faq-heading">
           <h2 id="faq-heading">FAQ</h2>
-          <Questions setup={setup} />
+          <Questions setup={showGuide} />
         </section>
 
         <section className={styles.join} ref={signIn} aria-labelledby="join-heading">

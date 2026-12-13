@@ -1,4 +1,4 @@
-// NewProductForm — manual product entry with barcode scanning and ChatGPT setup.
+// NewProductForm — manual product entry with barcode scanning and chat setup.
 
 import { useId, useState } from 'preact/hooks';
 import { MAX_PRODUCT_BARCODE_LENGTH } from '../../shared/constraints';
@@ -7,7 +7,7 @@ import { caloriesFromMacros, MACRO_KEYS, MACRO_META, type MacroKey } from '../ma
 import { cssVars } from '../styles';
 import { Sheet, useSheetClose } from '../components/Sheet';
 import { ClearableField } from '../components/ClearableField';
-import { ChatGPTConnectCard, ChatGPTGuide } from '../components/ChatGPTGuide';
+import { ConnectionCard, ConnectionGuide } from '../components/ConnectionGuide';
 import { useSheetSubview } from '../hooks/useSheetSubview';
 import { ArrowRightIcon, BarcodeIcon, ExclamationTriangleIcon, TrashIcon } from '../components/Icon';
 import styles from './NewProductForm.module.css';
@@ -94,7 +94,7 @@ export function NewProductForm(props: NewProductFormProps) {
       <div className={styles.pane} hidden={guide.isOpen}>
         <NewProductFormInner {...props} active={!guide.isOpen} onOpenGuide={guide.open} />
       </div>
-      {guide.isOpen && <ChatGPTGuide onBack={guide.close} />}
+      {guide.isOpen && <ConnectionGuide onBack={guide.close} />}
     </Sheet>
   );
 }
@@ -203,7 +203,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
       </div>
 
       <div data-sheet-scroll={active ? '' : undefined} className={`no-scroll ${styles.scroll}`}>
-        {!isEdit && <ChatGPTConnectCard onOpen={onOpenGuide} />}
+        {!isEdit && <ConnectionCard onOpen={onOpenGuide} />}
 
         <div className="field">
           <label for={nameId} className="field-label">Name *</label>

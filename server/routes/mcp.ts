@@ -5,7 +5,7 @@ import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middlew
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { env } from '../env.js';
-import { MCP_RESOURCE, MCP_SCOPE, oauthProvider } from '../oauth.js';
+import { MCP_RESOURCE, oauthProvider } from '../oauth.js';
 import { log } from '../log.js';
 import { createServer } from '../mcp/server.js';
 
@@ -25,8 +25,11 @@ mcpRouter.use((req, res, next) => {
   next();
 });
 
+// The SDK also puts requiredScopes into the 401 challenge. Clients prefer that
+// hint over resource metadata, so let them discover both scopes there and
+// enforce the minimum read permission in verifyAccessToken instead.
 mcpRouter.use(requireBearerAuth({
-  verifier: oauthProvider, requiredScopes: [MCP_SCOPE],
+  verifier: oauthProvider,
   ...(env.PUBLIC_ORIGIN ? { expectedResource: new URL(MCP_RESOURCE) } : {}),
   resourceMetadataUrl: `${env.PUBLIC_ORIGIN}/.well-known/oauth-protected-resource/mcp`,
 }));

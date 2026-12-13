@@ -37,8 +37,10 @@ export class BrowserOAuth implements OAuthClientProvider {
   codeVerifier() { return this.verifier; }
 }
 
-export async function beginOAuth(page: Page, oauth = new BrowserOAuth()) {
-  expect(await auth(oauth, { serverUrl: RESOURCE, scope: oauth.requestedScope })).toBe('REDIRECT');
+export async function beginOAuth(page: Page, oauth = new BrowserOAuth(),
+  challenge?: { scope?: string; resourceMetadataUrl?: URL }) {
+  const options = challenge ?? { scope: oauth.requestedScope };
+  expect(await auth(oauth, { serverUrl: RESOURCE, ...options })).toBe('REDIRECT');
   await page.route(`${CALLBACK}?**`, (route) => route.fulfill({ contentType: 'text/html', body: 'Connected' }));
   await page.goto(oauth.authorizationUrl!.href);
   return oauth;
@@ -46,7 +48,7 @@ export async function beginOAuth(page: Page, oauth = new BrowserOAuth()) {
 
 export async function consentCode(page: Page, oauth: BrowserOAuth) {
   await expect(page.getByRole('heading', { name: 'Connect to KCAL' })).toBeVisible();
-  await page.getByRole('button', { name: 'Allow access', exact: true }).tap();
+  await page.getByRole('button', { name: /^Allow (access|read and write)$/ }).tap();
   await page.waitForURL((url) => url.pathname === '/oauth-callback');
   const callback = new URL(page.url());
   expect(callback.searchParams.get('state')).toBe(oauth.stateValue);

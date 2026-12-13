@@ -1,5 +1,6 @@
 import { E2E_DATABASE_PATH } from './test-config';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { extractWWWAuthenticateParams } from '@modelcontextprotocol/sdk/client/auth.js';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -271,12 +272,18 @@ test('[J-198] OAuth clients and hashed credentials survive a backend restart', a
 
 test('[J-211] OAuth advertises both scopes and requires explicit read and write consent', async ({ page, request }) => {
   await signInFresh(page, request, 'oauth-write-consent');
+  // Claude and other discovery clients prefer the initial challenge's scope over metadata.
+  const challenge = await request.post('/mcp');
+  expect(challenge.status()).toBe(401);
+  const params = extractWWWAuthenticateParams(new Response(null, { headers: challenge.headers() }));
+  expect(params.resourceMetadataUrl?.href).toBe(`${ORIGIN}/.well-known/oauth-protected-resource/mcp`);
   const metadata = await (await request.get('/.well-known/oauth-authorization-server')).json();
   const resource = await (await request.get('/.well-known/oauth-protected-resource/mcp')).json();
   expect(metadata.scopes_supported).toEqual(['kcal:read', 'kcal:write']);
   expect(resource.scopes_supported).toEqual(['kcal:read', 'kcal:write']);
   for (const method of ['none', 'client_secret_post'] as const) {
-    const oauth = await beginOAuth(page, new BrowserOAuth(method, WRITE_SCOPE));
+    const oauth = await beginOAuth(page, new BrowserOAuth(method), params);
+    expect(oauth.authorizationUrl?.searchParams.get('scope')).toBe(WRITE_SCOPE);
     await expect(page.getByText('wants read and write access to your KCAL account.', { exact: false })).toBeVisible();
     await expect(page.getByText('Read', { exact: true })).toBeVisible();
     await expect(page.getByText('Write', { exact: true })).toBeVisible();
@@ -303,7 +310,7 @@ test('[J-211] OAuth advertises both scopes and requires explicit read and write 
 test('[J-556] short screens can scroll to both OAuth decisions for read and write access', async ({ page, request }) => {
   await signInFresh(page, request, 'oauth-scroll');
   await page.setViewportSize({ width: 320, height: 568 });
-  const allow = page.getByRole('button', { name: 'Allow access', exact: true });
+  const allow = page.getByRole('button', { name: 'Allow read and write', exact: true });
   const deny = page.getByRole('button', { name: 'Deny', exact: true });
 
   for (const decision of ['deny', 'allow']) {
@@ -312,6 +319,7 @@ test('[J-556] short screens can scroll to both OAuth decisions for read and writ
     // A locator tap would scroll even an overflow-hidden ancestor into position.
     await swipe(page, page.locator('body'), -360);
     await expect(deny).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Allow read access only', exact: true })).toBeInViewport({ ratio: 1 });
     await expect(allow).toBeInViewport({ ratio: 1 });
 
     if (decision === 'deny') {

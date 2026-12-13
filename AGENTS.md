@@ -117,7 +117,7 @@ allow dependency scripts or silently discard the lockfile.
   so a delayed save cannot reopen an editor the user is dismissing.
   Restore the shared backdrop on every incoming Sheet, including a direct
   return to the parent after Cancel.
-- The shared `ChatGPTGuide` and connection card are available from New Product,
+- The shared `ConnectionGuide` and connection card are available from New Product,
   Add Temp, and Settings. Show the guide as a local Sheet subview; keep forms
   mounted but hidden to preserve drafts, and give only the visible pane the
   `data-sheet-scroll` attribute. Back restores the form; dismissal closes the Sheet.

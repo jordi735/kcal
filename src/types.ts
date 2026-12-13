@@ -19,6 +19,7 @@ export type {
   WeightInput,
   WeightEntry,
   OAuthConsent,
+  OAuthApproval,
   OAuthDecision,
   McpDayResult,
   McpMealsResult,

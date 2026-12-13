@@ -21,6 +21,8 @@ test('[J-558] Get started and Sign in return visitors to the same email-code for
   await requestSignInCode(page, email, 'tap');
   const code = page.getByLabel('6-digit sign-in code');
   await code.fill('12');
+  await page.getByRole('button', { name: 'How to connect KCAL' }).tap();
+  await expect(page.getByRole('region', { name: 'Connection guide' })).toBeFocused();
   // In landscape the code field sits below the top of the sign-in section.
   await page.setViewportSize({ width: 568, height: 320 });
   await page.getByRole('button', { name: 'Back to top' }).tap();
@@ -65,7 +67,10 @@ test('[J-559] chat examples and connector details are usable before sign-in on a
   await expect.poll(() => bottle.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByText('Saved the sauce to your library and logged 120 g for today. That’s 78 kcal.')).toBeVisible();
   await page.getByRole('button', { name: 'How to connect KCAL' }).tap();
-  await expect(page.getByRole('button', { name: 'How do I connect ChatGPT or Claude?' })).toBeFocused();
+  const guide = examples.getByRole('region', { name: 'Connection guide' });
+  await expect(guide).toBeFocused();
+  await expect(guide.getByText('On a computer, open', { exact: true })).toBeVisible();
+  await expect(guide.getByRole('link', { name: 'chatgpt.com/plugins' })).toHaveAttribute('href', 'https://chatgpt.com/plugins');
   const server = page.getByRole('textbox', { name: 'Server URL' });
   await expect(server).toBeInViewport();
   await expect(server).toHaveValue('https://usekcal.com/mcp');
@@ -105,11 +110,11 @@ test('[J-562] FAQ answers expand and collapse smoothly and skip hidden controls 
   await setup.press('Enter');
   await expect(setup).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Tab');
-  await expect(faq.getByRole('link', { name: 'ChatGPT' })).toBeFocused();
+  await expect(faq.getByRole('button', { name: 'ChatGPT', exact: true })).toBeFocused();
   await setup.press('Space');
   await page.keyboard.press('Tab');
   await expect(faq.getByRole('button', { name: 'What can my chat app change?' })).toBeFocused();
-  await expect(faq.getByRole('textbox', { name: 'Server URL' })).toHaveCount(0);
+  await expect(faq.getByRole('button', { name: 'Claude', exact: true })).toHaveCount(0);
 });
 
 test('[J-563] reduced motion shows the complete chat and FAQ without a delayed reveal', async ({ page }) => {
@@ -121,7 +126,9 @@ test('[J-563] reduced motion shows the complete chat and FAQ without a delayed r
   expect(await chat.evaluate(region => region.getAnimations({ subtree: true }).length)).toBe(0);
   await page.getByRole('button', { name: 'How to connect KCAL' }).tap();
   const faq = page.getByRole('region', { name: 'FAQ' });
-  await expect(faq.getByRole('textbox', { name: 'Server URL' })).toBeInViewport();
+  await expect(page.getByRole('textbox', { name: 'Server URL' })).toBeInViewport();
+  await faq.getByRole('button', { name: 'How do I connect ChatGPT or Claude?' }).tap();
+  await expect(faq.getByRole('button', { name: 'Claude', exact: true })).toBeVisible();
   expect(await faq.evaluate(region => region.getAnimations({ subtree: true }).length)).toBe(0);
 
   // Hold a transition open to verify a live preference change cancels it.

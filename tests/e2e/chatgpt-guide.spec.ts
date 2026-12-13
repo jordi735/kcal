@@ -4,9 +4,12 @@ import type { Goals } from '../../src/types';
 import { fillNutField, settledSheetTop, signInFresh, swipe, tapBackdrop } from './helpers';
 
 const MCP_URL = 'https://usekcal.com/mcp';
-const CHATGPT_URL = 'https://chatgpt.com/';
+const CHATGPT_URL = 'https://chatgpt.com/plugins';
+const CLAUDE_URL = 'https://claude.ai/customize/connectors?modal=add-custom-connector'
+  + '&connectorName=KCAL&connectorUrl=https%3A%2F%2Fusekcal.com%2Fmcp';
 const DOCS_URL = 'https://developers.openai.com/api/docs/guides/custom-mcp-server';
-const GUIDE_TITLE = 'Connect KCAL to ChatGPT';
+const CARD_TITLE = 'Connect ChatGPT or Claude';
+const GUIDE_TITLE = 'Connect KCAL';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -27,7 +30,7 @@ async function openProduct(page: Page, temporary = false) {
 }
 
 async function openGuide(page: Page) {
-  await page.locator('.sheet').getByRole('button', { name: 'Connect to ChatGPT', exact: true }).tap();
+  await page.locator('.sheet').getByRole('button', { name: CARD_TITLE, exact: true }).tap();
   await expect(page.locator('.sheet').getByRole('heading', { name: GUIDE_TITLE, level: 1 })).toBeVisible();
   await expect(page.locator('.sheet')).toHaveCount(1);
   await expect(page.locator('.sheet [data-sheet-scroll]')).toHaveCount(1);
@@ -68,6 +71,10 @@ for (const [id, temporary] of [['J-262', false], ['J-263', true]] as const) {
     for (const complete of [true, false]) {
       if (!complete) await fillNutField(page, 'Fat', '');
       await openGuide(page);
+      if (!complete) {
+        await sheet.getByRole('button', { name: 'Claude', exact: true }).tap();
+        await expect(sheet.getByRole('link', { name: 'Set up in Claude' })).toBeVisible();
+      }
       await expect(fields.name).toBeHidden();
       // Preserve the mounted input, not merely a reconstructed draft: an
       // all-or-nothing per100 snapshot loses the other three partial values.
@@ -145,7 +152,7 @@ test('[J-264] Settings retains unsaved goals through the guide and respects Save
   for (const [index, value] of values.entries()) await expect(inputs.nth(index)).toHaveValue(value);
 });
 
-test('[J-265] the guide copies the MCP URL and opens ChatGPT and official instructions', async ({ page, request, context }) => {
+test('[J-265] the guide copies the MCP URL and opens ChatGPT Plugins, help and prefilled Claude setup', async ({ page, request, context }) => {
   const copied: string[] = [];
   await page.exposeFunction('__recordGuideCopy', (value: string) => { copied.push(value); });
   await page.addInitScript(() => {
@@ -167,18 +174,31 @@ test('[J-265] the guide copies the MCP URL and opens ChatGPT and official instru
 
   // Local responses test the actual new-tab actions without depending on
   // either external website being available during an application test.
-  for (const url of [CHATGPT_URL, DOCS_URL]) {
-    await context.route(url, (route) => route.fulfill({ contentType: 'text/html', body: '<p>Setup destination</p>' }));
+  async function checkDestination(url: string) {
+    await context.route(target => target.href === url, (route) => route.fulfill({ contentType: 'text/html', body: '<p>Setup destination</p>' }));
     const link = sheet.locator(`a[href="${url}"]`);
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', /noopener/);
-    if (url === CHATGPT_URL) await expect(link).toHaveAccessibleName('Open ChatGPT');
+    await expect(link).toHaveAttribute('rel', /noreferrer/);
+    if (url === CHATGPT_URL) await expect(link).toHaveAccessibleName(/^(Open ChatGPT Plugins|chatgpt\.com\/plugins)$/);
+    if (url === CLAUDE_URL) await expect(link).toHaveAccessibleName('Set up in Claude');
     const opened = page.waitForEvent('popup');
     await link.tap();
     const popup = await opened;
     await expect(popup).toHaveURL(url);
     await popup.close();
   }
+  await checkDestination(CHATGPT_URL);
+  await expect(sheet.locator(`a[href="${DOCS_URL}"]`)).toBeHidden();
+  await sheet.getByText('Need help with ChatGPT?', { exact: true }).tap();
+  await checkDestination(DOCS_URL);
+
+  await sheet.getByRole('button', { name: 'Claude', exact: true }).tap();
+  await expect(sheet.getByRole('link', { name: 'Set up in Claude' })).toBeVisible();
+  await expect(sheet.getByRole('textbox', { name: 'Server URL' })).toHaveCount(0);
+  await checkDestination(CLAUDE_URL);
+  await sheet.getByText('Need help with Claude?', { exact: true }).tap();
+  await expect(sheet.getByRole('textbox', { name: 'Server URL', exact: true })).toHaveValue(MCP_URL);
   await expect(sheet.getByRole('heading', { name: GUIDE_TITLE })).toBeVisible();
 });
 
@@ -203,6 +223,7 @@ test('[J-266] clipboard denial keeps the guide usable and exposes manual copying
 
 test('[J-267] mobile guide scrolling takes priority over dismissal until the scroll is at the top', async ({ page, request }) => {
   await signInFresh(page, request, 'guide-scroll');
+  await page.setViewportSize({ width: 320, height: 568 });
   await openProduct(page);
   await openGuide(page);
   const sheet = page.locator('.sheet');
@@ -242,14 +263,25 @@ test.describe('desktop keyboard', () => {
     await signInFresh(page, request, 'guide-keyboard');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const sheet = page.locator('.sheet');
-    const entry = sheet.getByRole('button', { name: 'Connect to ChatGPT', exact: true });
+    const entry = sheet.getByRole('button', { name: CARD_TITLE, exact: true });
     await entry.focus();
     await page.keyboard.press('Enter');
     const heading = sheet.getByRole('heading', { name: GUIDE_TITLE, level: 1 });
     await expect(heading).toBeFocused();
     await expect(sheet.getByRole('spinbutton')).toHaveCount(0);
     await page.keyboard.press('Tab');
-    await expect(sheet.getByRole('button', { name: 'Copy URL', exact: true })).toBeFocused();
+    const chatgpt = sheet.getByRole('button', { name: 'ChatGPT', exact: true });
+    const claude = sheet.getByRole('button', { name: 'Claude', exact: true });
+    await expect(chatgpt).toBeFocused();
+    await expect(chatgpt).toHaveAttribute('aria-pressed', 'true');
+    await expect(sheet.getByRole('link', { name: 'Open ChatGPT Plugins' })).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(claude).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(claude).toHaveAttribute('aria-pressed', 'true');
+    await expect(chatgpt).toHaveAttribute('aria-pressed', 'false');
+    await expect(sheet.getByRole('button', { name: 'Copy URL', exact: true })).toHaveCount(0);
+    await expect(sheet.getByRole('link', { name: 'Set up in Claude' })).toBeVisible();
     const back = sheet.getByRole('button', { name: 'Back', exact: true });
     await back.focus();
     await page.keyboard.press('Enter');

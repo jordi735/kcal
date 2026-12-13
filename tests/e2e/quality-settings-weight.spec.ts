@@ -105,7 +105,7 @@ test('[J-401] goal editing waits for the first settings snapshot instead of savi
     await expect(saveButton(page)).toBeDisabled();
     for (const input of await fields(page).all()) await expect(input).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Goal history', exact: true })).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'Connect to ChatGPT', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Connect ChatGPT or Claude', exact: true })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeEnabled();
     release.resolve();
     await expectGoals(page, changed);
@@ -125,7 +125,7 @@ test('[J-402] a dirty goal vector survives refresh and both settings subviews wi
   await expect.poll(() => state.settingsReads).toBe(2);
   await frame(page);
   await expectGoals(page, { ...original, protein: 123 });
-  for (const name of ['Goal history', 'Connect to ChatGPT']) {
+  for (const name of ['Goal history', 'Connect ChatGPT or Claude']) {
     await page.getByRole('button', { name, exact: true }).tap();
     await page.getByRole('button', { name: 'Back', exact: true }).tap();
     await expectGoals(page, { ...original, protein: 123 });

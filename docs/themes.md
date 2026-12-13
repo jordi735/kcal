@@ -50,7 +50,8 @@ The native-control color scheme is an internal palette detail, not a theme
 category shown in the picker.
 
 The signed-out [landing page](../src/screens/Landing.module.css) uses a fixed
-ivory and blue palette for the introduction, demos and FAQ. Its sign-in
+ivory and blue palette for the introduction, demos, public connection guides
+and FAQ. The same guides inside a Sheet follow the tracker theme. The sign-in
 section uses the current theme's canvas, text, fields and actions. The
 standalone OAuth login and consent screens also follow that theme. Viewing
 the public page leaves the saved preference intact.
@@ -132,7 +133,7 @@ previews. The CSP tests exercise first paint with the production policy.
 - Confirm a goals draft survives opening Themes, switching themes, and returning.
   Back restores launcher focus; only the visible Sheet pane handles scrolling.
 - After signing out, check the sign-in section in the selected theme and the
-  contrast of the server URL and copy button in the light FAQ.
+  contrast of the server URL and copy button in the public connection guide.
 - Check persistence on reload, changes from another tab, unknown IDs, and storage
   failure. Verify Carbon retains the original appearance.
 - Verify first paint against the production build with a saved non-default

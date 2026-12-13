@@ -10,7 +10,8 @@ import type {
 } from './types';
 import { getMonday, toLocalDateString, toLocalTimeString } from './dates';
 import { Login, LoginForm } from './screens/Login';
-import { Landing } from './screens/Landing';
+import { ConnectionPage, Landing } from './screens/Landing';
+import { guidePath, type ChatApp } from './components/ConnectionGuide';
 import { OAuthConnect } from './screens/OAuthConnect';
 import { Home } from './screens/Home';
 import type { ProductDraft } from './modals/NewProductForm';
@@ -33,17 +34,30 @@ import { api, ApiError, clearStoredSession, oauthRequestId, requestLoginCode, ve
 export function App() {
   const session = useSessionState();
   const request = oauthRequestId();
-  if (session === null) {
-    const login = { onRequestCode: requestLoginCode, onVerifyCode: verifyLoginCode };
-    return request === null
-      ? <Landing><LoginForm {...login} /></Landing>
-      : <Login {...login} />;
+  const [guide, setGuide] = useState<ChatApp | null>(null);
+  const login = { onRequestCode: requestLoginCode, onVerifyCode: verifyLoginCode };
+  if (request !== null) {
+    return session === null ? <Login {...login} />
+      : <OAuthConnect key={session.scope.generation} request={request} session={session.scope} />;
   }
 
-  const { generation } = session.scope;
-  return request === null
-    ? <Tracker key={generation} session={session} />
-    : <OAuthConnect key={generation} request={request} session={session.scope} />;
+  // Public instructions remain available when OAuth signs in through another tab.
+  const path = window.location.pathname;
+  if (path === guidePath('claude')) return <ConnectionPage initialApp="claude" />;
+  if (path === guidePath('chatgpt') || path === '/connect') return <ConnectionPage initialApp="chatgpt" />;
+  if (session === null) {
+    return (
+      <Landing guide={guide} onGuide={setGuide}>
+        <LoginForm onRequestCode={requestLoginCode} onVerifyCode={(email, code) => {
+          // A sign-in started on this page is an explicit request to open the tracker.
+          setGuide(null);
+          return verifyLoginCode(email, code);
+        }} />
+      </Landing>
+    );
+  }
+  if (guide !== null) return <ConnectionPage initialApp={guide} />;
+  return <Tracker key={session.scope.generation} session={session} />;
 }
 
 function Tracker({ session }: { session: AuthenticatedSession }) {

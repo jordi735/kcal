@@ -6,12 +6,18 @@ account. `kcal:read` permits reads; `kcal:read kcal:write` also permits creating
 editing, and deleting food logs, combined items, and library foods. Write-only
 access is unsupported.
 
-On the [KCAL landing page](https://usekcal.com/), **How to connect KCAL**
-opens the setup FAQ. The page and the in-app guide both show the hosted
-server URL, `https://usekcal.com/mcp`. For another deployment, substitute
-your own `PUBLIC_ORIGIN` followed by `/mcp`. When a chat app starts OAuth,
-KCAL opens the email-code form directly if you need to sign in, then shows
-the account, requested permissions and return host for review.
+Choose [ChatGPT setup](https://usekcal.com/connect/chatgpt) or
+[Claude setup](https://usekcal.com/connect/claude). Both guides are public.
+**How to connect KCAL** opens the same steps below the example conversations
+on the [homepage](https://usekcal.com/). In Settings, New Product or Add Temp,
+choose **Connect ChatGPT or Claude**. Back returns to your draft.
+
+The hosted server address is `https://usekcal.com/mcp`. For another deployment,
+use your own `PUBLIC_ORIGIN` followed by `/mcp` in the manual form. When a chat
+app starts OAuth, KCAL prompts for an email code if needed. Review the account,
+permissions and return host. When both permissions are requested, choose
+**Allow read and write** for food logging or **Allow read access only** for
+charts and totals. You can also deny the request.
 
 ## Server setup
 
@@ -39,22 +45,18 @@ tunnel and set `PUBLIC_ORIGIN` to that public origin.
 
 ## ChatGPT
 
-Open **Connect to ChatGPT** from New Product, Add Temp, or Settings. If the
-refresh reminder appears on Home, its **Connection guide** button opens the
-same instructions.
+The **Connection guide** in the Home refresh reminder opens the same ChatGPT steps.
 
-1. Sign in to ChatGPT in a web browser on a PC or Mac.
-2. Open **Plugins**, select **+**, and choose **Add custom MCP server**.
-3. Name it **KCAL**, set the server URL to `https://usekcal.com/mcp`, and choose
-   **OAuth** with dynamic client registration (DCR). Leave the client ID and
-   client secret blank so ChatGPT registers them automatically. To save foods
-   and log meals, ChatGPT needs **read and write** access. If a **Scopes**
-   field is shown, enter `kcal:read kcal:write` for both permissions.
-4. Connect and sign in with your KCAL email code. Review the permissions on the
-   consent page. For food logging or editing, confirm it offers **read and write**
-   access. If it offers only read access, update the connection to request both scopes.
-5. Install KCAL, then select it from the `@` menu in a new conversation.
-   Try “Use KCAL to show my totals for today.”
+1. In a desktop browser, open [ChatGPT Plugins](https://chatgpt.com/plugins).
+   Select **+ → Add custom MCP server**.
+2. Name it **KCAL**, enter `https://usekcal.com/mcp` and choose **OAuth**.
+   Leave the client ID and secret blank and choose dynamic client registration
+   (DCR) if prompted. If you see **Scopes**, use `kcal:read kcal:write` for
+   logging or `kcal:read` for viewing only.
+3. Review the warning, choose **Create as a plugin** and install KCAL from your
+   personal plugins. Sign in to KCAL and review access when prompted.
+4. Type `@` in a new conversation and select **KCAL**. Try “Show my KCAL
+   totals for today. If my log is empty, ask about my first meal.”
 
 If **Add custom MCP server** is missing, check your account and workspace
 permissions. In a managed workspace, check with your administrator. If KCAL can
@@ -71,17 +73,19 @@ for current setup instructions and availability.
 
 ## Claude
 
-1. In Claude, open **Customize → Connectors** and add a custom connector.
-   If your organization manages connectors, select the KCAL connector your
-   administrator added.
-2. For a new connector, enter `https://usekcal.com/mcp` and choose **OAuth**
-   with **Automatic registration (DCR)**. Claude's remote connector needs a
-   publicly reachable HTTPS endpoint on port 443.
-3. Connect your account and check the permissions on KCAL's consent screen.
-   Enable KCAL for the conversation and ask for today's totals.
+1. [Set up KCAL in Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=KCAL&connectorUrl=https%3A%2F%2Fusekcal.com%2Fmcp).
+   This [install link](https://claude.com/docs/connectors/building/directory-vs-custom#custom-connector-install-link)
+   fills in KCAL’s name and server address. Check the details, select **Continue**
+   if shown and choose **Add**. Use **OAuth → Automatic registration (DCR)** if asked.
+2. Choose **Connect** if shown. Sign in to KCAL and review the permissions.
+3. In a conversation, enable KCAL under **+ → Connectors** and ask for today’s totals.
 
-See [Claude's custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
-for current menus, workspace permissions and network requirements.
+If the setup form does not open, go to [Claude Connectors](https://claude.ai/customize/connectors),
+select **+ Add → Add custom connector** and enter `https://usekcal.com/mcp`.
+If your organization manages connectors, use the connector your administrator
+added. For a self-hosted server, use a publicly reachable HTTPS endpoint on
+port 443. See [Claude’s setup instructions](https://claude.com/docs/connectors/custom/add-unlisted)
+for current menus and workspace permissions.
 
 ## Codex
 
@@ -500,10 +504,17 @@ in both the authorization request and the authorization-code exchange. On
 usekcal.com this is `https://usekcal.com/mcp`. A refresh may omit `resource`
 or send that same URL. Send MCP requests by HTTP POST to this endpoint.
 
-An omitted authorization scope defaults to `kcal:read`. Client registration scope
-metadata does not grant user permissions: an existing client may explicitly request
-both scopes through new consent. Requests, grants, and individual token scopes are
-stored in SQLite; the scope migration preserves existing credentials as read-only.
+The initial `401` points clients to the protected resource metadata, which lists
+both scopes. A read-only scope hint in that challenge would take precedence for
+[Claude](https://claude.com/docs/connectors/building/authentication#pkce-and-requested-scopes)
+and other discovery clients. KCAL still requires `kcal:read` when validating
+every access token.
+
+Omitting the scope from the actual authorization request defaults to
+`kcal:read`. Client registration alone grants no permissions. The consent
+screen can narrow a request for both scopes to read-only. The authorization
+code, grant and tokens carry the approved permissions. A read-only connection
+requires fresh authorization and approval to gain write access.
 Refreshing without a scope preserves the presented refresh token's permissions.
 Refreshing with `kcal:read` can narrow a write connection; escalation and write-only
 requests are rejected before consuming a valid refresh token. Narrowed refresh

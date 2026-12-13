@@ -25,7 +25,7 @@ keep a draft while showing help or choices, switch panes inside the Sheet.
 | Browse weigh-ins | [WeightTracker](src/modals/WeightTracker.tsx) | Newest first, measurement at left, date at right, details underneath |
 | Edit goals | [Settings](src/screens/Settings.tsx) | Cancel and Save at the top, then goals, macro split and preferences |
 | Sign in | [LoginForm](src/screens/Login.tsx) | Email first, then one input that submits the six-digit code automatically |
-| Explain a connection | [ChatGPTGuide](src/components/ChatGPTGuide.tsx) | A short introduction, numbered steps and contextual help |
+| Explain a connection | [ConnectionGuide](src/components/ConnectionGuide.tsx) | ChatGPT or Claude, numbered steps, an optional demo and a first message |
 | Request access | [OAuthConnect](src/screens/OAuthConnect.tsx) | Account, permissions and consequences before the decision |
 
 ### Public landing page
@@ -45,6 +45,14 @@ Lead with an action people can take using their own data. In the
 [sample chats](src/components/ChatExamples.tsx), the user supplies portion
 weights and the assistant uses saved nutrition, targets and logged history.
 Use **Free forever** for KCAL and explain third-party availability separately.
+
+Open the connection guide below the example chats. The FAQ selects the
+corresponding app in this same guide. Use the same steps in the public
+`/connect/chatgpt` and `/connect/claude` pages and inside the tracker’s Sheets.
+Keep the server address selectable, the first message useful on an empty day
+and the longer provider documentation inside Help. The optional
+[setup demos](src/components/ConnectionDemo.tsx) illustrate each step with
+playback and manual navigation. With reduced motion, start paused.
 
 Keep the controls still while content changes. FAQ answers expand in
 280 ms and close in 220 ms. A second tap reverses the movement. Keep
@@ -84,12 +92,14 @@ count and chevron. Indent children 18px behind a vertical rule.
 [Home's stylesheet](src/screens/Home.module.css) uses `.food-row` and
 `.entry-group` to draw dividers once, including below expanded headers.
 
-**Reading views** limit line length. The connection guide (720px maximum)
-and standalone consent page (480px maximum) share
-[ConnectionIntro](src/components/ConnectionIntro.tsx).
-On consent, identify the client and [signed-in account](src/components/AccountCard.tsx).
+**Reading views** limit line length. Give the connection guide a maximum
+width of 720px in a Sheet and 800px on public pages. Keep the consent screen
+within 480px. Identify the client in [ConnectionIntro](src/components/ConnectionIntro.tsx)
+and the signed-in account in [AccountCard](src/components/AccountCard.tsx).
 Show **Read** and, when requested, **Write** as labels. Explain their effects,
-show the return host and let Allow access and Deny scroll together.
+show the return host and let the actions scroll together. For a request with
+both permissions, offer **Allow read and write**, **Allow read access only**
+and **Deny**.
 
 ## Visual system
 

@@ -1,0 +1,215 @@
+.card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--accent) 7%, var(--bg-elev));
+  text-align: left;
+}
+
+.cardIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 12px;
+}
+
+.cardText { flex: 1; min-width: 0; }
+.cardTitle { display: block; font-size: 14px; font-weight: 600; }
+.cardDescription { display: block; margin-top: 4px; color: var(--fg-dim); font-size: 12px; line-height: 1.5; }
+.cardArrow { flex-shrink: 0; color: var(--accent); }
+
+.header {
+  display: flex;
+  align-self: center;
+  width: 100%;
+  max-width: 720px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 20px 10px;
+  flex-shrink: 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 13px;
+}
+
+.eyebrow { color: var(--fg-dimmer); }
+.content { flex: 1; align-self: center; width: 100%; max-width: 720px; min-height: 0; overflow: auto; padding: 10px 20px 28px; }
+.guide {
+  --tint: color-mix(in oklab, var(--accent) 8%, var(--bg-elev));
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.5;
+  letter-spacing: -.012em;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.guide :is(a, button, summary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 580;
+  letter-spacing: -.02em;
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.guide svg { flex: none; }
+.guide a svg { transform: rotate(-45deg); }
+.guide p { color: var(--fg-dim); text-wrap: pretty; }
+.guide strong { color: var(--fg); font-weight: 620; }
+.guide code { font: 13px var(--mono); color: var(--fg); user-select: all; }
+.guide p a { display: inline; text-decoration: underline; text-underline-offset: 3px; }
+.top, .choices, .actions, .share, .scopes, .prompt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.top, .share, .scopes, .prompt { justify-content: space-between; }
+.top, .share, .scopes { flex-wrap: wrap; }
+.guide .title {
+  margin: 0;
+  font-size: var(--guide-title-size, 28px);
+  line-height: 1.15;
+  font-weight: 670;
+  letter-spacing: -.045em;
+  outline: none;
+}
+.choices { gap: 4px; }
+.choices button { border-radius: 30px; padding: 8px 15px; color: var(--fg); font-size: 15px; }
+.choices button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.openai { width: 21px; height: 21px; background: currentColor; mask: url('../assets/openai.svg') center / contain no-repeat; }
+.actions { margin: 20px 0 2px; }
+.actions p { font-size: 14px; }
+.actions .open {
+  flex-shrink: 0;
+  gap: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 620;
+  min-height: 48px;
+  padding: 10px 20px;
+  border-radius: 14px;
+}
+.phone { display: none; }
+.watch { margin-bottom: 4px; }
+.steps { list-style: none; counter-reset: step; margin-top: 6px; }
+.steps > li {
+  counter-increment: step;
+  position: relative;
+  padding: 8px 0 8px 36px;
+}
+
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 26px;
+  line-height: 26px;
+  text-align: center;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--accent);
+  background: var(--tint);
+}
+
+.fields {
+  margin-top: 10px;
+  max-width: 470px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 2px 12px;
+  font-size: 14px;
+}
+
+.fields > div { display: grid; grid-template-columns: 128px 1fr; min-height: 42px; align-items: center; }
+.fields > div + div { border-top: 1px solid var(--border); }
+.fields dt { color: var(--fg-dim); }
+.fields dd { min-width: 0; font-weight: 590; }
+.address { display: grid; align-items: center; grid-template-columns: 1fr auto; column-gap: 8px; }
+.address input { display: block; min-width: 0; font-size: 13px; font-weight: 450; color: var(--fg); }
+.copy { white-space: nowrap; padding-inline: 3px; }
+.failed { grid-column: 1 / -1; flex-basis: 100%; color: var(--fg-dim); font-size: 13px; padding-bottom: 8px; }
+.scopes { max-width: 470px; gap: 0 12px; }
+.guide summary { color: var(--fg); list-style: none; }
+.guide summary::-webkit-details-marker { display: none; }
+.guide summary svg { color: var(--accent); }
+.guide details[open] summary svg { transform: rotate(45deg); }
+.guide details p { margin: 4px 0 10px; font-size: 14px; }
+.guide details .fields { margin-bottom: 14px; }
+
+.prompt { background: var(--tint); padding: 16px; border-radius: 14px; flex-wrap: wrap; margin: 14px 0 10px; gap: 0 12px; }
+.prompt > div { flex: 1 1 230px; }
+.prompt strong { font-size: 14px; color: var(--accent); }
+.prompt blockquote { margin-top: 4px; font-weight: 510; }
+.prompt .copy { padding-inline: 10px; border: 1px solid var(--border-strong); border-radius: 10px; }
+.share { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; gap: 0 6px; }
+.share a, .share button { font-size: 13px; }
+.card:focus-visible, .back:focus-visible,
+.guide :is(a, button, summary, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .guide .choices button[aria-pressed="false"]:hover { background: var(--tint); }
+  .guide .open:hover { filter: brightness(.92); }
+  .guide :is(.copy, .watch, summary):hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+
+@media (max-width: 600px) {
+  .actions { flex-direction: column; align-items: stretch; gap: 8px; margin-top: 14px; }
+  .actions p { font-size: 13px; text-align: center; }
+  .desktop, .chatgpt .open svg { display: none; }
+  .phone { display: inline; }
+  .chatgpt {
+    display: block;
+    color: var(--fg-dim);
+    padding-left: 12px;
+    border-left: 3px solid var(--accent);
+    text-wrap: pretty;
+  }
+  .chatgpt .open {
+    display: inline;
+    padding: 0;
+    background: none;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .choices button { padding-inline: 12px; }
+  .steps > li { padding-left: 32px; }
+  .steps > li::before { width: 23px; line-height: 23px; top: 8px; font-size: 13px; }
+  .fields { font-size: 13px; padding-inline: 10px; }
+  .fields > div { grid-template-columns: auto auto; justify-content: space-between; min-height: 36px; }
+  .fields > div:has(.address) { grid-template-columns: 1fr auto; }
+  .address { display: contents; }
+  .address input { grid-column: 1 / -1; grid-row: 2; font-size: 12px; margin-bottom: 12px; }
+  .address .copy { grid-column: 2; grid-row: 1; }
+  .address .failed { grid-row: 3; }
+  .prompt { gap: 8px 12px; }
+}

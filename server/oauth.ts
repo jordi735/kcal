@@ -10,7 +10,7 @@ import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, Inv
 import { db } from './db.js';
 import { env } from './env.js';
 import { statements } from './statements.js';
-import type { OAuthGrantRow, OAuthRequestRow } from './types.js';
+import type { OAuthApproval, OAuthGrantRow, OAuthRequestRow } from './types.js';
 
 export const MCP_SCOPE = 'kcal:read';
 export const MCP_WRITE_SCOPE = 'kcal:write';
@@ -198,12 +198,15 @@ export const oauthProvider: OAuthServerProvider = {
   async verifyAccessToken(token): Promise<AuthInfo> {
     const row = sql.token.get(hash(token));
     if (!row || row.kind !== 'access' || row.revoked || row.token_expires_at <= Date.now()
-      || row.expires_at <= Date.now() || row.resource !== MCP_RESOURCE
-      || row.token_scopes.split(' ').some((scope) => !row.scopes.split(' ').includes(scope))) {
+      || row.expires_at <= Date.now() || row.resource !== MCP_RESOURCE) {
+      throw new InvalidTokenError('Invalid or expired access token');
+    }
+    const scopes = row.token_scopes.split(' ');
+    if (!scopes.includes(MCP_SCOPE) || scopes.some((scope) => !row.scopes.split(' ').includes(scope))) {
       throw new InvalidTokenError('Invalid or expired access token');
     }
     return {
-      token, clientId: row.client_id, scopes: row.token_scopes.split(' '),
+      token, clientId: row.client_id, scopes,
       expiresAt: row.token_expires_at / 1000, resource: new URL(row.resource),
       extra: { userId: row.user_id },
     };
@@ -223,14 +226,17 @@ export function pendingConsent(req: Request, id: string): OAuthRequestRow {
   return row;
 }
 
-export function decideConsent(req: Request, id: string, allow: boolean): string {
+export function decideConsent(req: Request, id: string, allow: OAuthApproval): string {
   return db.transaction(() => {
     const request = pendingConsent(req, id);
     const callback = new URL(request.redirect_uri);
     if (request.state !== null) callback.searchParams.set('state', request.state);
-    if (allow) {
+    if (allow !== false) {
       const code = nonce();
-      sql.approveRequest.run(req.userId!, hash(code), Date.now() + CODE_MS, request.id_hash);
+      // Every valid request includes read. Bind the approved subset to the
+      // code so the grant and both token kinds inherit the same ceiling.
+      const scopes = allow === 'read' ? MCP_SCOPE : request.scopes;
+      sql.approveRequest.run(req.userId!, hash(code), Date.now() + CODE_MS, scopes, request.id_hash);
       callback.searchParams.set('code', code);
     } else {
       sql.deleteRequest.run(request.id_hash);

@@ -42,8 +42,9 @@ an account or MCP connection.
 
 **Get started** and **Sign in** take you to the same email-code form. Real
 sign-in requires Express and working email delivery. Signed-in visitors go
-straight to the tracker. A pending OAuth request opens sign-in or consent
-directly so the connection flow can continue.
+straight to the tracker. Open `/connect/chatgpt` or `/connect/claude` to
+view the setup guide with or without a session. A pending OAuth request
+opens sign-in or consent directly so the connection flow can continue.
 
 ## Checks
 

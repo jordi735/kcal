@@ -67,7 +67,8 @@ if (env.PUBLIC_ORIGIN) {
   });
 
   oauthRouter.post('/oauth/consent', (req, res) => {
-    if (!isObject(req.body) || typeof req.body.request !== 'string' || typeof req.body.allow !== 'boolean') {
+    if (!isObject(req.body) || typeof req.body.request !== 'string'
+      || (typeof req.body.allow !== 'boolean' && req.body.allow !== 'read')) {
       res.status(400).json({ error: 'invalid_request' });
       return;
     }
