@@ -16,20 +16,15 @@ export function ChatGPTConnectCard({ onOpen }: { onOpen: (button: HTMLButtonElem
       <span className={styles.cardIcon}><SparklesIcon size={20} /></span>
       <span className={styles.cardText}>
         <span className={styles.cardTitle}>Connect to ChatGPT</span>
-        <span className={styles.cardDescription}>Add foods from photos, log meals, and more.</span>
+        <span className={styles.cardDescription}>Log meal prep, plan meals and chart your weight.</span>
       </span>
       <ArrowRightIcon className={styles.cardArrow} />
     </button>
   );
 }
 
-export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
-  const heading = useRef<HTMLHeadingElement | null>(null);
+export function McpServerUrl() {
   const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
-
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, []);
 
   const copyUrl = async () => {
     setCopyState('copying');
@@ -43,6 +38,30 @@ export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
 
   return (
     <>
+      <div className={styles.urlBox}>
+        <div className={styles.urlHeader}>
+          <span className="mono tiny caps">Server URL</span>
+          <button type="button" onClick={copyUrl} disabled={copyState === 'copying'} className={styles.copy}>
+            {copyState === 'copied' ? 'Copied' : 'Copy URL'}
+          </button>
+        </div>
+        <input aria-label="Server URL" readOnly value={MCP_URL} onFocus={(event) => event.currentTarget.select()} />
+      </div>
+      <span role="status" className={styles.copyStatus}>
+        {copyState === 'failed' ? 'Could not copy. Select and copy the URL above.' : copyState === 'copied' ? 'URL copied.' : ''}
+      </span>
+    </>
+  );
+}
+
+export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
+  const heading = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <>
       <div className={styles.header}>
         <button type="button" className={styles.back} onClick={onBack}>
           <ArrowLeftIcon /> Back
@@ -52,7 +71,7 @@ export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
       <div data-sheet-scroll className={`no-scroll ${styles.content}`}>
         <ConnectionIntro>
           <h1 ref={heading} tabIndex={-1}>Connect KCAL to ChatGPT</h1>
-          <p>Use photos to add foods, log your meals, and ask about your macros — right in ChatGPT.</p>
+          <p>Use your saved foods, goals and weigh-ins to plan meals, log portions and chart your progress in ChatGPT.</p>
           <span className={`mono tiny ${styles.desktopNote}`}>Set up in a web browser on a PC or Mac</span>
         </ConnectionIntro>
 
@@ -71,20 +90,9 @@ export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
               <div><dt>Name</dt><dd>KCAL</dd></div>
               <div><dt>Authentication</dt><dd>OAuth</dd></div>
             </dl>
-            <div className={styles.urlBox}>
-              <div className={styles.urlHeader}>
-                <span className="mono tiny caps">Server URL</span>
-                <button type="button" onClick={copyUrl} disabled={copyState === 'copying'} className={styles.copy}>
-                  {copyState === 'copied' ? 'Copied' : 'Copy URL'}
-                </button>
-              </div>
-              <input aria-label="Server URL" readOnly value={MCP_URL} onFocus={(event) => event.currentTarget.select()} />
-            </div>
-            <span role="status" className={styles.copyStatus}>
-              {copyState === 'failed' ? 'Could not copy. Select and copy the URL above.' : copyState === 'copied' ? 'URL copied.' : ''}
-            </span>
+            <McpServerUrl />
             <p>Leave <strong>Client ID</strong> and <strong>Client secret</strong> blank. Choose <strong>Dynamic Client Registration (DCR)</strong> if asked.</p>
-            <p>To save foods from photos and log meals, ChatGPT needs <strong>read and write</strong> access. Request <code>kcal:read kcal:write</code>; if a <strong>Scopes</strong> field is shown, enter that full value.</p>
+            <p>To save foods and log meals, ChatGPT needs <strong>read and write</strong> access. Request <code>kcal:read kcal:write</code>. If a <strong>Scopes</strong> field is shown, enter that full value.</p>
             <p>Review ChatGPT’s connection notice and choose <strong>Create as a plugin</strong>.</p>
           </li>
           <li>
@@ -98,9 +106,9 @@ export function ChatGPTGuide({ onBack }: { onBack: () => void }) {
             <blockquote>Use KCAL to show my totals for today.</blockquote>
           </li>
           <li>
-            <h2>Add a food from a photo</h2>
-            <p>Attach a photo of the product — even the front of the packaging — and ask:</p>
-            <blockquote>Find this product’s barcode and nutrition per 100 g or ml. Show me the values to check before saving it to my KCAL food library.</blockquote>
+            <h2>Look up a packaged food</h2>
+            <p>Attach a picture of the label or give ChatGPT the brand and product name.</p>
+            <blockquote>Find this product’s nutrition per 100 g or ml on the manufacturer’s website. Show me the values to check before saving it to my KCAL food library.</blockquote>
             <p>Confirm the product and values, then ask ChatGPT to save it. To log a portion, follow up with something like <strong>“Log 150 g of it for today at 12:30.”</strong></p>
           </li>
         </ol>

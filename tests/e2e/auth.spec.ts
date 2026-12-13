@@ -5,7 +5,7 @@ import { signInFresh } from './helpers';
 // Each test starts signed out. Revoking the shared session would break later tests.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('[J-002] sign out clears the server session and returns to Login', async ({ page, request }) => {
+test('[J-002] sign out clears the server session and returns to the landing page', async ({ page, request }) => {
   await signInFresh(page, request, 'signout');
 
   // Probe with the original bearer after logout to verify server revocation.
@@ -16,6 +16,7 @@ test('[J-002] sign out clears the server session and returns to Login', async ({
 
   await page.getByRole('button', { name: 'Settings', exact: true }).tap();
   await page.getByRole('button', { name: 'Sign out', exact: true }).tap();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeInViewport();
   await expect(page.getByPlaceholder('you@example.com')).toBeVisible();
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toHaveCount(0);
 

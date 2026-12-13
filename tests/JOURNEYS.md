@@ -11,8 +11,13 @@ checks that every catalog ID has a discovered test title and vice versa.
 
 # 1. Authentication & sessions
 
+- J-558 · Get started and Sign in share one form and keep an unfinished code visible after rotating to landscape
+- J-559 · Signed-out visitors can explore weighed meal prep, a shake tailored to remaining macros, weight and calorie trends, pizza night, product lookup and connection details on a narrow phone
+- J-560 · The app demo plays in view on desktop, respects reduced motion and manual pause, and fits the mobile viewport
+- J-561 · Visitors can switch between logging food, checking combined macros and grouping foods in the app demo
+
 - J-001 · Sign in via emailed 6-digit code
-- J-002 · Sign out clears the server session and returns to Login
+- J-002 · Sign out clears the server session and returns to the landing page with sign-in available
 - J-003 · Wrong code shows error and keeps user on the code step
 - J-004 · Five wrong codes lock the input and reset to the email step
 - J-005 · After a resend, the previous digits are rejected and the distinct replacement signs the user in
@@ -23,7 +28,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-054 · `/auth/request-code` normalizes email to lowercase (mixed-case requests share one account)
 - J-055 · `/auth/verify-code` rejects malformed code body with 400 `invalid_or_expired_code`
 - J-056 · `authMiddleware` returns 401 `unauthorized` on missing / empty / invalid / wrong-scheme bearer
-- J-097 · A 401 for the active session signs the user out and navigates to Login
+- J-097 · A 401 for the active session signs the user out and returns to the landing page
 - J-098 · 401 auto-logout clears both `kcal_session_token` AND `kcal_user` from localStorage
 - J-099 · After requesting a code, the resend button shows "Resend in {n}s" and is disabled
 - J-100 · Resend during cooldown is a no-op: forced click does not POST `/auth/request-code`
@@ -283,7 +288,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-191 · MCP validates dates and pagination, preserves text-only errors, rejects user selection and arbitrary queries, and never changes stored records
 - J-192 · MCP requires OAuth tokens, rejects app sessions and browser origins, and advertises discovery when unauthenticated
 - J-193 · Missing or blank public origins disable MCP; unsafe configured origins prevent startup
-- J-194 · OAuth discovery and DCR connect public/confidential clients through email login, escape client names, and separate app/connector tokens
+- J-194 · OAuth discovery and DCR connect public/confidential clients directly through email login, skip the landing page, escape client names, and separate app/connector tokens
 - J-195 · Consent binds the browser, protects decisions, supports denial, and preserves login context after session expiry
 - J-196 · OAuth rejects unsafe client metadata, mismatched PKCE/callbacks/resources, and expired or reused codes
 - J-197 · OAuth rotates refresh tokens, revokes replayed grants, enforces client-bound revocation, and rejects expired credentials

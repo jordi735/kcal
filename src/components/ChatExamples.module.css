@@ -1,0 +1,164 @@
+.choices {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 34px 0;
+  gap: 8px;
+}
+
+.choices button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  border-radius: 30px;
+  padding: 10px 20px;
+  font-size: 16px;
+  letter-spacing: -.025em;
+  font-weight: 550;
+  transition: background .2s, color .2s;
+}
+
+.choices button:hover { background: #dce5fe; }
+.choices button[aria-pressed="true"] { background: var(--ink); color: white; }
+
+.example {
+  display: grid;
+  grid-template-columns: 42% 1fr;
+  gap: 6%;
+  align-items: center;
+  max-width: 965px;
+  margin: auto;
+  padding: clamp(24px, 3.2vw, 48px);
+  border-radius: 32px;
+  background: white;
+}
+
+.sauce, .result {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.15;
+  object-fit: cover;
+  border-radius: 20px;
+  animation: arrive .35s ease-out;
+}
+
+.result {
+  background: #f5f7fc;
+  padding: 8%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  font-size: clamp(14px, 1.3vw, 17px);
+  letter-spacing: -.02em;
+}
+
+.caption { font-size: .85em; font-weight: 520; color: var(--copy); }
+.result strong { font-size: 1.65em; font-weight: 600; letter-spacing: -.05em; margin: 4px 0 16px; }
+.result dl div, .total { display: flex; justify-content: space-between; padding: 5px 0; }
+.result dd { font-variant-numeric: tabular-nums; }
+.total { padding-top: 12px; margin-top: 10px; border-top: 1px solid #d6dae4; font-weight: 640; }
+
+.lunches div + div { border-top: 1px solid #d6dae4; }
+.result .lunches div { padding-block: .7em; }
+.lunches dd:last-child { font-weight: 610; }
+
+.chart { padding: 6%; }
+.trend { --line-color: var(--blue); margin-top: .7em; }
+.trend + .trend { --line-color: #078e7f; }
+.trend span { font-weight: 620; }
+.trend svg { display: block; width: 100%; font-size: 14px; fill: var(--copy); }
+.trend polyline { fill: none; stroke: var(--line-color); stroke-width: 3; stroke-linejoin: round; }
+.trend circle { fill: var(--line-color); }
+.weeks { display: flex; justify-content: space-between; font-size: .8em; color: var(--copy); }
+
+.result .targets div {
+  position: relative;
+  padding: 5px 0 13px;
+}
+
+.targets div + div { margin-top: 6px; }
+.targets div::before, .targets div::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 7px;
+  border-radius: 6px;
+  background: #e2e7ee;
+}
+
+.targets div::after {
+  background: var(--color);
+  transform-origin: left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .targets div::after { animation: fillTarget .8s .4s ease-out backwards; }
+}
+
+@keyframes fillTarget {
+  from { transform: scaleX(var(--before)); }
+  to { transform: scaleX(1); }
+}
+
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: clamp(15px, 1.38vw, 18px);
+  line-height: 1.45;
+  letter-spacing: -.02em;
+}
+
+.conversation p {
+  max-width: 95%;
+  text-wrap: pretty;
+  animation: arrive .35s ease-out backwards;
+}
+
+.question {
+  align-self: flex-end;
+  background: #edf2ff;
+  padding: 12px 18px;
+  border-radius: 18px 18px 5px 18px;
+}
+
+.answer { display: flex; gap: 8px; }
+.answer svg { flex: none; margin-top: .13em; color: #0a8c57; }
+
+.conversation p:nth-child(2) { animation-delay: .1s; }
+.conversation p:nth-child(3) { animation-delay: .2s; }
+.conversation p:nth-child(4) { animation-delay: .3s; }
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 960px) {
+  .choices { gap: 4px; }
+  .choices button { font-size: 15px; padding-inline: 9px; gap: 6px; }
+}
+
+@media (max-width: 760px) {
+  .choices { flex-wrap: wrap; margin: 26px auto 20px; gap: 0; max-width: 420px; }
+  .choices button {
+    flex-direction: column;
+    flex: 0 0 33.333%;
+    gap: 5px;
+    font-size: clamp(12px, 3.55vw, 15px);
+    padding: 10px 0;
+    border-radius: 15px;
+  }
+  .example { display: flex; flex-direction: column; padding: 18px; gap: 20px; border-radius: 24px; max-width: 440px; }
+  .sauce, .result { border-radius: 14px; }
+  .result { min-height: 230px; aspect-ratio: auto; padding: 18px; }
+  .chart { padding: 14px; }
+  .trend svg { max-height: 74px; }
+  .conversation { gap: 14px; }
+  .question { padding: 10px 14px; }
+}
+
+.sauce { aspect-ratio: 1; height: auto; max-width: 340px; justify-self: center; }

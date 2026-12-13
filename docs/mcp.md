@@ -1,10 +1,17 @@
-# Connect KCAL to ChatGPT or Codex
+# Connect KCAL to ChatGPT, Claude or Codex
 
 KCAL exposes six read tools and ten optional write tools at `/mcp`. Connect using
 OAuth, sign in with KCAL's existing email code, and approve access to your own
 account. `kcal:read` permits reads; `kcal:read kcal:write` also permits creating,
 editing, and deleting food logs, combined items, and library foods. Write-only
 access is unsupported.
+
+On the [KCAL landing page](https://usekcal.com/), **How to connect KCAL**
+opens the setup FAQ. The page and the in-app guide both show the hosted
+server URL, `https://usekcal.com/mcp`. For another deployment, substitute
+your own `PUBLIC_ORIGIN` followed by `/mcp`. When a chat app starts OAuth,
+KCAL opens the email-code form directly if you need to sign in, then shows
+the account, requested permissions and return host for review.
 
 ## Server setup
 
@@ -27,8 +34,8 @@ or subnets so rate limiting identifies clients correctly.
 For local development, run Vite and Express normally and set
 `PUBLIC_ORIGIN=http://localhost:5173`. Connect local clients to
 `http://localhost:5173/mcp`. Vite also proxies the OAuth routes. To connect
-ChatGPT through a public URL, use an HTTPS deployment or forwarding tunnel and
-set `PUBLIC_ORIGIN` to that public origin.
+ChatGPT or Claude through a public URL, use an HTTPS deployment or forwarding
+tunnel and set `PUBLIC_ORIGIN` to that public origin.
 
 ## ChatGPT
 
@@ -40,19 +47,14 @@ same instructions.
 2. Open **Plugins**, select **+**, and choose **Add custom MCP server**.
 3. Name it **KCAL**, set the server URL to `https://usekcal.com/mcp`, and choose
    **OAuth** with dynamic client registration (DCR). Leave the client ID and
-   client secret blank so ChatGPT registers them automatically. To save foods from
-   photos and log meals, ChatGPT needs **read and write** access. Request
-   `kcal:read kcal:write`; if a **Scopes** field is shown, enter that full value.
+   client secret blank so ChatGPT registers them automatically. To save foods
+   and log meals, ChatGPT needs **read and write** access. If a **Scopes**
+   field is shown, enter `kcal:read kcal:write` for both permissions.
 4. Connect and sign in with your KCAL email code. Review the permissions on the
    consent page. For food logging or editing, confirm it offers **read and write**
    access. If it offers only read access, update the connection to request both scopes.
-5. Install KCAL, then select it from the `@` menu in a new conversation and ask:
-   “Use KCAL to show my totals for today.”
-6. Try sharing a photo of a product, including its front packaging. Ask ChatGPT
-   to identify it, look up its EAN barcode and nutrition per 100 g/ml, show you
-   the result for review, and save the confirmed food to KCAL. Check that the
-   product, pack variant, and nutrition match before saving. To log a portion,
-   ask “Log 150 g of it for today at 12:30.”
+5. Install KCAL, then select it from the `@` menu in a new conversation.
+   Try “Use KCAL to show my totals for today.”
 
 If **Add custom MCP server** is missing, check your account and workspace
 permissions. In a managed workspace, check with your administrator. If KCAL can
@@ -67,6 +69,20 @@ callback flow and does not advertise the optional issuer-identification extensio
 See [OpenAI's connection guide](https://developers.openai.com/api/docs/guides/custom-mcp-server)
 for current setup instructions and availability.
 
+## Claude
+
+1. In Claude, open **Customize → Connectors** and add a custom connector.
+   If your organization manages connectors, select the KCAL connector your
+   administrator added.
+2. For a new connector, enter `https://usekcal.com/mcp` and choose **OAuth**
+   with **Automatic registration (DCR)**. Claude's remote connector needs a
+   publicly reachable HTTPS endpoint on port 443.
+3. Connect your account and check the permissions on KCAL's consent screen.
+   Enable KCAL for the conversation and ask for today's totals.
+
+See [Claude's custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+for current menus, workspace permissions and network requirements.
+
 ## Codex
 
 ```bash
@@ -80,6 +96,26 @@ when prompted. To choose the scopes for a login, run
 `codex mcp login kcal --scopes kcal:read,kcal:write` for read and write access.
 Use `/mcp` in Codex to inspect the connection. See the
 [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+
+## Try a conversation
+
+Start with a read-only question. The chat app uses KCAL's data to calculate
+portions, plan meals or draw charts. Saving changes requires both scopes.
+If the consent screen offers only read access, you can still ask for a
+plan. The client must request write access in a new authorization to log it.
+
+| Ask your chat app | What it uses |
+| --- | --- |
+| “Plot my weekly weight and average daily calories for the last eight weeks.” | Weigh-ins and food logs. Average intake includes only days with entries. |
+| “Adjust my usual shake to fit the macros I have left today.” | Today's goals and totals, plus the ingredients in your library. Supply the recipe if needed. |
+| “Leave 900 kcal for pizza tonight and plan breakfast and lunch from my saved foods.” | Your calorie target and library. Ask to log the meals once you've checked the plan. |
+| “Log my chicken curry and rice at 12:30 for the next three days. I weighed out 420 g, 385 g and 405 g.” | A saved food and your portions. One message can lead to three separate writes, one per date. |
+
+For packaged food, share the exact brand and variant or a picture of the
+label. A chat app with web search can look up the manufacturer's nutrition
+per 100 g or 100 ml. Check the match, units and barcode before asking it to
+save the food and log a weighed portion. KCAL's `search_products` searches
+your library or looks up a barcode in KCAL.
 
 ## Tools
 

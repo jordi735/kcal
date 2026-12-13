@@ -1,0 +1,96 @@
+.picker {
+  margin-top: 24px;
+  width: 100%;
+  max-width: 480px;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: .85fr 1.5fr 1.1fr;
+  border-bottom: 1px solid var(--line);
+}
+
+.choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px 4px;
+  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  font-size: clamp(14px, 1.3vw, 17px);
+  font-weight: 580;
+  letter-spacing: -.025em;
+  color: var(--copy);
+}
+
+.choices button:hover, .choices button[aria-pressed="true"] { color: var(--blue); }
+.choices button[aria-pressed="true"] { border-color: currentColor; }
+
+/* Reserve space for the longest caption so switching clips never moves the phone. */
+.description {
+  display: grid;
+  margin-top: 18px;
+  font-size: clamp(16px, 1.38vw, 19px);
+  line-height: 1.5;
+  letter-spacing: -.02em;
+  color: var(--copy);
+}
+
+.description p { grid-area: 1 / 1; }
+.description p[aria-hidden="true"] { visibility: hidden; }
+
+.demo {
+  display: grid;
+  place-items: center;
+  border-radius: 40px;
+  padding: 48px 0 16px;
+  background: #e2e8de;
+  width: 100%;
+}
+
+.phone {
+  width: min(72%, 286px, 38svh);
+  border-radius: 36px;
+  border: 7px solid #101010;
+  box-shadow: 0 0 0 2px #494945, 0 18px 32px -10px #272b255c;
+  background: black;
+  overflow: hidden;
+}
+
+.phone video {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 8px 0;
+}
+
+.demo button, .demo a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 16px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 560;
+  color: inherit;
+}
+
+@media (max-width: 760px) {
+  .picker { margin-top: 0; max-width: 460px; }
+  .choices button { font-size: clamp(13px, 3.65vw, 16px); }
+  .description { text-wrap: pretty; }
+  .demo { border-radius: 26px; padding: 32px 0 10px; max-width: 460px; }
+  .phone { width: min(79%, 270px, 32svh); }
+  .phone video { scroll-margin-top: 154px; }
+}
+
+@media (max-width: 760px) and (max-height: 820px) {
+  .choices button { gap: 4px; padding-block: 7px; }
+  .description { margin-top: 10px; font-size: 15px; line-height: 1.4; }
+  .demo { padding: 16px 0 2px; }
+  .demo button, .demo a { margin-top: 2px; }
+  .phone { width: min(79%, 270px, 30svh); border-radius: 26px; }
+  .phone video { scroll-margin-top: min(132px, 23svh); }
+}

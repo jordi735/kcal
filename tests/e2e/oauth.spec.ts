@@ -53,6 +53,8 @@ test('[J-194] OAuth connects public and confidential clients through email login
       oauth.clientMetadata.client_name = '<img src=x onerror=alert(1)>';
       await beginOAuth(page, oauth);
       const pendingUrl = page.url();
+      await expect(page.getByRole('textbox', { name: 'Email', exact: true })).toBeInViewport();
+      await expect(page.getByRole('button', { name: 'Get started' })).toHaveCount(0);
       const email = `oauth-${method}-${Date.now()}@test.local`;
       await loginHere(page, request, email);
       expect(page.url()).toBe(pendingUrl);

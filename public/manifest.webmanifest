@@ -1,7 +1,7 @@
 {
   "name": "kcal.",
   "short_name": "kcal.",
-  "description": "Calorie and macro tracker.",
+  "description": "Free calorie, macro and weight tracker. Connect ChatGPT or Claude to log meals from chat.",
   "lang": "en",
   "id": "/",
   "start_url": "/",

@@ -16,7 +16,23 @@ type Step = 'email' | 'code';
 
 const RESEND_COOLDOWN_S = 30;
 
-export function Login({ onRequestCode, onVerifyCode }: LoginProps) {
+export function Login(props: LoginProps) {
+  return (
+    <main className={styles.shell}>
+      <h1 className="visually-hidden">Sign in to KCAL</h1>
+      <div className={styles.main}>
+        <div className={styles.brandWrap}><BrandMark /></div>
+        <div className={styles.hints}>
+          <p className={styles.tagline}>A quiet little macro tracker.</p>
+          <p className={styles.subtagline}>Four numbers. No noise.</p>
+        </div>
+      </div>
+      <LoginForm {...props} />
+    </main>
+  );
+}
+
+export function LoginForm({ onRequestCode, onVerifyCode }: LoginProps) {
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -134,16 +150,7 @@ export function Login({ onRequestCode, onVerifyCode }: LoginProps) {
   };
 
   return (
-    <main className={styles.shell}>
-      <h1 className="visually-hidden">kcal. — a quiet little macro tracker</h1>
-      <div className={styles.main}>
-        <div className={styles.brandWrap}><BrandMark /></div>
-        <div className={styles.hints}>
-          <p className={styles.tagline}>A quiet little macro tracker.</p>
-          <p className={styles.subtagline}>Four numbers. No noise.</p>
-        </div>
-      </div>
-
+    <div className={styles.login}>
       {step === 'email' ? (
         <div className={styles.form}>
           <div className="field">
@@ -240,6 +247,6 @@ export function Login({ onRequestCode, onVerifyCode }: LoginProps) {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }

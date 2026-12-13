@@ -9,7 +9,8 @@ import type {
   Product,
 } from './types';
 import { getMonday, toLocalDateString, toLocalTimeString } from './dates';
-import { Login } from './screens/Login';
+import { Login, LoginForm } from './screens/Login';
+import { Landing } from './screens/Landing';
 import { OAuthConnect } from './screens/OAuthConnect';
 import { Home } from './screens/Home';
 import type { ProductDraft } from './modals/NewProductForm';
@@ -31,11 +32,14 @@ import { api, ApiError, clearStoredSession, oauthRequestId, requestLoginCode, ve
 
 export function App() {
   const session = useSessionState();
+  const request = oauthRequestId();
   if (session === null) {
-    return <Login onRequestCode={requestLoginCode} onVerifyCode={verifyLoginCode} />;
+    const login = { onRequestCode: requestLoginCode, onVerifyCode: verifyLoginCode };
+    return request === null
+      ? <Landing><LoginForm {...login} /></Landing>
+      : <Login {...login} />;
   }
 
-  const request = oauthRequestId();
   const { generation } = session.scope;
   return request === null
     ? <Tracker key={generation} session={session} />

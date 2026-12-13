@@ -7,7 +7,7 @@ import { signInFresh } from './helpers';
 // rationale as auth.spec.ts.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('[J-097] 401 auto-logout: corrupt bearer redirects to Login', async ({ page, request }) => {
+test('[J-097] 401 auto-logout returns a corrupt session to the landing page', async ({ page, request }) => {
   await signInFresh(page, request, 'logout');
   // Gate on "No food logged" — Home.tsx only shows this once the
   // App.tsx useEffect's loadEntries call has returned. Without the gate,
@@ -29,9 +29,8 @@ test('[J-097] 401 auto-logout: corrupt bearer redirects to Login', async ({ page
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
 
   // Hard navigation to '/' completes; the post-reload App reads localStorage
-  // (now cleared), finds no token, and renders Login. Asserting the email
-  // input is visible AND the home shell is gone locks both halves of the
-  // unmount/remount transition.
+  // (now cleared), finds no token, and renders the landing page.
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeInViewport();
   await expect(page.getByPlaceholder('you@example.com')).toBeVisible();
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toHaveCount(0);
 });

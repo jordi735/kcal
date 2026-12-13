@@ -12,8 +12,9 @@ The application remains a single Express process behind the configured proxy.
 2. Build a separate immutable release directory from the reviewed commit. Run
    `npm ci --include=dev`, the checks and the production build there. Development
    dependencies are required by the current build/start workflow, including
-   `tsx`. Include the entire built `dist/assets/` directory in the release.
+   `tsx`. Include all of `dist/assets/` and `dist/licenses/` in the release.
    The barcode reader loads its own hashed JavaScript file on the first scan.
+   The [landing page](landing-media.md) loads the selected demo video on demand.
 3. Verify the locked runtime contains patched body-parser/proxy-addr and the
    reviewed SDK/Zod versions. Retain the lockfile and validation record with the
    release. Keep the running process's `dist` unchanged so its CSP hash matches
@@ -88,10 +89,12 @@ backup-retention policy. Do not delete or rewrite historical food/goal data.
    day, then increase to 31536000 if HTTPS and renewal remain healthy. This
    checklist does not schedule or perform those changes automatically.
 2. Exercise the candidate with `CSP_MODE=report-only`, preserving the exact
-   built-script hash. Inspect browser violations through login, all themes,
-   settings/subviews, forms, scanner states, OAuth consent/callback and installed
-   PWA reload. Require no unintended violations before `CSP_MODE=enforce` and
-   verify the enforced header on the actual public document and SPA fallbacks.
+   built-script hash. Check the signed-out landing page, including its
+   example chats, demo playback and connection FAQ. Inspect browser violations
+   through login, all themes, settings/subviews, forms, scanner states, OAuth
+   consent/callback and installed PWA reload. Resolve unintended violations
+   before setting `CSP_MODE=enforce`. Verify the enforced header on the public
+   document and SPA fallbacks.
    Do not solve violations by adding unsafe-inline or unsafe-eval.
 3. Ensure edge rules bypass caching for authentication, private REST responses,
    OAuth and MCP, including errors. Preserve immutable versioned-asset caching;
@@ -120,6 +123,6 @@ backup-retention policy. Do not delete or rewrite historical food/goal data.
 The email-and-code protocol still permits contention around active codes and
 email issuance. Session lifetimes remain sliding, and logout revokes only the
 presented session. Session/connector management UI, absolute expiry, a challenge
-protocol redesign, account quotas/pagination, font self-hosting and a new public
-security contact are separate follow-ups. No hosting change is implied by a
-passing local test suite.
+protocol redesign, account quotas/pagination, self-hosting the remaining
+tracker fonts and a new public security contact are separate follow-ups.
+No hosting change is implied by a passing local test suite.

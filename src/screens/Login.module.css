@@ -4,6 +4,12 @@
   flex-direction: column;
   padding: 80px 28px 40px;
   position: relative;
+  overflow: auto;
+}
+
+.login {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .main {

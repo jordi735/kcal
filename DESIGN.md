@@ -16,6 +16,7 @@ keep a draft while showing help or choices, switch panes inside the Sheet.
 
 | Task | Start here | Layout |
 | --- | --- | --- |
+| Introduce KCAL | [Landing](src/screens/Landing.tsx) | Meal prep example, chat conversations, app demos, FAQ and email sign-in |
 | Review a day | [Home](src/screens/Home.tsx) | Week above the scrolling log, totals and Add Food below |
 | Find a food | [AddPicker](src/modals/AddPicker.tsx) | Search and scope above results, Add Temp and Add New below |
 | Adjust a portion | [AmountPicker](src/modals/AmountPicker.tsx) | Projected totals above the amount, portion values below |
@@ -23,14 +24,36 @@ keep a draft while showing help or choices, switch panes inside the Sheet.
 | Define a food | [NewProductForm](src/modals/NewProductForm.tsx) | Name and metadata, unit choice, then a 2 × 2 nutrition grid |
 | Browse weigh-ins | [WeightTracker](src/modals/WeightTracker.tsx) | Newest first, measurement at left, date at right, details underneath |
 | Edit goals | [Settings](src/screens/Settings.tsx) | Cancel and Save at the top, then goals, macro split and preferences |
-| Sign in | [Login](src/screens/Login.tsx) | Email first, then one input that submits the six-digit code automatically |
+| Sign in | [LoginForm](src/screens/Login.tsx) | Email first, then one input that submits the six-digit code automatically |
 | Explain a connection | [ChatGPTGuide](src/components/ChatGPTGuide.tsx) | A short introduction, numbered steps and contextual help |
 | Request access | [OAuthConnect](src/screens/OAuthConnect.tsx) | Account, permissions and consequences before the decision |
 
+### Public landing page
+
+At `/`, [App](src/App.tsx) shows Landing to signed-out visitors and the
+tracker to signed-in visitors. A pending OAuth request opens the standalone
+login or consent screen directly. Keep one email-code form mounted on
+Landing. **Get started** and **Sign in** focus the current field, including
+a partially entered code when someone returns from another section.
+
+The [landing page](src/screens/Landing.module.css) scrolls inside the app
+root. Pair text and visuals on wide screens and stack them at 760px and
+below. Use the local Geist face, ivory canvas and blue actions for the
+public sections. The sign-in area follows the saved tracker theme.
+
+Lead with an action people can take using their own data. In the
+[sample chats](src/components/ChatExamples.tsx), the user supplies portion
+weights and the assistant uses saved nutrition, targets and logged history.
+Use **Free forever** for KCAL and explain third-party availability separately.
+Keep the [demo player](src/components/TrackerDemo.tsx) silent. Show the
+selected clip's poster until playback starts, respect reduced motion and
+preserve a manual pause across clips. See the [media guide](docs/landing-media.md)
+for the sample values and recording steps.
+
 ### Layout and scrolling
 
-Use one column. The [app root](src/styles.css) fills the dynamic viewport
-minus the bottom safe area and hides overflow. Give the content pane
+Use one column in the tracker. The [app root](src/styles.css) fills the
+dynamic viewport minus the bottom safe area and hides overflow. Give the content pane
 `flex: 1`, `min-height: 0` and `overflow: auto`. On long editing Sheets,
 keep the header and actions outside this pane.
 
@@ -102,8 +125,9 @@ units, dates and compact labels in **JetBrains Mono** (`--mono`). The
 | Main figures | 24px remaining kcal, 36px weight input, up to 56px for a portion, all medium mono |
 | Connection introduction | 28px bold sans with 1.15 line height and tight tracking |
 
-Reserve the 72px mono [wordmark](src/components/BrandMark.tsx) for sign-in.
-Use `kcal.` for the mark, `KCAL` in connection copy and `kcal` as a unit.
+Reserve the 72px mono [wordmark](src/components/BrandMark.tsx) for standalone
+sign-in. The landing page header and footer use a smaller Geist wordmark
+with a blue dot. Use `kcal.` for the mark, `KCAL` in copy and `kcal` as a unit.
 PWA icons and social art use a [fixed palette](scripts/regenerate-icons.sh).
 
 ### Spacing, surfaces and controls
@@ -304,8 +328,9 @@ success. Weigh-ins have their own [history hook](src/hooks/useWeightHistory.ts).
 - Exercise empty, loading, error and refreshed data. Try Cancel and dismissal
   during a pending save. Check the same entry before and after a correction.
 
-Find the affected [Playwright journeys](tests/JOURNEYS.md). Start with
-[Sheets](tests/e2e/sheet.spec.ts), [portion previews](tests/e2e/amounts.spec.ts),
+Find the affected [Playwright journeys](tests/JOURNEYS.md). Start with the
+[landing page](tests/e2e/landing.spec.ts), [Sheets](tests/e2e/sheet.spec.ts),
+[portion previews](tests/e2e/amounts.spec.ts),
 [entry corrections](tests/e2e/entry-edit-v5.spec.ts), [themes](tests/e2e/themes.spec.ts)
 or [consent](tests/e2e/oauth.spec.ts). Run the relevant specs together,
 for example `npx playwright test tests/e2e/sheet.spec.ts tests/e2e/amounts.spec.ts`.

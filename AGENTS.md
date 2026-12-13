@@ -4,8 +4,11 @@ These instructions apply to the entire repository.
 
 ## Project Structure & Module Organization
 
-- `src/` is the Preact SPA. `App.tsx` routes authenticated sessions to the
-  tracker or OAuth consent and owns date selection and modal transitions.
+- `src/` is the Preact SPA. `App.tsx` shows `screens/Landing.tsx` to signed-out
+  visitors and the tracker to signed-in visitors. Pending OAuth requests go
+  directly to standalone login or consent. Both sign-in surfaces use
+  `LoginForm` from `screens/Login.tsx`. `App.tsx` owns date selection and modal
+  transitions.
   `useModalNavigation` guards pending navigation and coordinates sheet exits.
   `components/AppModals.tsx` renders the modal slots and `modalState.ts` defines
   modal context and draft-return helpers. `useSessionState`, `useSettings` and
@@ -30,7 +33,9 @@ These instructions apply to the entire repository.
   types, unrounded macro arithmetic, stored-text normalization, and API-prefix
   detection. Shared email validation bounds raw and normalized UTF-8 bytes before
   regex work. Frontend display metadata and entry adapters live in `src/macros.ts`.
-- `public/` contains PWA and site assets copied into the Vite build. `tests/e2e/`
+- `src/assets/` holds imported landing media. `public/` contains PWA assets,
+  site files and license notices copied into the Vite build. See
+  `docs/landing-media.md` for the demo data and recording steps. `tests/e2e/`
   contains the Playwright suite; `tests/JOURNEYS.md` indexes covered user flows.
   `docs/refactoring.md` records the structural passes and behavior-parity checks.
 - The root TypeScript project uses bundler resolution and Preact JSX for `src/`,

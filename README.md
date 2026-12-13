@@ -1,7 +1,13 @@
 # kcal
 
-A food, nutrition, and weight tracker built with Preact, Express, and SQLite.
-The app also exposes a scoped MCP connection for ChatGPT and Codex.
+KCAL is a calorie, macro and weight tracker built with Preact, Express
+and SQLite. Set your own targets and log weighed portions from your food
+library. KCAL is free forever.
+
+An optional [MCP connection](docs/mcp.md) lets ChatGPT, Claude or Codex work
+with your log. Ask for a chart of your weigh-ins and calorie intake, adjust
+your usual shake to fit today's goals, or log several days of meal prep
+in one message.
 
 ## Local development
 
@@ -19,12 +25,25 @@ npm run server:dev
 npm run dev
 ```
 
-Vite serves the app on `http://localhost:5173` and proxies API requests to Express.
+Vite serves the app on [localhost:5173](http://localhost:5173/) and proxies
+API requests to Express.
 For the production topology, `npm start` builds the frontend and starts Express,
 which serves both the app and API on the configured port.
 Install a release with `npm ci --include=dev`. Both the build and startup
 require development tooling, including `tsx`. Keep the committed lockfile with
 the release.
+
+### Preview the landing page
+
+Run `npm run dev` and open [localhost:5173](http://localhost:5173/) in a private
+window to keep your regular session open. Vite alone serves the sample
+conversations and app recordings. They use fictional data and work without
+an account or MCP connection.
+
+**Get started** and **Sign in** take you to the same email-code form. Real
+sign-in requires Express and working email delivery. Signed-in visitors go
+straight to the tracker. A pending OAuth request opens sign-in or consent
+directly so the connection flow can continue.
 
 ## Checks
 
@@ -48,6 +67,7 @@ Playwright commands sequentially because they share port 3001 and
 ## Project guidance
 
 - [Screen design, interaction patterns and UI examples](DESIGN.md)
+- [Landing page demos, sample data and asset credits](docs/landing-media.md)
 - [Repository conventions and invariants](AGENTS.md)
 - [Test journeys](tests/JOURNEYS.md)
 - [MCP setup and contracts](docs/mcp.md)
