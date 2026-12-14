@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { startSignIn, submitSignInCode } from './auth-helpers';
+import { chooseInitialTheme, startSignIn, submitSignInCode } from './auth-helpers';
 
 // A side-channel goal save must use the same local day as the browser's
 // authenticated history initialization, even on hosts far ahead of UTC.
@@ -28,7 +28,7 @@ export async function signInFresh(
   const email = `${emailPrefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
   await startSignIn(page, email, 'tap');
   await submitSignInCode(page, request, email);
-  // Login.tsx auto-submits at 6 digits; wait for the home shell to land.
+  await chooseInitialTheme(page);
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
 }
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startSignIn, submitSignInCode } from './auth-helpers';
+import { chooseInitialTheme, startSignIn, submitSignInCode } from './auth-helpers';
 import { signInFresh } from './helpers';
 
 // Never revoke the shared setup session.
@@ -66,6 +66,7 @@ test('[J-100] Resend during cooldown does not POST /auth/request-code', async ({
   await resend.dispatchEvent('click');
   await expect(resend).toBeDisabled();
   await submitSignInCode(page, request, email);
+  await chooseInitialTheme(page);
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
   expect(requestCount).toBe(1);
 });

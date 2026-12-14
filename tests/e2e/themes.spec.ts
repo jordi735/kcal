@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { DEFAULT_THEME, THEMES, THEME_STORAGE_KEY, type ThemeId } from '../../src/themes';
 import type { SettingsSnapshot, User } from '../../src/types';
 import { deferred } from './app-refresh-helpers';
+import { chooseInitialTheme } from './auth-helpers';
 
 test.use({ storageState: { cookies: [], origins: [] }, timezoneId: 'UTC' });
 
@@ -73,7 +74,7 @@ async function preparePage(page: Page, options: BootstrapOptions = {}) {
   }, { cachedUser: user, key: THEME_STORAGE_KEY, initial: options });
 }
 
-async function boot(page: Page, options: BootstrapOptions = {}) {
+async function boot(page: Page, options: BootstrapOptions = { storedTheme: DEFAULT_THEME }) {
   await preparePage(page, options);
   await page.goto('/');
   if (options.authenticated === false) {
@@ -116,6 +117,119 @@ async function selectTheme(page: Page, id: ThemeId) {
 async function storedTheme(page: Page) {
   return page.evaluate((key) => localStorage.getItem(key), THEME_STORAGE_KEY);
 }
+
+test('[J-615] first visit previews the full catalog and requires an explicit choice before Home', async ({ page, context }) => {
+  const state = await mockApp(context);
+  await preparePage(page);
+  await page.goto('/');
+  const screen = page.getByRole('main');
+  const title = screen.getByRole('heading', { name: 'Choose your theme' });
+  const options = screen.getByRole('group', { name: 'Themes', exact: true });
+  const next = screen.getByRole('button', { name: 'Continue', exact: true });
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAccessibleDescription('You can change this anytime in Settings → Themes.');
+  await expect(options.locator('label')).toHaveText(THEMES.map(theme => theme.name));
+  await expect(options.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(next).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'ADD FOOD' })).toHaveCount(0);
+
+  await options.getByText('Paper', { exact: true }).tap();
+  await expect(screen).toHaveCSS('color-scheme', 'light');
+  await expect(next).toBeEnabled();
+  expect(await storedTheme(page)).toBeNull();
+  await page.reload();
+  await expect(next).toBeDisabled();
+  await options.getByText('Midnight', { exact: true }).tap();
+  await expect(screen).toHaveCSS('color-scheme', 'dark');
+  await options.getByText('Paper', { exact: true }).tap();
+  await expect(options.getByRole('radio', { name: 'Paper' })).toBeChecked();
+  await expect(settings).toHaveCount(0);
+  expect(await storedTheme(page)).toBeNull();
+  await next.tap();
+  await expect(settings).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper');
+  expect(await storedTheme(page)).toBe('paper');
+  await page.reload();
+  await openSettings(page);
+  await openThemes(page);
+  await expect(themeRadio(page, 'paper')).toBeChecked();
+  expect(state.settingsWrites).toEqual([]);
+});
+
+test('[J-616] confirming Carbon completes another tab’s first visit without sharing unconfirmed previews', async ({ page, context }) => {
+  await mockApp(context);
+  await preparePage(page);
+  await page.goto('/');
+  const other = await context.newPage();
+  try {
+    await other.goto('/');
+    await page.getByRole('main').getByText('Paper', { exact: true }).tap();
+    await expect(other.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
+    await chooseInitialTheme(other);
+    for (const tab of [other, page]) {
+      await expect(tab.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+      await expect(tab.getByRole('main', { name: 'Home', exact: true })).toBeFocused();
+      await expect(tab.locator('html')).toHaveAttribute('data-theme', DEFAULT_THEME);
+    }
+    expect(await storedTheme(page)).toBe(DEFAULT_THEME);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+    await expect(page.getByRole('main', { name: 'Home', exact: true })).not.toBeFocused();
+  } finally { await other.close(); }
+});
+
+test('[J-617] keyboard users can preview the last theme and continue into Home on a short screen', async ({ page, context }) => {
+  await mockApp(context);
+  await preparePage(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Choose your theme' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const carbon = page.getByRole('radio', { name: 'Carbon', exact: true });
+  await expect(carbon).toBeFocused();
+  await expect(carbon).not.toBeChecked();
+  await page.keyboard.press('Space');
+  await expect(carbon).toBeChecked();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.keyboard.press('ArrowUp');
+  const last = page.getByRole('radio').last();
+  await expect(last).toBeFocused();
+  await expect(last).toBeChecked();
+  await expect(last.locator('..')).toBeInViewport({ ratio: .95 });
+  expect(await storedTheme(page)).toBeNull();
+  await page.keyboard.press('Tab');
+  const next = page.getByRole('button', { name: 'Continue', exact: true });
+  await expect(next).toBeFocused();
+  await expect(next).toBeInViewport({ ratio: .99 });
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+  expect(await storedTheme(page)).toBe(THEMES.at(-1)?.id);
+  const home = page.getByRole('main', { name: 'Home', exact: true });
+  await expect(home).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(home.getByRole('button', { name: 'Previous week', exact: true })).toBeFocused();
+});
+
+test('[J-619] an expired session leaves the picker without saving its preview', async ({ page, context }) => {
+  await mockApp(context);
+  const release = deferred();
+  await page.route('**/settings', async route => {
+    await release.promise;
+    await route.fulfill({ status: 401, json: { error: 'unauthorized' } });
+  });
+  await preparePage(page);
+  try {
+    await page.goto('/');
+    await page.getByRole('main').getByText('Paper', { exact: true }).tap();
+    await expect(page.getByRole('main')).toHaveCSS('color-scheme', 'light');
+  } finally { release.resolve(); }
+  await expect(page.getByPlaceholder('you@example.com')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', DEFAULT_THEME);
+  expect(await storedTheme(page)).toBeNull();
+});
 
 test('[J-488] choosing a theme applies immediately and survives Settings cancel reload and sign out', async ({ page, context }) => {
   const state = await mockApp(context);
@@ -183,13 +297,41 @@ test('[J-489] another tab changes the active theme and removal or storage clear 
   } finally { await other.close(); }
 });
 
+test('[J-489] removing the theme in another tab preserves a goal draft and asks again on reload', async ({ page, context }) => {
+  const state = await mockApp(context);
+  await boot(page, { storedTheme: 'paper' });
+  await openSettings(page);
+  const protein = sheet(page).getByRole('spinbutton', { name: 'Protein', exact: true });
+  await protein.fill('123');
+  await openThemes(page);
+  await expect(themeRadio(page, 'paper')).toBeChecked();
+
+  const other = await context.newPage();
+  try {
+    await other.goto('/');
+    await other.evaluate(key => localStorage.removeItem(key), THEME_STORAGE_KEY);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', DEFAULT_THEME);
+    await expect(themeRadio(page, DEFAULT_THEME)).toBeChecked();
+    await sheet(page).getByRole('button', { name: 'Back', exact: true }).tap();
+    await expect(protein).toHaveValue('123');
+    expect(await storedTheme(page)).toBeNull();
+    expect(state.settingsWrites).toEqual([]);
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Choose your theme', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
+  } finally { await other.close(); }
+});
+
 test('[J-490] unknown empty and malformed saved theme IDs fall back to the usable Carbon picker', async ({ context }) => {
   await mockApp(context);
   for (const invalid of ['future-theme', 'forest', '', '{"id":"paper"}']) {
     const page = await context.newPage();
     try {
-      await boot(page, { storedTheme: invalid });
+      await preparePage(page, { storedTheme: invalid });
+      await page.goto('/');
       await expect(page.locator('html')).toHaveAttribute('data-theme', DEFAULT_THEME);
+      await chooseInitialTheme(page);
       await openSettings(page);
       await openThemes(page);
       await expect(themeRadio(page, DEFAULT_THEME)).toBeChecked();
@@ -444,7 +586,9 @@ test('[J-493] palettes style live overlays preserve Carbon colors and update Pap
 
 test('[J-494] denied theme storage reads fall back to Carbon without breaking auth or live selection', async ({ page, context }) => {
   const state = await mockApp(context);
-  await boot(page, { storedTheme: 'paper', denyThemeStorage: 'read' });
+  await preparePage(page, { storedTheme: 'paper', denyThemeStorage: 'read' });
+  await page.goto('/');
+  await chooseInitialTheme(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', DEFAULT_THEME);
   await openSettings(page);
   await expect(sheet(page).getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
@@ -454,6 +598,19 @@ test('[J-494] denied theme storage reads fall back to Carbon without breaking au
   await expect(sheet(page).getByRole('spinbutton').last()).toHaveValue('2000');
   await expect(sheet(page).getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
   expect(state.settingsWrites).toEqual([]);
+});
+
+test('[J-495] blocked writes still allow a first visit to continue with the chosen theme', async ({ page, context }) => {
+  await mockApp(context);
+  await preparePage(page, { denyThemeStorage: 'write' });
+  await page.goto('/');
+  await page.getByRole('main').getByText('Paper', { exact: true }).tap();
+  await page.getByRole('button', { name: 'Continue', exact: true }).tap();
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper');
+  expect(await storedTheme(page)).toBeNull();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Choose your theme' })).toBeVisible();
 });
 
 test('[J-495] denied theme storage writes keep live selection usable without pretending it persisted', async ({ page, context }) => {

@@ -4,7 +4,7 @@ import { fillNutField, seedProductAndLog, signInFresh } from './helpers';
 // These flows depend on an empty library and a new account's default goals.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('[J-104] full first-time onboarding: signup → empty → first product → first log → updated home', async ({
+test('[J-104] full first-time onboarding: signup → theme → empty → first product → first log → updated home', async ({
   page,
   request,
 }) => {

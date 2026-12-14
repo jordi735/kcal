@@ -206,8 +206,7 @@
 }
 
 .navigationBtn:focus-visible,
-.subviewBack:focus-visible,
-.themeRadio:focus-visible + .themeIndicator {
+.subviewBack:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -272,75 +271,4 @@
 .historyDate {
   color: var(--fg-dim);
   white-space: nowrap;
-}
-
-.themeOptions {
-  min-width: 0;
-  border: none;
-  padding: 16px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.themeOption {
-  /* Keep the hidden radio inside its row so keyboard focus scrolls the list. */
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-elev-2);
-  color: var(--fg);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.themeOption[data-selected="true"] {
-  border-color: var(--accent);
-}
-
-.themeIndicator {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  color: var(--fg-dimmer);
-  transition: color 0.3s ease;
-}
-
-.themeRadio:checked + .themeIndicator {
-  color: var(--fg);
-}
-
-.themeName {
-  flex: 1;
-  min-width: 0;
-}
-
-.themePreview {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
-}
-
-.themePreview > span {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--preview-color);
-}
-
-.themePreviewAccent {
-  --preview-color: var(--accent);
 }

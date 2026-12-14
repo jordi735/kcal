@@ -1,0 +1,65 @@
+.screen {
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.content {
+  height: 100%;
+  max-width: 720px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+}
+
+.scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.header {
+  padding: max(20px, env(safe-area-inset-top)) 0 16px;
+}
+
+.header h1 {
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  outline: none;
+}
+
+.header p {
+  margin-top: 6px;
+  color: var(--fg-dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.header strong {
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.actions {
+  padding: 14px 0 16px;
+}
+
+.actions button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen, .screen * { transition-property: none; }
+}

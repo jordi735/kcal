@@ -1,8 +1,28 @@
 import { expect, test } from '@playwright/test';
-import { startSignIn, submitSignInCode } from './auth-helpers';
+import { chooseInitialTheme, startSignIn, submitSignInCode } from './auth-helpers';
 import { signInFresh } from './helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+test('[J-618] explicitly choosing the default Carbon in the demo completes theme setup before sign-in', async ({ page, request }) => {
+  const email = `demo-carbon-${Date.now()}@test.local`;
+  await startSignIn(page, email, 'tap');
+  await page.getByRole('button', { name: 'Try demo', exact: true }).tap();
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: 'Themes', exact: true }).tap();
+  const carbon = sheet.getByRole('radio', { name: 'Carbon', exact: true });
+  await expect(carbon).toBeChecked();
+  expect(await page.evaluate(() => localStorage.getItem('kcal_theme'))).toBeNull();
+  await carbon.locator('..').tap();
+  expect(await page.evaluate(() => localStorage.getItem('kcal_theme'))).toBe('carbon');
+  await sheet.getByRole('button', { name: 'Back', exact: true }).tap();
+  await sheet.getByRole('button', { name: 'Cancel', exact: true }).tap();
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: 'Create account', exact: true }).tap();
+  await submitSignInCode(page, request, email);
+  await expect(page.getByText('No food logged')).toBeVisible();
+});
 
 test('[J-572] Create account resumes an unfinished sign-in without importing demo foods', async ({ page, request }) => {
   const email = `demo-resume-${Date.now()}@test.local`;
@@ -27,6 +47,7 @@ test('[J-572] Create account resumes an unfinished sign-in without importing dem
   expect(await page.evaluate(() => [localStorage.getItem('kcal_session_token'), localStorage.getItem('kcal_user')]))
     .toEqual([null, null]);
   await submitSignInCode(page, request, email);
+  await chooseInitialTheme(page);
   await expect(page.getByText('No food logged')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Exit demo' })).toHaveCount(0);
   await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();

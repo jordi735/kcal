@@ -25,6 +25,7 @@ async function boot(page: Page, options: { holdSettings?: Promise<void>; failSet
   await page.clock.setFixedTime(new Date(`${date}T12:00:00Z`));
   await page.addInitScript((cached) => {
     localStorage.setItem('kcal_session_token', 'quality-A');
+    localStorage.setItem('kcal_theme', 'carbon');
     localStorage.setItem('kcal_user', JSON.stringify(cached));
   }, user());
   const state = {

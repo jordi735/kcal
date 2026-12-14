@@ -55,6 +55,15 @@ export async function submitSignInCode(
   await page.getByLabel('6-digit sign-in code').fill(code);
 }
 
+// Only the tracker asks for a theme. OAuth sign-in goes straight to consent.
+export async function chooseInitialTheme(page: Page, interaction: 'click' | 'tap' = 'tap'): Promise<void> {
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Choose your theme', exact: true })).toBeVisible();
+  const themes = main.getByRole('group', { name: 'Themes', exact: true });
+  await themes.getByRole('radio', { name: 'Carbon', exact: true }).locator('..')[interaction]();
+  await main.getByRole('button', { name: 'Continue', exact: true })[interaction]();
+}
+
 export async function signInViaApi(request: APIRequestContext, email: string): Promise<VerifyCodeResponse> {
   const issued = await request.post('/auth/request-code', { data: { email } });
   expect(issued.status()).toBe(200);

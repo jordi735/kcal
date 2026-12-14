@@ -17,6 +17,7 @@ async function mockApp(page: Page, settings = snapshot(), beforeInitialize?: () 
   await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
   await page.addInitScript((initial) => {
     localStorage.setItem('kcal_session_token', 'token-A');
+    localStorage.setItem('kcal_theme', 'carbon');
     localStorage.setItem('kcal_user', JSON.stringify(initial));
   }, user(1));
   const state = { settings, rows: [food()], settingsReads: 0, initializations: [] as unknown[] };

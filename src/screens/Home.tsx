@@ -15,6 +15,7 @@ import { useTrackerServices } from '../trackerServices';
 import styles from './Home.module.css';
 
 type HomeProps = {
+  focusOnMount: boolean;
   banner?: ComponentChildren;
   covered: boolean;
   selectedDate: Date;
@@ -69,6 +70,7 @@ function buildDayList(entries: EntryWithMacros[]): DayListItem[] {
 }
 
 export function Home({
+  focusOnMount,
   banner,
   covered,
   selectedDate,
@@ -93,9 +95,14 @@ export function Home({
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<number>>(() => new Set());
   const demo = useTrackerServices().account === null;
+  const home = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const previousDay = useRef({ date: selectedDate, count: entries.length });
   const opener = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (focusOnMount) home.current?.focus({ preventScroll: true });
+  }, [focusOnMount]);
 
   // A demo day is always complete. A new row on the same day is a local
   // addition, so reveal it even when the phone only fits part of the log.
@@ -184,7 +191,10 @@ export function Home({
   );
 
   return (
-    <div
+    <main
+      ref={home}
+      aria-label="Home"
+      tabIndex={-1}
       className={`${styles.shell}${demo ? ` ${styles.withBanner}` : ''}`}
       inert={covered}
       onClickCapture={event => {
@@ -274,6 +284,6 @@ export function Home({
         onWeights={onOpenWeights}
         onAdd={onAddEntry}
       />
-    </div>
+    </main>
   );
 }

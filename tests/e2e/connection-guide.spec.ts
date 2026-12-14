@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { background, foreground } from './app-refresh-helpers';
-import { requestSignInCode, submitSignInCode } from './auth-helpers';
+import { chooseInitialTheme, requestSignInCode, submitSignInCode } from './auth-helpers';
 import { beginOAuth, approveOAuth, BrowserOAuth, ORIGIN } from './oauth-helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -76,6 +76,7 @@ test('[J-568] signing in through OAuth in another tab keeps the chosen setup gui
   await page.reload();
   await expect(page.getByRole('link', { name: 'Set up in Claude' })).toBeVisible();
   await page.getByRole('link', { name: 'Open KCAL' }).tap();
+  await chooseInitialTheme(page);
   await expect(page.getByRole('button', { name: 'ADD FOOD', exact: true })).toBeVisible();
 });
 

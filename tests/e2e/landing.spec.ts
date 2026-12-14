@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { background, deferred, foreground, frame } from './app-refresh-helpers';
-import { requestSignInCode, submitSignInCode } from './auth-helpers';
+import { chooseInitialTheme, requestSignInCode, submitSignInCode } from './auth-helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -33,6 +33,7 @@ test('[J-558] Get started and Sign in return visitors to the same email-code for
   await expect(code).toBeInViewport({ ratio: .99 });
   await expect(code).toHaveValue('12');
   await submitSignInCode(page, request, email);
+  await chooseInitialTheme(page);
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Get started' })).toHaveCount(0);
 });

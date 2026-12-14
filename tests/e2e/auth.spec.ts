@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { lastSignInCode, signedInThenOut, signInViaApi, startSignIn } from './auth-helpers';
+import { chooseInitialTheme, lastSignInCode, signedInThenOut, signInViaApi, startSignIn } from './auth-helpers';
 import { deferred, frame } from './app-refresh-helpers';
 import { signInFresh } from './helpers';
 
@@ -94,6 +94,7 @@ test('[J-005] requesting a new code invalidates the previous one', async ({ page
   await expect(page.getByText('Invalid or expired code.')).toBeVisible();
   await expect(input).toHaveValue('');
   await input.fill(replacement);
+  await chooseInitialTheme(page);
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
 });
 
@@ -154,6 +155,7 @@ test('[J-052] code auto-submits at exactly 6 digits, never at 5', async ({ page,
 
   // Now complete the 6th digit. fill() replaces, so refill the full code.
   await codeInput.fill(code);
+  await chooseInitialTheme(page);
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
   expect(verifications).toHaveLength(1);
 });
@@ -175,6 +177,7 @@ test('[J-053] code input strips non-digits before counting to 6', async ({ page,
   expect(await codeInput.inputValue()).toBe(code.slice(0, 5));
   expect(verifications).toHaveLength(0);
   await codeInput.press(code.slice(-1));
+  await chooseInitialTheme(page);
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
   expect(verifications).toHaveLength(1);
 });
@@ -256,6 +259,7 @@ test('[J-588] sending a code locks its address until delivery succeeds or fails'
   await expect(page.getByText(email, { exact: true })).toBeVisible();
   const code = await lastSignInCode(request, email);
   await page.getByLabel('6-digit sign-in code').fill(code);
+  await chooseInitialTheme(page);
   await expect(page.getByText('No food logged')).toBeVisible();
 });
 
@@ -284,6 +288,7 @@ test('[J-588] resending cannot race verification or change the address in flight
   await expect(code).toHaveValue('');
   await expect(code).toBeFocused();
   await code.fill(await lastSignInCode(request, email));
+  await chooseInitialTheme(page);
   await expect(page.getByText('No food logged')).toBeVisible();
 });
 
@@ -350,6 +355,7 @@ for (const step of ['request-code', 'verify-code'] as const) {
     if (step === 'verify-code') await page.getByLabel('6-digit sign-in code').fill(code);
     else await page.getByRole('button', { name: 'Send sign-in code' }).tap();
 
+    await chooseInitialTheme(page);
     await expect(page.getByText('No food logged')).toBeVisible();
     expect(sent).toEqual([]);
     expect(await page.evaluate(() => localStorage.getItem('kcal_session_token'))).toBe(next.session_token);

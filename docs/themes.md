@@ -41,11 +41,24 @@ Rosé Pine Dawn, Gruvbox, and Dracula adapt their
 text and nutrition colors are tuned for readable app controls and surfaces,
 while retaining each palette's canvas and character.
 
+## First visit and saved choices
+
 The app stores `kcal_theme` in local storage for its origin in the current browser
-profile. A selection applies immediately, independently of goal Save/Cancel, and
-survives logout. Other tabs on the same origin follow changes, including a reset
-to Carbon when the preference is removed. If storage is unavailable, the current
-page can still change theme. Missing or unknown preferences fall back to Carbon.
+profile. When the signed-in tracker opens without a valid preference, it shows
+[Choose your theme](../src/screens/ChooseTheme.tsx) before Home. Carbon paints
+the initial canvas. All options start unchecked. A selection previews the colors
+on this screen until **Continue** saves the choice. Reloading before Continue
+discards the preview. The public pages, demo and OAuth flow skip this step.
+
+In **Settings → Themes**, a selection applies immediately, independently of
+goal Save/Cancel, and survives logout. Choosing a theme in the demo also counts,
+including an explicit tap on Carbon. Both pickers share the
+[same options](../src/components/ThemeOptions.tsx).
+
+Other tabs follow saved choices, including tabs waiting on the first visit.
+Removing the preference restores Carbon without interrupting an open tracker.
+The next tracker launch asks again. If storage is unavailable, a selection
+still works for the current page.
 The native-control color scheme is an internal palette detail, not a theme
 category shown in the picker.
 
@@ -64,7 +77,7 @@ the public page leaves the saved preference intact.
    Carbon default. Copy every color token and set the appropriate `color-scheme`.
    Keep the ID stable because browsers persist it.
 2. Add the same ID and display name to the catalog in `src/themes.ts`.
-   The picker uses that catalog. Keep palette values in CSS and avoid
+   Both pickers use that catalog. Keep palette values in CSS and avoid
    theme-specific branches in components.
 3. Record the expected canvas color and native scheme in the `firstPaint`
    table in [the production CSP test](../tests/e2e/security-csp.spec.ts).
@@ -127,7 +140,7 @@ and branding defaults.
 
 ## Validation
 
-Run `npx playwright test tests/e2e/themes.spec.ts tests/e2e/security-csp.spec.ts`
+Run `npx playwright test tests/e2e/themes.spec.ts tests/e2e/demo-isolation.spec.ts tests/e2e/security-csp.spec.ts`
 from the repository root. The theme tests cover the picker and its live
 previews. The CSP tests exercise first paint with the production policy.
 

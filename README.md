@@ -51,7 +51,9 @@ another tab discards the sample data. A theme chosen in
 **Create account** in the demo, **Get started** and **Sign in** take you to
 the same email-code form. Your email or partial code survives a trip into
 the demo. Real sign-in requires Express and working email
-delivery. Signed-in visitors go straight to the tracker.
+delivery. If this browser has no saved theme, the tracker asks you to
+preview a theme and press **Continue** before opening Home. A theme you
+chose in the demo counts. Change it anytime in **Settings → Themes**.
 Open `/connect/chatgpt` or `/connect/claude` to
 view the setup guide with or without a session. A pending OAuth request
 opens sign-in or consent directly so the connection flow can continue.

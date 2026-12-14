@@ -84,6 +84,7 @@ export async function bootFood(page: Page, noticeVersion: number | null = null) 
   await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00Z`));
   await page.addInitScript(cached => {
     localStorage.setItem('kcal_session_token', 'food-cache-mock');
+    localStorage.setItem('kcal_theme', 'carbon');
     localStorage.setItem('kcal_user', JSON.stringify(cached));
   }, user);
   await page.route('**/*', async route => {

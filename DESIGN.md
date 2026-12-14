@@ -25,6 +25,7 @@ keep a draft while showing help or choices, switch panes inside the Sheet.
 | Browse weigh-ins | [WeightTracker](src/modals/WeightTracker.tsx) | Newest first, measurement at left, date at right, details underneath |
 | Edit goals | [Settings](src/screens/Settings.tsx) | Cancel and Save at the top, then goals, macro split and preferences |
 | Sign in | [LoginForm](src/screens/Login.tsx) | Email first, then one input that submits the six-digit code automatically |
+| Choose a first theme | [ChooseTheme](src/screens/ChooseTheme.tsx) | Hint above the full palette grid, with Continue below the scrolling area |
 | Explain a connection | [ConnectionGuide](src/components/ConnectionGuide.tsx) | ChatGPT or Claude, numbered steps, an optional demo and a first message |
 | Request access | [OAuthConnect](src/screens/OAuthConnect.tsx) | Account, permissions and consequences before the decision |
 
@@ -135,8 +136,15 @@ use `--kcal` even in Poolside, where they match. Convey state with text or
 a symbol too. Use `--overlay` behind Sheets and `--scanner-overlay` for the
 camera. Native controls inherit `color-scheme`.
 
-The [theme choice](src/theme.ts) applies across tabs immediately and survives
-Cancel and sign-out. Keep the [first-paint bootstrap](index.html) and import
+When a signed-in visitor has no valid theme in this browser, show the
+[first theme screen](src/screens/ChooseTheme.tsx) before Home. Start with
+no radio selected, even though Carbon paints the canvas. Preview each
+choice locally and enable **Continue** after a selection. Keep the hint
+about **Settings → Themes** above the choices. A saved demo choice counts.
+
+The [theme choice](src/theme.ts) applies across tabs on Continue or
+immediately in Settings, and survives Cancel and sign-out. Keep the
+[first-paint bootstrap](index.html) and import
 [global styles](src/styles.css) after components in [main.tsx](src/main.tsx).
 Order affects type, fields and buttons. See [Adding a theme](docs/themes.md#adding-a-theme).
 

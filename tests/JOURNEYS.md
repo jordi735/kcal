@@ -74,7 +74,7 @@ matches catalog IDs with discovered test titles.
 
 # 3. Onboarding & first-run state
 
-- J-104 · Full first-time onboarding flow: signup → empty home → first product (Add New) → first log (100g of 400 kcal/100g) → row + MacroSummary update from 2400/0 to 2000/400
+- J-104 · Full first-time onboarding flow from signup through theme selection, empty Home, first product and first log (100g of 400 kcal/100g) to updated totals of 2000/400
 - J-105 · First log replaces AddPicker `idleEmpty` with the `Recent` section + the just-logged product
 - J-106 · `addedProductIds` check icon (CheckIcon) appears next to today-logged products in AddPicker; an unlogged sibling product (same library) does not get the icon
 - J-107 · A brand-new user opens Settings and sees migration defaults in all four goal fields (kcal=2400, protein=180, carbs=240, fat=80), with no macro-vs-kcal mismatch banner
@@ -520,14 +520,19 @@ matches catalog IDs with discovered test titles.
 
 # 22. Device themes
 
+- J-615 · Without a saved theme, the signed-in tracker requires a choice from the full catalog. Previews last until reload and Continue saves the choice
+- J-616 · Confirming Carbon moves focus to Home in both waiting tabs while previews stay local to the current tab
+- J-617 · Keyboard users can reach the last theme after rotating a narrow phone, continue to Home and Tab into the week controls
+- J-618 · An explicit tap on Carbon in the demo saves the default and avoids asking again after sign-in
+- J-619 · Session expiry during a preview returns to sign-in without saving the draft theme
 - J-488 · Theme selection applies immediately without a goals write and survives Settings cancellation, reload, and sign-out
-- J-489 · Cross-tab selection updates the active palette and checked option, stale events retain the latest saved choice, and removal or storage clear restores Carbon
-- J-490 · Unknown, removed, empty, and malformed saved theme IDs fall back to Carbon while the picker remains usable
+- J-489 · Cross-tab selection updates the active palette and checked option. Stale events retain the latest choice. Removing the theme restores Carbon, preserves a Settings draft and prompts again on reload. Clearing storage signs out
+- J-490 · Unknown, removed, empty, and malformed theme IDs paint Carbon and require a new choice before Home
 - J-491 · Saved Paper paints the actual document and app canvas before the production app module executes
 - J-492 · Keyboard theme selection reaches the final option below the fold, preserves the mounted goal draft, restores launcher focus on Back, and remains applied after dismissal
 - J-493 · Every theme declares exactly the complete palette and colors its visible Sheet/scanner overlays; Carbon preserves its colors and effective 60% overlays, and Paper updates metadata and native date/checkbox controls
 - J-494 · Denied theme-key reads fall back to Carbon without breaking authentication, goal editing, or live theme selection
-- J-495 · Denied theme-key writes preserve a usable live selection while reload uses the previously saved theme
+- J-495 · Blocked writes allow entry with the chosen theme. Reload restores the previous preference or asks again if none was saved
 
 # 23. Test maintenance
 

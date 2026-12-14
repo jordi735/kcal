@@ -11,8 +11,8 @@ import { MacroBreakdown } from '../components/MacroBreakdown';
 import { useSheetSubview } from '../hooks/useSheetSubview';
 import { useTrackerServices } from '../trackerServices';
 import { useTheme } from '../hooks/useTheme';
-import { THEMES } from '../themes';
-import { CheckCircleIcon, CircleIcon, MinusIcon, PlusIcon } from '../components/Icon';
+import { ThemeOptions } from '../components/ThemeOptions';
+import { MinusIcon, PlusIcon } from '../components/Icon';
 import { useFocusClearableNumber } from '../hooks/useFocusClearableNumber';
 import styles from './Settings.module.css';
 
@@ -345,31 +345,7 @@ function ThemePicker({ onBack }: { onBack: () => void }) {
     </div>
     <div data-sheet-scroll className={`no-scroll ${styles.subviewContent}`}>
       <p className={styles.subviewDescription}>Changes apply immediately on this device.</p>
-      <fieldset className={styles.themeOptions}>
-        <legend className="visually-hidden">Themes</legend>
-        {THEMES.map((option) => (
-          <label key={option.id} className={styles.themeOption} data-selected={theme === option.id}>
-            <input
-              type="radio"
-              name="theme"
-              value={option.id}
-              checked={theme === option.id}
-              onChange={() => selectTheme(option.id)}
-              className={`visually-hidden ${styles.themeRadio}`}
-            />
-            <span className={styles.themeIndicator} aria-hidden="true">
-              {theme === option.id ? <CheckCircleIcon size={20} /> : <CircleIcon size={20} />}
-            </span>
-            <span className={styles.themeName}>{option.name}</span>
-            <span data-theme={option.id} className={styles.themePreview} aria-hidden="true">
-              <span className={styles.themePreviewAccent} />
-              {MACRO_KEYS.map((key) => (
-                <span key={key} style={cssVars({ '--preview-color': MACRO_META[key].color })} />
-              ))}
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <ThemeOptions theme={theme} onSelect={selectTheme} />
     </div>
   </>;
 }

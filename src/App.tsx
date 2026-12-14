@@ -8,6 +8,7 @@ import { Login, LoginForm } from './screens/Login';
 import { ConnectionPage, Landing } from './screens/Landing';
 import { guidePath, SignedOutGuide, type ChatApp } from './components/ConnectionGuide';
 import { OAuthConnect } from './screens/OAuthConnect';
+import { ChooseTheme } from './screens/ChooseTheme';
 import { McpNotice } from './components/McpNotice';
 import { Home } from './screens/Home';
 import { goalsForDay, type GoalSettings } from './goals';
@@ -23,6 +24,7 @@ import { useAppRefresh } from './hooks/useAppRefresh';
 import { useTransientError } from './hooks/useTransientError';
 import { useSessionState, type AuthenticatedSession } from './hooks/useSessionState';
 import { useSettings } from './hooks/useSettings';
+import { useInitialThemeChoice } from './hooks/useTheme';
 import { MAX_ENTRY_GROUP_MEMBERS } from '../shared/constraints';
 import { userToGoals } from './session';
 import { oauthRequestId, requestLoginCode, verifyLoginCode } from './api';
@@ -88,9 +90,17 @@ function AccountTracker({ session }: { session: AuthenticatedSession }) {
   const { snapshot, save, loadError, retry, dismissNotice } = useSettings(
     scope, session.user, refreshVersion, onRefreshError,
   );
+  // Keep the normal session checks and initial reads running while choosing.
+  const themeChoice = useInitialThemeChoice();
+  if (themeChoice === 'choosing') return <>
+    <TransientErrorToast message={view.transientError} exiting={view.errorExiting} />
+    <ChooseTheme />
+  </>;
+
   const version = snapshot?.mcp_notice_version ?? null;
   return (
     <Tracker
+      focusHome={themeChoice === 'confirmed'}
       view={view}
       services={services}
       food={food}
@@ -126,6 +136,7 @@ function DemoTracker(actions: DemoActions) {
 }
 
 type TrackerProps = {
+  focusHome?: boolean;
   view: ReturnType<typeof useTrackerView>;
   services: TrackerServices;
   food: TrackerFood;
@@ -133,7 +144,7 @@ type TrackerProps = {
   banner: ComponentChildren;
 };
 
-function Tracker({ view, services, food, settings, banner }: TrackerProps) {
+function Tracker({ focusHome = false, view, services, food, settings, banner }: TrackerProps) {
   const {
     transientError, errorExiting, reportError, refreshVersion, onRefreshError, navigation,
     selectedDate, setSelectedDate, weekStart, setWeekStart, todayKey, selectedKey,
@@ -224,6 +235,7 @@ function Tracker({ view, services, food, settings, banner }: TrackerProps) {
       <TransientErrorToast message={transientError} exiting={errorExiting} />
 
       <Home
+        focusOnMount={focusHome}
         banner={banner}
         covered={modal.kind !== 'none'}
         selectedDate={selectedDate}

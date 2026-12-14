@@ -19,6 +19,7 @@ async function mockFoodApp(page: Page, count = 0) {
   const state = { searchQueries: [] as string[], groupPosts: 0 };
   await page.addInitScript(() => {
     localStorage.setItem('kcal_session_token', 'security-input-ui');
+    localStorage.setItem('kcal_theme', 'carbon');
     localStorage.setItem('kcal_user', JSON.stringify({
       id: 1, email: 'input-ui@test.local', goal_kcal: 2000,
       goal_protein: 100, goal_carbs: 200, goal_fat: 50,
