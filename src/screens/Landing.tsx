@@ -54,7 +54,7 @@ function Question({ title, children }: { title: string; children: ComponentChild
           {title}<PlusIcon />
         </button>
       </h3>
-      <div id={id} className={styles.answer} inert={!open}>
+      <div id={id} className={styles.disclosure} inert={!open}>
         <div>{children}</div>
       </div>
     </div>
@@ -123,7 +123,9 @@ export function Landing({ children, Demo }: {
   children: ComponentChildren;
   Demo: ComponentType<DemoActions>;
 }) {
+  // Keep the selected instructions in place while the guide collapses.
   const [guide, setGuide] = useState<ChatApp | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
   const demoButton = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<'demo' | 'login' | null>(null);
@@ -135,7 +137,6 @@ export function Landing({ children, Demo }: {
   const guideId = useId();
   const signIn = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const guideOpen = guide !== null;
 
   // Focus the newly revealed section at commit. A later animation frame
   // could steal focus from a visitor who already moved on to sign-in.
@@ -146,6 +147,7 @@ export function Landing({ children, Demo }: {
   function showGuide(app: ChatApp) {
     setGuide(app);
     if (guideOpen) jumpTo(setup.current);
+    else setGuideOpen(true);
   }
 
   function start() {
@@ -230,12 +232,18 @@ export function Landing({ children, Demo }: {
             </div>
             <ChatExamples />
             <button className={styles.setup} aria-controls={guideId} aria-expanded={guideOpen}
-              onClick={() => setGuide(guideOpen ? null : 'chatgpt')}>
+              onClick={() => guideOpen ? setGuideOpen(false) : showGuide(guide ?? 'chatgpt')}>
               {guideOpen ? 'Hide connection guide' : 'How to connect KCAL'} <ArrowRightIcon />
             </button>
-            <div id={guideId} ref={setup} hidden={!guideOpen} tabIndex={-1}
-              className={styles.guide} role="region" aria-label="Connection guide">
-              {!demoOpen && guide !== null && <ConnectionSteps placement="inline" app={guide} onChange={setGuide} />}
+            <div id={guideId} ref={setup} inert={!guideOpen} tabIndex={-1}
+              className={styles.disclosure} role="region" aria-label="Connection guide">
+              <div>
+                {!demoOpen && guide !== null && (
+                  <div className={styles.guide}>
+                    <ConnectionSteps placement="inline" app={guide} onChange={setGuide} active={guideOpen} />
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </section>

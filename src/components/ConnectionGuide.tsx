@@ -1,8 +1,8 @@
 import { createContext, type RefObject } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import claude from '../assets/claude-color.svg';
-import { ArrowLeftIcon, ArrowRightIcon, PlayIcon, PlusIcon, SparklesIcon } from './Icon';
-import { ConnectionDemo } from './ConnectionDemo';
+import { useAnimatedSelection } from '../hooks/useAnimatedSelection';
+import { ArrowLeftIcon, ArrowRightIcon, PlusIcon, SparklesIcon } from './Icon';
 import styles from './ConnectionGuide.module.css';
 
 export type ChatApp = 'chatgpt' | 'claude';
@@ -47,6 +47,8 @@ function CopyButton({ value, label, fallback }: { value: string; label: string; 
   }, [state]);
 
   async function copy() {
+    // Keep keyboard focus on the button while the browser asks for permission.
+    if (state === 'copying') return;
     setState('copying');
     try {
       await navigator.clipboard.writeText(value);
@@ -58,8 +60,9 @@ function CopyButton({ value, label, fallback }: { value: string; label: string; 
 
   return (
     <>
-      <button type="button" className={styles.copy} disabled={state === 'copying'} onClick={copy}>
-        {state === 'copied' ? 'Copied' : label}
+      <button type="button" className={styles.copy} aria-disabled={state === 'copying'} onClick={copy}>
+        <span aria-hidden={state === 'copied'}>{label}</span>
+        {state === 'copied' && <span>Copied</span>}
       </button>
       <span role="status" className={state === 'failed' ? styles.failed : 'visually-hidden'}>
         {state === 'failed' ? fallback : state === 'copied' ? 'Copied to clipboard.' : ''}
@@ -84,33 +87,53 @@ function ServerAddress({ details = false }: { details?: boolean }) {
   );
 }
 
-function ChatGPTSteps() {
+function Steps({ app, inline }: { app: ChatApp; inline: boolean }) {
+  const Heading = inline ? 'h3' : 'h2';
+  const chatGPT = app === 'chatgpt';
   return (
     <ol className={styles.steps}>
+      {chatGPT ? <>
+        <li>
+          <Heading>Add the KCAL server</Heading>
+          <p>In ChatGPT Plugins, select <strong>+</strong>, then <strong>Add custom MCP server</strong>.</p>
+          <ServerAddress details />
+          <details>
+            <summary><PlusIcon />Asked for a client ID or scopes?</summary>
+            <p>Choose <strong>Dynamic Client Registration (DCR)</strong> if prompted. Leave the client ID and secret blank.</p>
+            <p>If you see a <strong>Scopes</strong> field, paste both required scopes.</p>
+            <div className={styles.scopes}>
+              <code>{MCP_SCOPES}</code>
+              <CopyButton label="Copy scopes" value={MCP_SCOPES} fallback="Select and copy the scopes above." />
+            </div>
+          </details>
+        </li>
+        <li>
+          <Heading>Install the plugin</Heading>
+          <p>Review the warning, choose <strong>Create as a plugin</strong>, then <strong>Install</strong> KCAL from your personal plugins.</p>
+        </li>
+      </> : (
+        <li>
+          <Heading>Add the connector</Heading>
+          <p>Check KCAL’s name and server URL in Claude. Choose <strong>Continue</strong> if shown, then <strong>Add</strong>.</p>
+        </li>
+      )}
       <li>
-        <p>Choose <strong>+ → Add custom MCP server</strong>.</p>
-        <ServerAddress details />
-        <details>
-          <summary><PlusIcon />Asked for a client ID or scopes?</summary>
-          <p>Choose <strong>Dynamic Client Registration (DCR)</strong> if prompted. Leave the client ID and secret blank.</p>
-          <p>If you see a <strong>Scopes</strong> field, paste both required scopes.</p>
-          <div className={styles.scopes}>
-            <code>{MCP_SCOPES}</code>
-            <CopyButton label="Copy scopes" value={MCP_SCOPES} fallback="Select and copy the scopes above." />
-          </div>
-        </details>
+        <Heading>Connect your KCAL account</Heading>
+        <p>
+          {!chatGPT && <>Select <strong>Connect</strong> if prompted. </>}
+          Sign in with your email code if asked. Review both permissions and choose <strong>Allow read and write</strong>.
+        </p>
       </li>
-      <li><p>Review the warning, select <strong>Create as a plugin</strong>, then <strong>Install</strong> KCAL from your personal plugins.</p></li>
-      <li><p>Sign in to KCAL with your email code if asked. Review both permissions and choose <strong>Allow read and write</strong> to connect.</p></li>
-    </ol>
-  );
-}
-
-function ClaudeSteps() {
-  return (
-    <ol className={styles.steps}>
-      <li><p>Review KCAL in Claude. Choose <strong>Continue</strong> if shown, then <strong>Add</strong>.</p></li>
-      <li><p>Select <strong>Connect</strong> if prompted. Sign in to KCAL with your email code. Review both permissions and choose <strong>Allow read and write</strong>.</p></li>
+      <li>
+        <Heading>Try your first message</Heading>
+        {chatGPT
+          ? <p>Start a new chat in ChatGPT. Type <strong>@</strong> and select <strong>KCAL</strong>.</p>
+          : <p>In a Claude chat, open <strong>+ → Connectors</strong> and turn on <strong>KCAL</strong>.</p>}
+        <div className={styles.prompt}>
+          <blockquote>{FIRST_MESSAGE}</blockquote>
+          <CopyButton label="Copy prompt" value={FIRST_MESSAGE} fallback="Select and copy the message above." />
+        </div>
+      </li>
     </ol>
   );
 }
@@ -142,13 +165,14 @@ function Help({ app }: { app: ChatApp }) {
   );
 }
 
-function Instructions({ app, standalone }: { app: ChatApp; standalone: boolean }) {
+type Placement = 'sheet' | 'inline' | 'standalone';
+
+function Instructions({ app, placement }: { app: ChatApp; placement: Placement }) {
   const chatGPT = app === 'chatgpt';
-  const [watching, setWatching] = useState(false);
   const guideUrl = new URL(guidePath(app), window.location.origin).href;
 
   return (
-    <>
+    <div className={styles.instructions}>
       {chatGPT ? (
         <div className={`${styles.actions} ${styles.chatgpt}`}>
           <span className={styles.phone}>On a computer, open </span>
@@ -158,7 +182,7 @@ function Instructions({ app, standalone }: { app: ChatApp; standalone: boolean }
             <ArrowRightIcon />
           </a>
           <span className={styles.phone}>. Follow along here.</span>
-          <p className={styles.desktop}>Use a computer for setup.</p>
+          <p className={styles.desktop}>Use a computer for setup. Opens in a new tab.</p>
         </div>
       ) : (
         <div className={styles.actions}>
@@ -166,54 +190,45 @@ function Instructions({ app, standalone }: { app: ChatApp; standalone: boolean }
           <p>KCAL’s details are already filled in.</p>
         </div>
       )}
-      <button type="button" className={styles.watch} aria-expanded={watching} onClick={() => setWatching(!watching)}>
-        <PlayIcon />{watching ? 'Hide setup demo' : 'Watch setup demo'}
-      </button>
-      {watching && <ConnectionDemo provider={app} serverUrl={MCP_URL} />}
-      {chatGPT ? <ChatGPTSteps /> : <ClaudeSteps />}
-      <div className={styles.prompt}>
-        <div>
-          <strong>{chatGPT ? 'In a new chat, type @ and select KCAL' : 'In chat, turn on KCAL under + → Connectors'}</strong>
-          <blockquote>{FIRST_MESSAGE}</blockquote>
-        </div>
-        <CopyButton label="Copy prompt" value={FIRST_MESSAGE} fallback="Select and copy the message above." />
-      </div>
+      <Steps app={app} inline={placement === 'inline'} />
       <Help app={app} />
       <div className={styles.share}>
-        {!standalone && <a href={guidePath(app)} {...external}>Open guide in a new tab <ArrowRightIcon size={14} /></a>}
+        {placement !== 'standalone' && <a href={guidePath(app)} {...external}>Open guide in a new tab <ArrowRightIcon size={14} /></a>}
         <CopyButton label="Copy guide link" value={guideUrl} fallback={`Select and copy this link. ${guideUrl}`} />
       </div>
-    </>
+    </div>
   );
 }
 
-export function ConnectionSteps({ app, onChange, placement = 'sheet' }: {
+export function ConnectionSteps({ app, onChange, placement = 'sheet', active = true }: {
   app: ChatApp;
   onChange: (provider: ChatApp) => void;
-  placement?: 'sheet' | 'inline' | 'standalone';
+  placement?: Placement;
+  active?: boolean;
 }) {
   const Heading = placement === 'inline' ? 'h2' : 'h1';
+  const { panel, choose } = useAnimatedSelection(app, onChange);
   const activeGuide = useContext(SignedOutGuide);
   useLayoutEffect(() => {
-    if (!activeGuide) return;
+    if (!activeGuide || !active) return;
     activeGuide.current = app;
     return () => { activeGuide.current = null; };
-  }, [activeGuide, app]);
+  }, [activeGuide, active, app]);
 
   return (
-    <div className={styles.guide}>
+    <div ref={panel} className={styles.guide}>
       <div className={styles.top}>
         <Heading tabIndex={-1} className={styles.title}>Connect KCAL</Heading>
         <div role="group" aria-label="Choose your chat app" className={styles.choices}>
-          <button type="button" aria-pressed={app === 'chatgpt'} onClick={() => onChange('chatgpt')}>
+          <button type="button" aria-pressed={app === 'chatgpt'} onClick={() => choose('chatgpt')}>
             <span className={styles.openai} />ChatGPT
           </button>
-          <button type="button" aria-pressed={app === 'claude'} onClick={() => onChange('claude')}>
+          <button type="button" aria-pressed={app === 'claude'} onClick={() => choose('claude')}>
             <img src={claude} width="21" height="21" alt="" />Claude
           </button>
         </div>
       </div>
-      <Instructions key={app} app={app} standalone={placement === 'standalone'} />
+      <Instructions key={app} app={app} placement={placement} />
     </div>
   );
 }

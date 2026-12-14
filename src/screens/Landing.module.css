@@ -365,6 +365,9 @@
   font-weight: 580;
   letter-spacing: -.02em;
 }
+.setup[aria-expanded="true"] svg { transform: rotate(-90deg); }
+/* Leave the toggle within reach when jumping here from the FAQ or examples. */
+.setup + .disclosure { scroll-margin-block-start: 60px; }
 
 .tracker, .faq, .joinInner {
   display: grid;
@@ -405,15 +408,15 @@
 .question h3 button:focus-visible { outline-offset: -3px; border-radius: 8px; }
 .question [aria-expanded="true"] svg { color: var(--blue); transform: rotate(45deg); }
 
-/* The inner box can shrink to zero as the answer closes. */
-.answer {
+/* The inner box can shrink to zero as the FAQ answer or guide closes. */
+.disclosure {
   display: grid;
   grid-template-rows: 1fr;
   overflow: clip;
   overflow-clip-margin: 6px;
 }
-.answer > div { min-height: 0; }
-.answer[inert] {
+.disclosure > div { min-height: 0; min-width: 0; }
+.disclosure[inert] {
   grid-template-rows: 0fr;
   visibility: hidden;
   opacity: 0;
@@ -421,10 +424,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .question h3 svg { transition: transform 280ms var(--ease-out), color 180ms; }
-  .answer {
+  .disclosure {
     transition: grid-template-rows 280ms cubic-bezier(.3, .1, .2, 1), opacity 200ms ease;
   }
-  .answer[inert] {
+  .disclosure[inert] {
     transition: grid-template-rows 220ms ease, opacity 140ms ease, visibility 0s 220ms;
   }
 }
@@ -461,10 +464,12 @@
   padding: clamp(24px, 3.2vw, 40px);
   border-radius: 32px;
   background: white;
-  scroll-margin-block-start: 24px;
 }
 
 .guide a[target="_blank"] { border-radius: 30px; }
+@media (max-height: 800px) {
+  .guide { padding-block: 24px; }
+}
 .standalone { width: var(--width); margin: 0 auto; padding-bottom: var(--spacing); }
 .standalone .guide { border: 1px solid var(--line); }
 
@@ -529,7 +534,8 @@
 @media (max-width: 375px) {
   .header nav { margin-right: 12px; }
   .header button, .header a { font-size: 13px; }
-  .guide { margin-inline: -8px; padding: 16px; }
+  .setup + .disclosure, .standalone .guide { margin-inline: -8px; }
+  .guide { padding: 16px; }
   .signIn { padding: 0 12px; gap: 5px; }
   .connections { font-size: 12px; gap: 9px; }
   .connections strong { font-size: 14px; }

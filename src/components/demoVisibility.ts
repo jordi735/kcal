@@ -1,7 +1,7 @@
 type Visibility = 'hidden' | 'partial' | 'visible';
 
-// Geometry alone stays unchanged when the user switches tabs. Both public
-// demos need half their area in a visible tab before playback can advance.
+// Switching tabs leaves the video's position unchanged. Autoplay needs
+// at least half the video in view and a visible tab.
 export function observeDemo(element: Element, onChange: (view: Visibility) => void) {
   let view: Visibility = 'hidden';
   const notify = () => onChange(document.hidden ? 'hidden' : view);

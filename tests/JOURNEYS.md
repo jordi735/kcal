@@ -30,7 +30,7 @@ matches catalog IDs with discovered test titles.
 - J-578 · Keyboard visitors retain focus on invalid portions, dismiss drafts and return to the same demo food
 - J-579 · Tabbing through the calendar only reaches days in the visible week and named week controls
 - J-580 · Deleting the only selected demo product leaves the other foods editable
-- J-581 · A setup guide opened from the demo remains visible through sign-in in another tab
+- J-581 · Sign-in in another tab keeps an open demo guide visible and leaves a dismissed one closed
 - J-582 · Quick portions and stepper buttons preserve decimal amounts on a phone
 - J-583 · Resuming a demo preserves local edits without changing saved browser preferences
 - J-584 · Typing as recent portions arrive keeps the input, preview, steppers and saved log in sync
@@ -392,10 +392,10 @@ matches catalog IDs with discovered test titles.
 - J-268 · Backdrop dismissal closes the guide and its underlying product form together
 - J-269 · Keyboard navigation opens the guide, reaches its visible controls, and returns focus to the originating button on desktop
 - J-603 · Back from the reminder guide keeps focus inside Settings and Escape returns to the reminder
-- J-567 · Visitors can open and share either guide, review the approval step, copy the required scope pair and try a first message
-- J-568 · The selected guide stays available across OAuth sign-in in another tab and opens directly for signed-in users
-- J-569 · Both illustrated demos show the combined approval step, advance automatically, respect reduced motion, allow stepping and replay, and reset on provider switches
-- J-604 · Setup and tracker demos pause in the background and respect manual pauses, including just before a setup step ends
+- J-567 · Visitors can open and share either guide, review the approval step and copy setup details or a first message without moving the button or losing keyboard focus
+- J-568 · Signing in through OAuth in another tab preserves the selected guide unless it is closing. Signed-in users can open either guide directly
+- J-569 · Both guides fit narrow screens. Desktop transitions respect reduced motion, and keyboard focus skips the guide as soon as it starts closing
+- J-604 · The tracker recording pauses in the background and resumes only if the viewer did not pause it
 - J-605 · Off-screen recordings defer downloads and a failed recording leaves other choices playable
 - J-606 · Opening an inline guide cannot steal focus from a subsequent sign-in action
 - J-613 · Sign-in and the interactive demo remain usable while remote font styles stall and after they fail

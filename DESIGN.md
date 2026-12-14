@@ -26,7 +26,7 @@ keep a draft while showing help or choices, switch panes inside the Sheet.
 | Edit goals | [Settings](src/screens/Settings.tsx) | Cancel and Save at the top, then goals, macro split and preferences |
 | Sign in | [LoginForm](src/screens/Login.tsx) | Email first, then one input that submits the six-digit code automatically |
 | Choose a first theme | [ChooseTheme](src/screens/ChooseTheme.tsx) | Hint above the full palette grid, with Continue below the scrolling area |
-| Explain a connection | [ConnectionGuide](src/components/ConnectionGuide.tsx) | ChatGPT or Claude, numbered steps, an optional demo and a first message |
+| Explain a connection | [ConnectionGuide](src/components/ConnectionGuide.tsx) | ChatGPT or Claude, a setup link and numbered steps ending with a first message |
 | Request access | [OAuthConnect](src/screens/OAuthConnect.tsx) | Account, permissions and consequences before the decision |
 
 ### Public landing page
@@ -59,23 +59,23 @@ Use **Free forever** for KCAL and explain third-party availability separately.
 Open the connection guide below the example chats. The FAQ selects the
 corresponding app in this same guide. Use the same steps in the public
 `/connect/chatgpt` and `/connect/claude` pages and inside the tracker’s Sheets.
-Keep the server address selectable, the first message useful on an empty day
-and the longer provider documentation inside Help. The optional
-[setup demos](src/components/ConnectionDemo.tsx) illustrate each step with
-playback and manual navigation. With reduced motion, start paused.
+Show all numbered steps together. Write the other app’s menu and button
+labels in bold. Keep the server address selectable and the longer provider
+documentation inside Help. End with a message someone can copy and try
+even on an empty day.
 
-Keep the controls still while content changes. FAQ answers expand in
-280 ms and close in 220 ms. A second tap reverses the movement. Keep
-collapsed links out of the tab order, even during the closing animation.
-When someone changes examples, resize the card from its visible height
-and reveal the new messages in reading order. With reduced motion, show
-the whole answer or conversation immediately.
+Keep the controls still while content changes. FAQ answers and the inline
+guide expand in 280 ms and close in 220 ms. A second tap reverses the
+movement. Keep collapsed controls out of the tab order from the moment
+closing starts. When someone switches chat apps or examples, resize the
+card from its visible height. Reveal example messages in reading order.
+With reduced motion, show or hide the content immediately.
 
 Section links scroll smoothly when motion is enabled. Go straight to
 the field for sign-in and to the first frame for **Watch app demo**.
 Keep the [demo player](src/components/TrackerDemo.tsx) silent, show the
 selected clip's poster on first entry and preserve a manual pause across
-clips. Pause both recordings and setup demos when the tab is hidden.
+clips. Pause the recording when the tab is hidden.
 See the [media guide](docs/landing-media.md) for the sample
 values and recording steps.
 

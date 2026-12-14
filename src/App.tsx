@@ -1,7 +1,7 @@
 // App shell — owns top-level state, routes between screens/modals.
 
 import type { ComponentChildren } from 'preact';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useContext, useMemo, useRef, useState } from 'preact/hooks';
 import type { EntryGroup, EntryUpdate, EntryWithMacros } from './types';
 import { getMonday, toLocalDateString, toLocalTimeString } from './dates';
 import { Login, LoginForm } from './screens/Login';
@@ -136,15 +136,20 @@ function DemoEntry(actions: DemoActions) {
 
 function DemoTracker(actions: DemoActions) {
   const view = useTrackerView();
+  const guide = useContext(SignedOutGuide);
   const { food, services, snapshot, save } = useDemoData(view.selectedKey);
+  // A dismissed guide stays mounted during the Sheet exit. Another tab's
+  // sign-in should preserve only a guide the visitor is still reading.
   return (
-    <Tracker
-      view={view}
-      services={services}
-      food={food}
-      settings={{ goals: snapshot, goalHistory: snapshot.goal_history, onSave: save, onRetry: undefined }}
-      banner={<DemoBar {...actions} />}
-    />
+    <SignedOutGuide.Provider value={view.navigation.sheetExiting ? null : guide}>
+      <Tracker
+        view={view}
+        services={services}
+        food={food}
+        settings={{ goals: snapshot, goalHistory: snapshot.goal_history, onSave: save, onRetry: undefined }}
+        banner={<DemoBar {...actions} />}
+      />
+    </SignedOutGuide.Provider>
   );
 }
 

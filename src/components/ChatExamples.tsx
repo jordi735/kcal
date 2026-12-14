@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { CalendarDaysIcon, ChartBarIcon, CheckCircleIcon, MagnifyingGlassIcon, PencilIcon, SparklesIcon } from './Icon';
+import { useAnimatedSelection } from '../hooks/useAnimatedSelection';
 import { MACRO_KEYS, MACRO_META } from '../macros';
 import { cssVars } from '../styles';
 import sauce from '../assets/tomato-basil.webp';
@@ -155,32 +156,7 @@ type Example = (typeof examples)[number];
 
 export function ChatExamples() {
   const [selected, setSelected] = useState<Example>(examples[0]);
-  const card = useRef<HTMLDivElement>(null);
-  const previousHeight = useRef(0);
-
-  function choose(example: Example) {
-    if (example === selected) return;
-    // Measure mid-transition too, so another tap continues from the visible height.
-    previousHeight.current = card.current?.getBoundingClientRect().height ?? 0;
-    setSelected(example);
-  }
-
-  useLayoutEffect(() => {
-    const panel = card.current;
-    const from = previousHeight.current;
-    if (!panel || !from) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (reduced.matches) return;
-    const to = panel.getBoundingClientRect().height;
-    if (Math.abs(to - from) < 1) return;
-    const resize = panel.animate({ height: [`${from}px`, `${to}px`] }, { duration: 240, easing: 'ease-out' });
-    const cancel = () => resize.cancel();
-    reduced.addEventListener('change', cancel, { once: true });
-    return () => {
-      reduced.removeEventListener('change', cancel);
-      cancel();
-    };
-  }, [selected]);
+  const { panel, choose } = useAnimatedSelection(selected, setSelected);
 
   return (
     <>
@@ -191,7 +167,7 @@ export function ChatExamples() {
           </button>
         ))}
       </div>
-      <div className={styles.example} ref={card} aria-live="polite" aria-atomic="true">
+      <div className={styles.example} ref={panel} aria-live="polite" aria-atomic="true">
         <div className={styles.content} key={selected.label}>
           <selected.Visual />
           <div className={styles.conversation}>

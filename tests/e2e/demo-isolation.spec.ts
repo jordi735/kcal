@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chooseInitialTheme, startSignIn, submitSignInCode } from './auth-helpers';
+import { chooseInitialTheme, signInViaApi, startSignIn, submitSignInCode } from './auth-helpers';
 import { signInFresh } from './helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -112,4 +112,28 @@ test('[J-581] a guide opened in the demo survives sign-in in another tab', async
   await expect(page.getByRole('link', { name: 'Set up in Claude' })).toBeVisible();
   await page.getByRole('link', { name: 'Open KCAL' }).tap();
   await expect(page.getByText('No food logged')).toBeVisible();
+});
+
+test('[J-581] sign-in during dismissal leaves the demo guide closed', async ({ page, context, request }) => {
+  await page.clock.install({ time: new Date('2030-01-05T10:00:00Z') });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try demo', exact: true }).tap();
+  await chooseInitialTheme(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: 'Connect ChatGPT or Claude' }).tap();
+  await sheet.getByRole('button', { name: 'Claude', exact: true }).tap();
+  const other = await context.newPage();
+  await other.goto('/');
+  const session = await signInViaApi(request, `demo-guide-closed-${Date.now()}@test.local`);
+  // Keep the dismissed Sheet mounted until the other tab completes sign-in.
+  await page.clock.pauseAt(new Date('2030-01-05T10:01:00Z'));
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveJSProperty('inert', true);
+  await other.evaluate(({ session_token, user }) => {
+    localStorage.setItem('kcal_session_token', session_token);
+    localStorage.setItem('kcal_user', JSON.stringify(user));
+  }, session);
+  await expect(page.getByRole('main', { name: 'Home' })).toBeVisible();
+  await expect(page).toHaveURL('/');
 });

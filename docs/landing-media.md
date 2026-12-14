@@ -48,8 +48,7 @@ its poster when the clip first enters view. Autoplay waits for scrolling
 to settle with at least half the video visible. A jump past the demo should
 leave it on the poster. A manual pause applies across clips, and reduced
 motion disables autoplay. **Watch app demo** starts the selected clip from
-the beginning. Scrolling away or hiding the tab pauses playback, including
-the illustrated setup demos.
+the beginning. Scrolling away or hiding the tab pauses playback.
 
 - [Log food](../src/assets/log-food.mp4) starts on the [day view](../src/assets/log-food.webp).
   Open Add Food, choose Greek yogurt, change 100 g to 200 g and save.

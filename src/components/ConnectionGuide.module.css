@@ -51,6 +51,8 @@
 .content { flex: 1; align-self: center; width: 100%; max-width: 720px; min-height: 0; overflow: auto; padding: 10px 20px 28px; }
 .guide {
   --tint: color-mix(in oklab, var(--accent) 8%, var(--bg-elev));
+  overflow: clip;
+  overflow-clip-margin: 8px;
   color: var(--fg);
   font-size: 15px;
   line-height: 1.5;
@@ -100,7 +102,7 @@
 .choices button { border-radius: 30px; padding: 8px 15px; color: var(--fg); font-size: 15px; }
 .choices button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .openai { width: 21px; height: 21px; background: currentColor; mask: url('../assets/openai.svg') center / contain no-repeat; }
-.actions { margin: 20px 0 2px; }
+.actions { margin-top: 20px; }
 .actions p { font-size: 14px; }
 .actions .open {
   flex-shrink: 0;
@@ -114,19 +116,26 @@
   border-radius: 14px;
 }
 .phone { display: none; }
-.watch { margin-bottom: 4px; }
-.steps { list-style: none; counter-reset: step; margin-top: 6px; }
+.steps { list-style: none; counter-reset: step; margin: 26px 0 12px; }
 .steps > li {
   counter-increment: step;
   position: relative;
-  padding: 8px 0 8px 36px;
+  padding-left: 38px;
+}
+.steps > li + li { margin-top: 22px; }
+.steps :is(h2, h3) {
+  margin-bottom: 4px;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 620;
+  letter-spacing: -.03em;
 }
 
 .steps > li::before {
   content: counter(step);
   position: absolute;
   left: 0;
-  top: 7px;
+  top: 0;
   width: 26px;
   line-height: 26px;
   text-align: center;
@@ -152,7 +161,10 @@
 .fields dd { min-width: 0; font-weight: 590; }
 .address { display: grid; align-items: center; grid-template-columns: 1fr auto; column-gap: 8px; }
 .address input { display: block; min-width: 0; font-size: 13px; font-weight: 450; color: var(--fg); }
-.copy { white-space: nowrap; padding-inline: 3px; }
+/* Keep the original label's width when “Copied” replaces it in a wrapping row. */
+.guide .copy { display: inline-grid; white-space: nowrap; padding-inline: 3px; }
+.copy span { grid-area: 1 / 1; }
+.copy span[aria-hidden="true"] { visibility: hidden; }
 .failed { grid-column: 1 / -1; flex-basis: 100%; color: var(--fg-dim); font-size: 13px; padding-bottom: 8px; }
 .scopes { max-width: 470px; gap: 0 12px; }
 .guide summary { color: var(--fg); list-style: none; }
@@ -162,10 +174,8 @@
 .guide details p { margin: 4px 0 10px; font-size: 14px; }
 .guide details .fields { margin-bottom: 14px; }
 
-.prompt { background: var(--tint); padding: 16px; border-radius: 14px; flex-wrap: wrap; margin: 14px 0 10px; gap: 0 12px; }
-.prompt > div { flex: 1 1 230px; }
-.prompt strong { font-size: 14px; color: var(--accent); }
-.prompt blockquote { margin-top: 4px; font-weight: 510; }
+.prompt { background: var(--tint); padding: 12px 16px; border-radius: 14px; flex-wrap: wrap; margin-top: 10px; }
+.prompt blockquote { flex: 1 1 230px; font-weight: 510; }
 .prompt .copy { padding-inline: 10px; border: 1px solid var(--border-strong); border-radius: 10px; }
 .share { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; gap: 0 6px; }
 .share a, .share button { font-size: 13px; }
@@ -178,7 +188,22 @@
 @media (hover: hover) {
   .guide .choices button[aria-pressed="false"]:hover { background: var(--tint); }
   .guide .open:hover { filter: brightness(.92); }
-  .guide :is(.copy, .watch, summary):hover { text-decoration: underline; text-underline-offset: 3px; }
+  .guide :is(.copy, summary):hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .choices button { transition: background-color 160ms, color 160ms; }
+  .instructions { animation: arrive 230ms var(--ease-out, ease-out); }
+  .guide summary svg { transition: transform 200ms var(--ease-out, ease-out); }
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(5px); }
+}
+
+@media (max-height: 800px) and (min-width: 601px) {
+  .steps { margin-top: 20px; }
+  .steps > li + li { margin-top: 16px; }
 }
 
 @media (max-width: 600px) {
@@ -202,8 +227,11 @@
     text-underline-offset: 3px;
   }
   .choices button { padding-inline: 12px; }
+  .steps { margin-top: 20px; }
   .steps > li { padding-left: 32px; }
-  .steps > li::before { width: 23px; line-height: 23px; top: 8px; font-size: 13px; }
+  .steps > li + li { margin-top: 18px; }
+  .steps :is(h2, h3) { font-size: 16px; line-height: 23px; }
+  .steps > li::before { width: 23px; line-height: 23px; font-size: 13px; }
   .fields { font-size: 13px; padding-inline: 10px; }
   .fields > div { grid-template-columns: auto auto; justify-content: space-between; min-height: 36px; }
   .fields > div:has(.address) { grid-template-columns: 1fr auto; }
@@ -211,5 +239,5 @@
   .address input { grid-column: 1 / -1; grid-row: 2; font-size: 12px; margin-bottom: 12px; }
   .address .copy { grid-column: 2; grid-row: 1; }
   .address .failed { grid-row: 3; }
-  .prompt { gap: 8px 12px; }
+  .prompt { padding: 12px; gap: 8px 12px; }
 }
