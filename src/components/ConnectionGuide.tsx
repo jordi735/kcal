@@ -123,7 +123,8 @@ function Help({ app }: { app: ChatApp }) {
         <p><strong>Missing Add custom MCP server?</strong> Use a computer. Your account or workspace may limit custom plugins.</p>
         <p><strong>Already connected?</strong> Open KCAL in Plugins, select <strong>Refresh</strong> and start a new conversation.</p>
       </> : <>
-        <p><strong>Asked how to sign in?</strong> Choose <strong>OAuth → Automatic registration (DCR)</strong>.</p>
+        <p><strong>Asked how to sign in?</strong> Choose <strong>OAuth → Automatic registration (DCR)</strong>. Some dialogs call these <strong>Sign in now</strong> and <strong>Register automatically</strong>.</p>
+        <p><strong>Missing Connectors in chat?</strong> Open <strong>+ → Plugins</strong> and turn on KCAL.</p>
         <p><strong>No form?</strong> Open <a href="https://claude.ai/customize/connectors" {...external}>Claude Connectors</a> and choose <strong>+ Add → Add custom connector</strong>. Paste this address.</p>
         <ServerAddress />
         <p>Claude Free allows one custom connector. On a work account an owner may need to add KCAL first.</p>

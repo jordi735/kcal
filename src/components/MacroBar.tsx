@@ -26,10 +26,12 @@ export function MacroBar({ macroKey, consumed, goal, label }: MacroBarProps) {
           <span className={`mono ${styles.current}${over ? ` ${styles.currentOver}` : ''}`}>
             {Math.round(consumed)}
           </span>
-          {goal != null && <>
-            <span className={`mono ${styles.goal}`}>/</span>
-            <span className={`mono ${styles.goal}`}>{Math.round(goal)}</span>
-          </>}
+          {goal != null && (
+            <span className={`mono ${styles.goal}`}>
+              <span>/</span>
+              <span>{Math.round(goal)}</span>
+            </span>
+          )}
         </span>
       </span>
       {goal != null && <span className={styles.track}>

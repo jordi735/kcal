@@ -40,8 +40,8 @@ a partially entered code when someone returns from another section.
 message, **Exit** and **Create account** together above the week. Hide the
 landing page while the demo is open so its sign-in form keeps the current
 draft. Return focus to the launcher on exit or to the current sign-in field
-on account creation. On short landscape screens let the demo scroll as a
-whole when the week and dock would otherwise hide the food log.
+on account creation. A demo starts with a fresh log and the total protein
+view. A theme choice applies to the whole device profile even after exit.
 
 The [landing page](src/screens/Landing.module.css) scrolls inside the app
 root. Pair text and visuals on wide screens and stack them at 760px and
@@ -71,8 +71,9 @@ the whole answer or conversation immediately.
 Section links scroll smoothly when motion is enabled. Go straight to
 the field for sign-in and to the first frame for **Watch app demo**.
 Keep the [demo player](src/components/TrackerDemo.tsx) silent, show the
-selected clip's poster until playback starts and preserve a manual pause
-across clips. See the [media guide](docs/landing-media.md) for the sample
+selected clip's poster on first entry and preserve a manual pause across
+clips. Pause both recordings and setup demos when the tab is hidden.
+See the [media guide](docs/landing-media.md) for the sample
 values and recording steps.
 
 ### Layout and scrolling
@@ -82,15 +83,19 @@ dynamic viewport minus the bottom safe area and hides overflow. Give the content
 `flex: 1`, `min-height: 0` and `overflow: auto`. On long editing Sheets,
 keep the header and actions outside this pane.
 
-**Home** stays full width. Only the log scrolls between the
+**Home** stays full width. Normally only the log scrolls between the
 [week strip](src/components/WeekStrip.tsx) and [bottom dock](src/components/MacroSummary.tsx).
+At 500px of height or less, let the entire tracker scroll. On taller
+screens, keep at least one regular row reachable even when the reminder
+and selection actions are both visible. Keep pinch zoom available.
 Place Settings and Weights left of Add Food. Keep the dismissible
 [connection reminder](src/components/McpNotice.tsx) above the week.
 
 **Food rows** have two columns. Put “Oat latte” above
 `250ml · Corner Café · 09:00` and right-align `140` above `P3 C19 F6`.
-On a [narrow row](src/components/FoodRow.module.css), let the name and brand
-truncate with ellipses. Protect the amount, time and numeric column. In the
+On a [narrow row](src/components/DayRow.module.css), let the name and brand
+truncate with ellipses. Keep the amount and time visible. Move large
+nutrition values below the name when the columns no longer fit. In the
 [editor](src/modals/AmountPicker.module.css), wrap the full name and move
 time and Change food below it.
 
@@ -238,7 +243,10 @@ apply from today in the browser's timezone, even when viewing an earlier log.
 
 | State | Presentation |
 | --- | --- |
-| Waiting for settings | “Loading goals…” with consumed figures still available |
+| Waiting for the first complete day | Keep the actions available. Show the portion preview without daily totals |
+| Initial day read failed | Keep saved rows visible and offer Retry for this day |
+| Waiting for settings | “Loading goals…” with consumed figures from the loaded day |
+| Initial settings read failed | “Goals unavailable” with Retry in Settings and Goal history |
 | Before the first recorded goal | “No goal recorded” and a dash for remaining kcal. Omit targets and tracks |
 | Recorded zero | Show the zero target and an empty track. Any positive total is over |
 | Exactly at goal | Keep the usual color |
@@ -288,17 +296,18 @@ the default maximum of 92% of the root. The product form can reach 100%.
 | **Cancel** | To exit a Sheet, call the handler from `useSheetClose()`. After the slide, `onClose` can return to a parent. New Product returns to Add Food |
 | **Dismiss** | Escape, a backdrop tap or a downward drag of at least 80px closes the whole flow. Supply `onDismiss` whenever Cancel would go back |
 
-Give each Sheet a dialog label and keep Home inert while it is open. Return
-keyboard focus to the launcher when it still exists after dismissal.
+Give each Sheet a dialog label and keep Home inert while it is open. Make
+the Sheet inert as soon as its exit begins. Return keyboard focus to the
+launcher when it still exists after dismissal.
 For a **local view**, follow Goal history in [Settings](src/screens/Settings.tsx).
 Keep the form mounted but hidden. Focus the new heading, put Back in the
 header and give only the visible pane `data-sheet-scroll`. A touch starting
 in scrolled content stays a scroll. Pulling down from the top can dismiss.
-Short pulls snap back. Preserve native input focus and selection.
+Short pulls and cancelled gestures snap back. Preserve native input focus and selection.
 
 For a **new Sheet**, extend `ModalState` and `SHEET_KINDS` in
 [modalState](src/modalState.ts), render it in [AppModals](src/components/AppModals.tsx)
-and keep navigation in [App](src/App.tsx). Restore the backdrop for every
+and use the [shared navigation hook](src/hooks/useModalNavigation.ts). Restore the backdrop for every
 incoming Sheet. Use the shared 300ms transitions and reduced-motion styles.
 [Invalidate navigation](src/hooks/useModalNavigation.ts) as exit begins so
 a delayed save can update data without reopening the editor.
@@ -319,7 +328,8 @@ copy the URL above.”
 
 - **Wait for a successful read** before showing an empty state. Home pairs
   “No food logged” with a tappable invitation. Offer Retry on failed initial
-  settings, weight or picker loads. Keep Recent and All independently usable.
+  day, settings, weight or picker loads. Keep committed rows visible while
+  retrying an incomplete day. Keep Recent and All independently usable.
   Reuse search results only for the same query and scope.
 - **Keep invalid input editable.** Show the correction by the field. Check
   [shared limits](shared/constraints.ts) on tap and Enter. Clamp steppers.

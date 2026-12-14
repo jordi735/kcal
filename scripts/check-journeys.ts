@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { JSONReportSpec } from '@playwright/test/reporter';
 
-type ListedTest = Pick<JSONReportSpec, 'title' | 'file' | 'line'>;
+type ListedTest = Pick<JSONReportSpec, 'title' | 'file' | 'line'> & { executable: boolean };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -43,7 +43,16 @@ function listedTests(report: unknown, errors: string[]): ListedTest[] {
           errors.push(`Malformed Playwright discovery report: ${suiteLocation}.specs[${specIndex}] needs a title, file, and line.`);
           continue;
         }
-        tests.push({ title: spec.title, file: spec.file, line: spec.line });
+        if (!Array.isArray(spec.tests) || !spec.tests.every(
+          test => isRecord(test) && typeof test.expectedStatus === 'string',
+        )) {
+          errors.push(`Malformed Playwright discovery report: ${suiteLocation}.specs[${specIndex}] needs project test statuses.`);
+          continue;
+        }
+        // --list marks every result skipped. expectedStatus distinguishes
+        // a static skip or fixme from a runnable case in at least one project.
+        const executable = spec.tests.some(test => test.expectedStatus !== 'skipped');
+        tests.push({ title: spec.title, file: spec.file, line: spec.line, executable });
       }
       if (suite.suites !== undefined) visit(suite.suites, `${suiteLocation}.suites`);
     }
@@ -90,11 +99,11 @@ export function validateJourneyCatalog(catalog: string, report: unknown): string
       errors.push(`${test.file}:${test.line}: test title must start with "[J-###] description": ${JSON.stringify(test.title)}.`);
       continue;
     }
-    testIds.add(id);
+    if (test.executable) testIds.add(id);
     if (!catalogIds.has(id)) errors.push(`${test.file}:${test.line}: ${id} has no catalog entry.`);
   }
   for (const [id, line] of catalogIds) {
-    if (!testIds.has(id)) errors.push(`tests/JOURNEYS.md:${line}: ${id} has no discovered test title.`);
+    if (!testIds.has(id)) errors.push(`tests/JOURNEYS.md:${line}: ${id} has no executable test title.`);
   }
   return errors;
 }

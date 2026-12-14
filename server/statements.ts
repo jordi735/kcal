@@ -37,9 +37,13 @@ const ENTRY_WITH_PRODUCT_COLS = `
   p.is_temp              AS p_is_temp
 `;
 
-const ENTRY_JOIN_FROM = `
+const ENTRY_PRODUCT_FROM = `
   FROM entries e
   JOIN products p ON p.id = e.product_id
+`;
+
+const ENTRY_JOIN_FROM = `
+  ${ENTRY_PRODUCT_FROM}
   LEFT JOIN entry_groups g
     ON g.id = e.group_id
    AND g.user_id = e.user_id
@@ -119,9 +123,10 @@ export const statements = {
     // (user_id) — account validation does not depend on goal history.
     exists: db.prepare<[userId: number], { id: number }>('SELECT id FROM users WHERE id = ?'),
     // (user_id)
-    notice: db.prepare<[userId: number], { mcp_notice_version: number | null }>(
-      'SELECT mcp_notice_version FROM users WHERE id = ?',
-    ),
+    settings: db.prepare<[userId: number], GoalsRow & { mcp_notice_version: number | null }>(`
+      SELECT goal_kcal, goal_protein, goal_carbs, goal_fat, mcp_notice_version
+      FROM users WHERE id = ?
+    `),
     // (user_id, version) — a stale dismissal cannot clear a newer reminder.
     dismissNotice: db.prepare<[userId: number, version: number]>(
       'UPDATE users SET mcp_notice_version = NULL WHERE id = ? AND mcp_notice_version = ?',
@@ -135,10 +140,6 @@ export const statements = {
     selectByEmail: db.prepare<[email: string], UserRow>(`
       SELECT id, email, goal_kcal, goal_protein, goal_carbs, goal_fat
       FROM users WHERE email = ?
-    `),
-    selectGoalsById: db.prepare<[userId: number], GoalsRow>(`
-      SELECT goal_kcal, goal_protein, goal_carbs, goal_fat
-      FROM users WHERE id = ?
     `),
   },
 
@@ -367,7 +368,7 @@ export const statements = {
         SUM(e.amount * p.protein_per100 / 100.0)   AS protein,
         SUM(e.amount * p.carbs_per100   / 100.0)   AS carbs,
         SUM(e.amount * p.fat_per100     / 100.0)   AS fat
-      ${ENTRY_JOIN_FROM}
+      ${ENTRY_PRODUCT_FROM}
       WHERE e.user_id = ?
         AND e.local_date >= ?
         AND e.local_date <= ?
@@ -429,14 +430,13 @@ export const statements = {
       'DELETE FROM entries WHERE user_id = ? AND product_id = ?',
     ),
     // (user_id, product_id) — one row per distinct amount, ordered by most
-    // recent use of each. DISTINCT + ORDER BY over a non-projected column is
-    // implementation-defined in SQLite and yielded first-use ordering.
+    // recent use of each. A batch can share one timestamp across portions.
     recentAmounts: db.prepare<[userId: number, productId: number], { amount: number }>(`
       SELECT amount
       FROM entries
       WHERE user_id = ? AND product_id = ?
       GROUP BY amount
-      ORDER BY MAX(created_at) DESC
+      ORDER BY MAX(created_at) DESC, MAX(id) DESC
       LIMIT 5
     `),
   },

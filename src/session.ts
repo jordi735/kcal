@@ -5,6 +5,10 @@ export function isStorageDenied(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'SecurityError';
 }
 
+export function isStorageFull(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'QuotaExceededError';
+}
+
 export function readStoredUser(): User | null {
   const raw = localStorage.getItem(USER_KEY);
   if (raw === null) return null;

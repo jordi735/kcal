@@ -12,29 +12,25 @@ if (BIND_HOST !== undefined && isIP(BIND_HOST) === 0) {
   process.exit(1);
 }
 
-const APP_ENVIRONMENTS = ['production', 'development', 'test'] as const;
-type AppEnvironment = typeof APP_ENVIRONMENTS[number];
-const rawAppEnvironment = process.env.APP_ENV?.trim().toLowerCase() || 'production';
-if (!APP_ENVIRONMENTS.includes(rawAppEnvironment as AppEnvironment)) {
-  console.error(`[kcal] APP_ENV must be one of: ${APP_ENVIRONMENTS.join(', ')}`);
-  process.exit(1);
+function readChoice<T extends string>(key: string, choices: readonly T[], fallback?: T): T {
+  const raw = process.env[key]?.trim().toLowerCase() || fallback;
+  const value = choices.find(choice => choice === raw);
+  if (value === undefined) {
+    console.error(`[kcal] ${key} must be one of: ${choices.join(', ')}`);
+    process.exit(1);
+  }
+  return value;
 }
-const APP_ENV = rawAppEnvironment as AppEnvironment;
+
+const APP_ENV = readChoice('APP_ENV', ['production', 'development', 'test'], 'production');
 const TEST_MODE = process.env.TEST_MODE === 'true';
 if (APP_ENV !== 'test' && TEST_MODE) {
   console.error('[kcal] TEST_MODE is only allowed when APP_ENV is test');
   process.exit(1);
 }
 
-const CSP_MODES = ['off', 'report-only', 'enforce'] as const;
-type CspMode = typeof CSP_MODES[number];
-const rawCspMode = process.env.CSP_MODE?.trim().toLowerCase()
-  || (APP_ENV === 'development' ? 'off' : 'enforce');
-if (!CSP_MODES.includes(rawCspMode as CspMode)) {
-  console.error(`[kcal] CSP_MODE must be one of: ${CSP_MODES.join(', ')}`);
-  process.exit(1);
-}
-const CSP_MODE = rawCspMode as CspMode;
+const CSP_MODE = readChoice('CSP_MODE', ['off', 'report-only', 'enforce'],
+  APP_ENV === 'development' ? 'off' : 'enforce');
 if (APP_ENV === 'production' && CSP_MODE === 'off') {
   console.error('[kcal] CSP_MODE cannot be off when APP_ENV is production');
   process.exit(1);
@@ -61,12 +57,7 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'];
-const rawLevel = process.env.LOG_LEVEL!.trim().toLowerCase();
-if (!LEVELS.includes(rawLevel as LogLevel)) {
-  console.error(`[kcal] LOG_LEVEL must be one of: ${LEVELS.join(', ')}`);
-  process.exit(1);
-}
+const LOG_LEVEL = readChoice<LogLevel>('LOG_LEVEL', ['debug', 'info', 'warn', 'error']);
 
 function toPositiveInt(key: string): number {
   const raw = process.env[key];
@@ -76,6 +67,12 @@ function toPositiveInt(key: string): number {
     process.exit(1);
   }
   return n;
+}
+
+const PORT = toPositiveInt('PORT');
+if (PORT > 65535) {
+  console.error('[kcal] PORT must be between 1 and 65535');
+  process.exit(1);
 }
 
 // Optional comma-separated IP allowlist for /debug. Unset/empty → empty set
@@ -119,14 +116,14 @@ if (TEST_MODE) {
 export const env = {
   APP_ENV,
   CSP_MODE,
-  PORT: toPositiveInt('PORT'),
+  PORT,
   BIND_HOST,
   DATABASE_PATH: process.env.DATABASE_PATH!,
   POSTMARK_SERVER_TOKEN: process.env.POSTMARK_SERVER_TOKEN!,
   POSTMARK_FROM: process.env.POSTMARK_FROM!,
   SESSION_EXPIRY_DAYS: toPositiveInt('SESSION_EXPIRY_DAYS'),
   LOGIN_CODE_EXPIRY_MINUTES: toPositiveInt('LOGIN_CODE_EXPIRY_MINUTES'),
-  LOG_LEVEL: rawLevel as LogLevel,
+  LOG_LEVEL,
   PUBLIC_ORIGIN,
   TEST_MODE,
   // Empty set when DEBUG_ALLOW_IPS unset → /debug is fully denied (fail-closed).

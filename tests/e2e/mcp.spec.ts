@@ -1,3 +1,4 @@
+import { browserTimeZone } from './helpers';
 import { E2E_DATABASE_PATH, E2E_ORIGIN } from './test-config';
 import { expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -60,10 +61,11 @@ test('[J-188] MCP discovers six account-scoped read-only tools with output schem
   expect((await mcp.callTool({ name: 'list_users', arguments: {} })).isError).toBe(true);
 });
 
-test('[J-189] MCP food reads and summaries match app totals across users, groups, and product edits', async ({ request, browser, mcp, account: a }) => {
+test('[J-189] MCP food reads and summaries match app totals across users, groups, and product edits', async ({ page, request, browser, mcp, account: a }) => {
   const headers = { Authorization: `Bearer ${a.token}` };
+  const time_zone = await browserTimeZone(page);
   const goals = { kcal: 2300, protein: 150, carbs: 250, fat: 75 };
-  await write(request, a.token, 'put', '/settings', { ...goals, time_zone: 'UTC' });
+  await write(request, a.token, 'put', '/settings', { ...goals, time_zone });
   const productBody = {
     name: `MCP food ${a.user.id}`, brand: null, unit: 'g', barcode: null, is_temp: false,
     per100: { kcal: 200, protein: 10, carbs: 20, fat: 5 },
@@ -163,7 +165,7 @@ test('[J-189] MCP food reads and summaries match app totals across users, groups
   const editedWeek = await call<McpWeekResult>(mcp, 'get_week', { date: '2025-01-02' });
   expect(editedWeek.totals).toEqual({ kcal: 900, protein: 60, carbs: 90, fat: 30 });
   const newGoals = { kcal: 2500, protein: 170, carbs: 260, fat: 80 };
-  await write(request, a.token, 'put', '/settings', { ...newGoals, time_zone: 'UTC' });
+  await write(request, a.token, 'put', '/settings', { ...newGoals, time_zone });
   const editedSummary = await call<McpSummaryResult>(mcp, 'get_summary', range);
   expect(editedSummary.totals).toEqual(editedWeek.totals);
   expect(editedSummary.average_on_logged_days).toEqual({ kcal: 450, protein: 30, carbs: 45, fat: 15 });

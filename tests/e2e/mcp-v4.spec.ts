@@ -20,11 +20,17 @@ const FOOD = { name: 'Receipt food', unit: 'g', per100: NUTRITION };
 // Use the SDK directly here: the fixture convenience helper supplies fresh keys.
 test('[J-330] all MCP creates require bounded valid operation keys and singular logging is removed', async ({ page, mcp }) => {
   await page.close();
+  // Keep the rest of each input valid so missing ownership or invalid
+  // group membership cannot mask a missing idempotency-key check.
+  const { product } = await call<McpProductCreateResult>(mcp, 'create_product', FOOD);
+  const portion = { product_id: product.id, amount: 100 };
+  const batch = { entries: [portion, portion], local_date: DATE, local_time: '12:00' };
+  const { entries } = await call<McpEntriesCreateResult>(mcp, 'create_entries', batch);
   const before = storedRecords();
   const creates = [
     ['create_product', FOOD],
-    ['create_entries', { entries: [{ product_id: 1, amount: 100 }], local_date: DATE, local_time: '12:00' }],
-    ['create_entry_group', { name: 'Meal', entry_ids: [1, 2] }],
+    ['create_entries', batch],
+    ['create_entry_group', { name: 'Meal', entry_ids: entries.map(entry => entry.id) }],
   ] as const;
   for (const [name, input] of creates) {
     for (const key of [undefined, '', 'with space', 'é', 'a'.repeat(129), 123]) {
@@ -70,7 +76,7 @@ test('[J-332] group receipts normalize names and membership order and replay aft
   expect(await call<McpEntryGroupCreateResult>(mcp, 'create_entry_group', {
     ...input, name: 'Two foods', entry_ids: [...input.entry_ids].reverse(),
   })).toEqual({ ...created, receipt: { ...created.receipt, replayed: true } });
-  expect((await call<McpDayResult>(mcp, 'get_day', { date: DATE })).entries.every((entry) => entry.group === null)).toBe(true);
+  expect((await call<McpDayResult>(mcp, 'get_day', { date: DATE })).entries).toEqual(entries);
 });
 
 test('[J-333] batch logging preserves duplicate order and group totals and replays the original logs', async ({ mcp, account }) => {
@@ -139,7 +145,9 @@ test('[J-336] damaged or unsupported receipts fail closed without repeating crea
   const created = await call<McpProductCreateResult>(mcp, 'create_product', input);
   await page.close();
   const invalidQuality = { ...created, product: { ...created.product, high_quality_protein: null } };
-  for (const snapshot of ['{broken', JSON.stringify(invalidQuality)]) {
+  const differentOwner = { ...created, user_id: account.user.id + 1 };
+  const markedReplayed = { ...created, receipt: { ...created.receipt, replayed: true } };
+  for (const snapshot of ['{broken', JSON.stringify(invalidQuality), JSON.stringify(differentOwner), JSON.stringify(markedReplayed)]) {
     withTestDb((db) => { db.prepare('UPDATE mcp_creation_receipts SET result_json = ? WHERE user_id = ? AND idempotency_key = ?').run(snapshot, account.user.id, input.idempotency_key); });
     const before = storedRecords();
     await reject(mcp, 'create_product', input, 'idempotency_replay_unavailable');

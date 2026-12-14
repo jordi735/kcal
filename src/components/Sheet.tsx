@@ -1,41 +1,8 @@
-// Bottom-sheet wrapper. The entire surface is draggable to dismiss (iOS-
-// style), but scroll takes priority: if the gesture starts inside a
-// [data-sheet-scroll] element with scrollTop > 0, it's scroll-only. If
-// scrollTop === 0, pulling down engages drag; pulling up scrolls. Outside
-// any scroll container, any downward drag dismisses.
-//
-// Two independent input paths, each handles one platform:
-// - Mobile: native `touchstart`/`touchmove`/`touchend` listeners attached
-//   via addEventListener({ passive: false }) so the handler can call
-//   `preventDefault()` to block the browser's own scroll once we've
-//   committed to drag. Preact JSX touch handlers are passive-by-default
-//   and can't do this.
-// - Desktop: JSX pointer handlers. `pointerType === 'touch'` is filtered
-//   out so mobile doesn't double-fire. `setPointerCapture` is deferred
-//   until the drag phase actually commits to 'dragging' — capturing on
-//   `pointerdown` would redirect `pointerup` to the sheet and swallow
-//   click events on child buttons.
-// Targets inside text inputs are skipped so native focus/selection keeps
-// working.
-//
-// Threshold for commit-to-dismiss is 80px. Shorter drags snap back via
-// .sheet--snapping.
-//
-// Close animation: every exit path flows through `beginExit()`, which drives
-// the slide-off via inline styles so the animation starts from wherever the
-// sheet currently is. Two intent-flavored callbacks decide what happens
-// AFTER the slide-off:
-//   - Cancel button (`useSheetClose()` from context) → `onClose`. Parents may
-//     wire this to back-nav (e.g. NewProductForm → AddPicker).
-//   - Backdrop tap and drag-commit → `onDismiss ?? onClose`. iOS-style
-//     interactive dismiss should always tear the sheet down, never unwind
-//     to a previous sheet, even when `onClose` would back-nav.
-//
-// The dimmed backdrop is hoisted to App (see SheetCloseRegisterProvider)
-// so it persists across sheet-to-sheet transitions. The active Sheet
-// registers its `requestDismiss` and a `notifyExit` signal upward so the
-// App-owned overlay can both tap-dismiss and fade in parallel with the
-// sheet's slide-off.
+// A Sheet owns its drag, keyboard and exit lifecycle. Touch listeners can
+// prevent native scrolling once a downward drag wins. Mouse/pen use pointer
+// capture only after committing to drag, so a tap still reaches its button.
+// Explicit Close may return to a parent. Escape, backdrop and a completed
+// downward swipe dismiss the stack through the shared overlay.
 
 import { createContext } from 'preact';
 import type { ComponentChildren, CSSProperties, TargetedPointerEvent } from 'preact';
@@ -129,12 +96,18 @@ export function Sheet({ label, onClose, onDismiss, children, style }: SheetProps
   const beginExit = useCallback((kind: 'close' | 'dismiss') => {
     if (!mountedRef.current || exitingRef.current) return;
     exitingRef.current = true;
+    dragRef.current.active = false;
     notifyExitRef.current?.();
     const sheet = sheetRef.current;
     if (sheet !== null) {
       sheet.style.transition = 'transform 0.3s ease-in';
       sheet.style.transform = 'translateY(100%)';
       sheet.style.pointerEvents = 'none';
+      // Browsers can defer moving focus out of an inert subtree until
+      // the next paint. Release it before another key can submit a draft.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && sheet.contains(focused)) focused.blur();
+      sheet.inert = true;
     }
     const finalize =
       kind === 'dismiss'
@@ -187,16 +160,11 @@ export function Sheet({ label, onClose, onDismiss, children, style }: SheetProps
     if (target instanceof Element && target.closest('input, textarea, select') !== null) {
       return false;
     }
-    sheetRef.current.classList.remove('sheet--snapping');
 
     let phase: Phase = 'undecided';
     if (respectScroll) {
-      const scrollEl = sheetRef.current.querySelector<HTMLElement>('[data-sheet-scroll]');
-      const insideScroll =
-        target instanceof Element &&
-        scrollEl !== null &&
-        target.closest('[data-sheet-scroll]') === scrollEl;
-      if (insideScroll && scrollEl!.scrollTop > 0) phase = 'scrolling';
+      const scrollEl = target instanceof Element ? target.closest('[data-sheet-scroll]') : null;
+      if (scrollEl !== null && scrollEl.scrollTop > 0) phase = 'scrolling';
     }
 
     dragRef.current = {
@@ -213,8 +181,10 @@ export function Sheet({ label, onClose, onDismiss, children, style }: SheetProps
     const deltaY = clientY - drag.startY;
 
     if (drag.phase === 'undecided') {
-      if (deltaY > SLOP_PX) drag.phase = 'dragging';
-      else if (deltaY < -SLOP_PX) drag.phase = 'scrolling';
+      if (deltaY > SLOP_PX) {
+        drag.phase = 'dragging';
+        if (sheetRef.current) sheetRef.current.style.transition = 'none';
+      } else if (deltaY < -SLOP_PX) drag.phase = 'scrolling';
     }
 
     if (drag.phase === 'dragging' && sheetRef.current !== null) {
@@ -225,31 +195,20 @@ export function Sheet({ label, onClose, onDismiss, children, style }: SheetProps
     return drag.phase;
   };
 
-  const endGesture = (clientY: number) => {
+  // Cancellation has no release coordinate. Restore the resting transform
+  // even when the last move crossed the dismissal threshold.
+  const endGesture = (releaseY?: number) => {
     const drag = dragRef.current;
     if (!drag.active) return;
     drag.active = false;
-    if (drag.phase !== 'dragging') return;
-    if (sheetRef.current === null) return;
     const sheet = sheetRef.current;
-    const deltaY = clientY - drag.startY;
-
-    if (deltaY >= DISMISS_THRESHOLD_PX) {
+    if (drag.phase !== 'dragging' || sheet === null) return;
+    if (releaseY !== undefined && releaseY - drag.startY >= DISMISS_THRESHOLD_PX) {
       requestDismiss();
-    } else {
-      // Skip the snap-back animation when the sheet is already at translateY(0)
-      // — `updateGesture` writes that value for any deltaY <= 0. Re-writing the
-      // same value doesn't fire `transitionend`, leaking the listener and
-      // stranding the `sheet--snapping` class until next drag.
-      if (deltaY <= 0) return;
-      const onSnap = () => {
-        sheet.removeEventListener('transitionend', onSnap);
-        sheet.classList.remove('sheet--snapping');
-      };
-      sheet.addEventListener('transitionend', onSnap);
-      sheet.classList.add('sheet--snapping');
-      sheet.style.transform = 'translateY(0)';
+      return;
     }
+    sheet.style.transition = '';
+    sheet.style.transform = '';
   };
 
   // Mobile touch path: non-passive so we can preventDefault native scroll
@@ -260,36 +219,31 @@ export function Sheet({ label, onClose, onDismiss, children, style }: SheetProps
     if (el === null) return;
 
     const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return endGesture();
       const t = e.touches[0];
       if (t === undefined) return;
       beginGesture(e.target, t.clientY, true);
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!dragRef.current.active) return;
+      if (e.touches.length !== 1) return endGesture();
       const t = e.touches[0];
       if (t === undefined) return;
       const phase = updateGesture(t.clientY);
       if (phase !== 'scrolling') e.preventDefault();
     };
-    const onTouchEnd = (e: TouchEvent) => {
-      if (!dragRef.current.active) return;
-      const t = e.changedTouches[0];
-      if (t === undefined) {
-        dragRef.current.active = false;
-        return;
-      }
-      endGesture(t.clientY);
-    };
+    const onTouchEnd = (e: TouchEvent) => endGesture(e.changedTouches[0]?.clientY);
+    const onTouchCancel = () => endGesture();
 
     el.addEventListener('touchstart', onTouchStart, { passive: false });
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     el.addEventListener('touchend', onTouchEnd);
-    el.addEventListener('touchcancel', onTouchEnd);
+    el.addEventListener('touchcancel', onTouchCancel);
     return () => {
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);
-      el.removeEventListener('touchcancel', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchCancel);
     };
   }, []);
 
@@ -298,13 +252,15 @@ export function Sheet({ label, onClose, onDismiss, children, style }: SheetProps
   // until the drag commits — capturing on pointerdown would swallow
   // clicks on child buttons inside the sheet.
   const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || !e.isPrimary || e.button !== 0) return;
     if (!beginGesture(e.target, e.clientY, false)) return;
     pointerIdRef.current = e.pointerId;
   };
   const onPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
     if (pointerIdRef.current !== e.pointerId) return;
+    // A release outside the surface can precede pointer capture.
+    if ((e.buttons & 1) === 0) return onPointerEnd(e);
     const wasDragging = dragRef.current.phase === 'dragging';
     updateGesture(e.clientY);
     if (!wasDragging && dragRef.current.phase === 'dragging') {
@@ -314,7 +270,8 @@ export function Sheet({ label, onClose, onDismiss, children, style }: SheetProps
   const onPointerEnd = (e: TargetedPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
     if (pointerIdRef.current !== e.pointerId) return;
-    endGesture(e.clientY);
+    pointerIdRef.current = -1;
+    endGesture(e.type === 'pointerup' ? e.clientY : undefined);
   };
 
   return (

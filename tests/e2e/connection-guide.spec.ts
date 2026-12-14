@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { background, foreground } from './app-refresh-helpers';
 import { requestSignInCode, submitSignInCode } from './auth-helpers';
 import { beginOAuth, approveOAuth, BrowserOAuth, ORIGIN } from './oauth-helpers';
 
@@ -50,6 +51,16 @@ test('[J-568] signing in through OAuth in another tab keeps the chosen setup gui
   await page.goto('/');
   await page.getByRole('button', { name: 'How to connect KCAL' }).tap();
   await page.getByRole('button', { name: 'Claude', exact: true }).tap();
+
+  // An unsuccessful local sign-in leaves the chosen guide open. A subsequent
+  // OAuth login in a different tab should still keep that guide available.
+  await requestSignInCode(page, `guide-retry-${Date.now()}@test.local`, 'tap');
+  await page.route('**/auth/verify-code', route => route.fulfill({
+    status: 400, json: { error: 'invalid_or_expired_code' },
+  }));
+  await page.getByLabel('6-digit sign-in code').fill('123456');
+  await expect(page.getByText('Invalid or expired code.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Set up in Claude' })).toBeVisible();
 
   const authPage = await context.newPage();
   const email = `guide-oauth-${Date.now()}@test.local`;
@@ -113,4 +124,54 @@ test('[J-569] a playing setup demo advances and pauses when motion preferences c
   await demo.getByRole('button', { name: 'Play setup demo', exact: true }).tap();
   await page.clock.runFor(4500);
   await expect(demo.getByText('3 / 4')).toBeVisible();
+});
+
+test('[J-604] a setup walkthrough holds its step while the tab is hidden', async ({ page }) => {
+  await page.clock.install();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/connect/chatgpt');
+  await page.getByRole('button', { name: 'Watch setup demo' }).tap();
+  const demo = page.getByRole('figure', { name: 'ChatGPT setup demo' });
+  await expect(demo).toBeInViewport({ ratio: .5 });
+  await page.clock.runFor(4500);
+  await expect(demo.getByText('2 / 4')).toBeVisible();
+  await background(page);
+  await page.clock.runFor(9_000);
+  await expect(demo.getByText('2 / 4')).toBeVisible();
+  await foreground(page);
+  await page.clock.runFor(4500);
+  await expect(demo.getByText('3 / 4')).toBeVisible();
+  await demo.getByRole('button', { name: 'Pause setup demo' }).tap();
+  await background(page);
+  await foreground(page);
+  await page.clock.runFor(4500);
+  await expect(demo.getByText('3 / 4')).toBeVisible();
+});
+
+test('[J-604] pausing just before a setup step ends cancels that step immediately', async ({ page }) => {
+  await page.clock.install({ time: new Date('2030-01-07T12:00:00Z') });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/connect/chatgpt');
+  await page.getByRole('button', { name: 'Watch setup demo' }).tap();
+  const demo = page.getByRole('figure', { name: 'ChatGPT setup demo' });
+  await expect(demo).toBeInViewport({ ratio: .5 });
+  await page.clock.pauseAt(new Date('2030-01-07T12:01:00Z'));
+  // Capture the active step's deadline independently of rendering time.
+  await page.evaluate(() => {
+    const timers: Window = window;
+    const schedule = timers.setTimeout.bind(timers);
+    timers.setTimeout = (handler, delay, ...args) => {
+      if (delay === 4000) document.body.dataset.deadline = String(Date.now() + delay);
+      return schedule(handler, delay, ...args);
+    };
+  });
+  await demo.getByRole('button', { name: 'Play setup demo' }).dispatchEvent('click');
+  await page.clock.runFor(100);
+  const remaining = await page.evaluate(() => Number(document.body.dataset.deadline) - Date.now());
+  expect(remaining).toBeGreaterThan(1);
+  await page.clock.runFor(remaining - 1);
+  await demo.getByRole('button', { name: 'Pause setup demo' }).dispatchEvent('click');
+  await expect(demo.getByRole('button', { name: 'Play setup demo' })).toBeVisible();
+  await page.clock.runFor(100);
+  await expect(demo.getByText('1 / 4')).toBeVisible();
 });

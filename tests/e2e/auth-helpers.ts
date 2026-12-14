@@ -63,3 +63,13 @@ export async function signInViaApi(request: APIRequestContext, email: string): P
   expect(verified.status()).toBe(200);
   return verified.json();
 }
+
+// A suspended tab can receive both events after the other tab has signed
+// out again. The final value alone would look like no session change.
+export async function signedInThenOut(page: Page) {
+  await page.evaluate(() => {
+    const key = 'kcal_session_token';
+    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: 'another-tab' }));
+    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, oldValue: 'another-tab' }));
+  });
+}

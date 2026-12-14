@@ -4,22 +4,23 @@ These instructions apply to the entire repository.
 
 ## Project Structure & Module Organization
 
-- `src/` is the Preact SPA. `App.tsx` shows `screens/Landing.tsx` to signed-out
-  visitors and the tracker to signed-in visitors. Pending OAuth requests go
-  directly to standalone login or consent. Both sign-in surfaces use
-  `LoginForm` from `screens/Login.tsx`. `App.tsx` owns date selection and modal
-  transitions.
-  `useModalNavigation` guards pending navigation and coordinates sheet exits.
-  `components/AppModals.tsx` renders the modal slots and `modalState.ts` defines
-  modal context and draft-return helpers. `useSessionState`, `useSettings` and
-  `useWeightHistory` manage their own data lifecycles. Forms own local drafts.
+- `src/` is the Preact SPA. At `/`, `App.tsx` shows `screens/Landing.tsx` to
+  signed-out visitors and the tracker to account holders. The public
+  `/connect/chatgpt` and `/connect/claude` guides work in either state.
+  Pending OAuth requests take priority and go directly to standalone login
+  or consent. Both sign-in surfaces use `LoginForm` from `screens/Login.tsx`.
+- `App.tsx` composes the account and demo trackers with shared date selection
+  and navigation. `useModalNavigation` guards pending navigation and Sheet exits.
+  `components/AppModals.tsx` owns the modal workflows and `modalState.ts`
+  defines modal context and draft-return helpers. Forms own local drafts.
+  `useSessionState`, `useSettings` and `useWeightHistory` manage their own reads.
   `useFoodData` queues entry, group and product writes for the active account.
   `useFoodCache` coordinates day and week reads and post-write reconciliation.
 - `server/` is the Express 5 and SQLite backend. Routes live in `server/routes/`,
   SQL migrations in `server/migrations/`, and normal application statements in
   `server/statements.ts`. `server/reads.ts` shares read functions and serializers
   between REST routes and MCP tools; `server/products.ts` owns product discovery,
-  serialization, and sequential adoption with exact source-value preservation,
+  serialization, and transactional adoption with exact source-value preservation,
   and `server/goals.ts` owns settings/history and current-goal resolution.
   `server/errors.ts` defines dependency-neutral domain errors; goals must not
   import the reads or writes modules. `server/writes.ts` shares
@@ -99,13 +100,22 @@ allow dependency scripts or silently discard the lockfile.
 - When adding a top-level API router, mount it before static serving and add its
   prefix to `shared/apiPrefixes.ts`. That list drives the Vite proxy and prevents
   unknown production API paths from falling through to SPA HTML.
-- Route all frontend HTTP through `src/api.ts`; it owns Bearer injection, JSON
-  requests, 401 logout, and `ApiError`. Do not call raw `fetch` elsewhere.
+- Route frontend HTTP through `src/api.ts`. It owns Bearer injection, JSON
+  requests, 401 logout and `ApiError`. Pass the session captured by the
+  initiating view, including for signed-out login. Check its generation
+  before requests and before applying results. A token change retires drafts
+  and queues even when two delayed storage events restore the original value.
+- Keep the demo in `src/demo/` in memory. Bind picker and weight operations
+  through `trackerServices.ts`. Its `account` is null in the demo, so no
+  account calls, adoption, scanning or sign-out are available. Only an explicit
+  theme choice persists. Keep the hidden sign-in form mounted while exploring
+  the demo. Discard sample data on exit, reload or account change.
 - Treat `GET /settings` as the authoritative settings snapshot: editable goals,
   sparse `goal_history`, and the MCP reminder. Cached user goals are undated
   editable defaults, never historical targets. Boot/foreground revalidation,
   initialization, saves and reminder dismissal must protect against stale
   responses and update the live snapshot and cached current user goals together.
+  Browser cache failures must not turn a committed save into a failed write.
   Disable goal editing until the first authoritative snapshot arrives; initial
   failures offer Retry. A pristine form follows snapshots, but actual input or
   increment actions make the whole goal vector a draft. Focus alone does not.
@@ -148,6 +158,8 @@ allow dependency scripts or silently discard the lockfile.
   `useFoodCache` uses pure `entryCache.ts` transformations. Mutations retain their captured
   loaded-date eligibility when a day loads while a request is pending.
   Group metadata changes affect only the group's date and preserve week totals.
+  Keep partial days retryable. Only a complete day can establish an empty log
+  or supply daily totals on Home and in the amount editor.
 - Product edits/deletions retire pending food reads, project committed changes
   into retained day snapshots, and refresh the latest selected/today dates plus
   the visible week and its neighbors inside the same queue. Do not refresh every
@@ -180,10 +192,10 @@ allow dependency scripts or silently discard the lockfile.
   state in the client without adding a synthetic calorie-bearing entry.
 - Use `MACRO_KEYS`/`MACRO_META` for P/C/F presentation, CSS modules for component
   styles, and `cssVars` for dynamic custom properties. Kcal stays separate.
-- `Home.module.css` owns day-list dividers: nonfinal top-level rows/groups,
-  expanded group headers, and nonfinal group children. Keep the `.food-row`
-  and `.entry-group` interaction anchors; do not duplicate their dividers in
-  global styles or the row components.
+- `DayRow.module.css` styles foods and groups. `Home.module.css` owns dividers
+  for nonfinal top-level rows and groups, expanded group headers and nonfinal
+  group children. Keep the `.food-row` and `.entry-group` interaction anchors.
+  Do not duplicate their dividers in global styles or the row components.
 - Shared `.tiny` and `.caps` utilities intentionally supply effective typography
   where used. Preserve `.tiny` at 10px/0.12em and `.caps` at 0.08em when used
   without `.tiny`. Keep the global stylesheet ordering described in
@@ -409,7 +421,7 @@ allow dependency scripts or silently discard the lockfile.
 ## Testing Guidelines
 
 - Playwright tests the production topology: it builds the SPA and starts Express
-  on `:3001` with `APP_ENV=test`, `TEST_MODE=true` and `/tmp/kcal-e2e.db`.
+  on `127.0.0.1:3001` with `APP_ENV=test`, `TEST_MODE=true` and `/tmp/kcal-e2e.db`.
   `tests/e2e/test-config.ts` owns the shared origin, port, database, and auth-state
   paths. Use `withTestDb` from `tests/e2e/test-db.ts` for synchronous fixture setup
   and assertions on the running suite's database. Isolated subprocess fixtures
@@ -417,8 +429,9 @@ allow dependency scripts or silently discard the lockfile.
 - The suite uses one worker and starts a fresh backend. Its startup command resets
   the database before opening SQLite; do not move cleanup into a Playwright global
   setup hook, which runs after the web server starts. Tests within a run share
-  database and default-user state. Use unique product
-  names/barcodes for persisted fixtures.
+  database and default-user state. Use unique product names/barcodes for
+  persisted fixtures. Use `browserTimeZone` and `localDate` from `helpers.ts`
+  when fixture dates must match the browser rather than the test runner.
 - The mobile project uses the Pixel 7 profile, depends on both auth setup projects,
   and defaults to `tests/e2e/.auth/user.json`. Use `user2.json` for user B.
 - Tests needing a pristine user, logout isolation, or absolute totals must use

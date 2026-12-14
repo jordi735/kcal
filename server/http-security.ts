@@ -10,7 +10,7 @@ export const commonSecurityHeaders: RequestHandler = (req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'DENY');
-  if (isApiPath(req.path.toLowerCase())) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  if (isApiPath(req.path)) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   next();
 };
 

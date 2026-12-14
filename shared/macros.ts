@@ -11,13 +11,31 @@ export function scaleMacros(per100: Macros, amount: number): Macros {
   };
 }
 
-export function sumMacros(values: Iterable<Macros>): Macros {
-  const total: Macros = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
-  for (const value of values) {
-    total.kcal += value.kcal;
-    total.protein += value.protein;
-    total.carbs += value.carbs;
-    total.fat += value.fat;
+// Use Neumaier compensated summation like SQLite's SUM over real values.
+// Ordinary addition puts 7.3 + 87.6 + 14.6 just below the 109.5 boundary.
+export function sumMacro(values: readonly Macros[], key: keyof Macros): number {
+  let total = 0;
+  let correction = 0;
+  for (const row of values) {
+    const value = row[key];
+    const next = total + value;
+    correction += Math.abs(total) >= Math.abs(value)
+      ? (total - next) + value
+      : (value - next) + total;
+    total = next;
   }
-  return total;
+  return total + correction;
+}
+
+export function sumMacros(values: readonly Macros[]): Macros {
+  return {
+    kcal: sumMacro(values, 'kcal'),
+    protein: sumMacro(values, 'protein'),
+    carbs: sumMacro(values, 'carbs'),
+    fat: sumMacro(values, 'fat'),
+  };
+}
+
+export function sumEntryMacros(entries: readonly { macros: Macros }[]): Macros {
+  return sumMacros(entries.map(entry => entry.macros));
 }

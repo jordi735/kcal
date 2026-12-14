@@ -14,9 +14,7 @@
 .row::before {
   content: '';
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+  inset: 0 auto 0 0;
   width: 3px;
   background: var(--accent);
   pointer-events: none;
@@ -47,17 +45,19 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   padding: 16px 20px 16px 0;
   text-align: left;
-  gap: 12px;
+  gap: 6px 12px;
 }
 
 .info {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 0;
+  /* Leave room for portion and time. When the macro values are too
+     wide, move the nutrition block intact below the name. */
+  min-width: min(120px, 100%);
   flex: 1;
 }
 
@@ -91,6 +91,13 @@
   flex-shrink: 0;
 }
 
+.meta > span:first-child {
+  /* Reserve the time and both gaps, even for a long decimal portion. */
+  max-width: calc(100% - 7ch - 20px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .meta > .brand {
   flex-shrink: 1;
   min-width: 0;
@@ -103,7 +110,9 @@
 }
 
 .macros {
-  flex-shrink: 0;
+  max-width: 100%;
+  margin-left: auto;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -114,4 +123,50 @@
   font-size: 16px;
   color: var(--kcal);
   font-weight: 500;
+}
+
+.macros .breakdown {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
+  row-gap: 3px;
+}
+
+.groupMain {
+  position: relative;
+  column-gap: 10px;
+  padding: 15px 28px 15px 0;
+}
+
+.groupMain .info {
+  min-width: min(72px, 100%);
+}
+
+.groupMain .name {
+  font-weight: 600;
+}
+
+.groupCount {
+  font-size: 11px;
+  color: var(--fg-dimmer);
+}
+
+.chevron {
+  position: absolute;
+  right: 4px;
+  color: var(--fg-dimmer);
+  transition: transform 0.3s ease;
+}
+
+.chevronExpanded {
+  transform: rotate(90deg);
+}
+
+.editBtn {
+  width: 42px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-dim);
 }

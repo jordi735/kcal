@@ -9,7 +9,7 @@ import { WriteError } from './errors.js';
 import { isEntryGroupMemberIds, isPositiveInt } from './guards.js';
 import { productUnit, rowToProduct } from './products.js';
 import { readGroupEntries, rowToEntry, rowToEntryGroup } from './reads.js';
-import { sumMacros } from '../shared/macros.js';
+import { sumEntryMacros } from '../shared/macros.js';
 import { statements } from './statements.js';
 import type {
   EntryGroupRow, EntryUpdate, EntryWithMacros,
@@ -71,7 +71,7 @@ export function createEntries(userId: number, body: {
       group = grouped.group;
       entries = grouped.entries;
     }
-    return { entries, group, totals: sumMacros(entries.map((entry) => entry.macros)) };
+    return { entries, group, totals: sumEntryMacros(entries) };
   })();
 }
 

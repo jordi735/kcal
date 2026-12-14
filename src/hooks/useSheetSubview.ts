@@ -21,6 +21,13 @@ export function useSheetSubview(initialOpen = false) {
       trigger.current = button;
       setOpen(true);
     },
-    close: () => setOpen(false),
+    close: () => {
+      // The reminder can open Settings directly in the guide. Move focus
+      // to the Sheet before removing Back when there is no in-form opener.
+      if (trigger.current === null) {
+        document.activeElement?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+      }
+      setOpen(false);
+    },
   };
 }

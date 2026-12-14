@@ -1,8 +1,9 @@
 // Bottom macros summary — kcal headline, big kcal bar, 3 macro bars, action row
 
 import { useEffect, useId, useMemo, useState } from 'preact/hooks';
-import type { EntryWithMacros, Goals } from '../types';
-import { MACRO_KEYS, MACRO_META, sumMacros } from '../macros';
+import type { EntryWithMacros } from '../types';
+import type { DayGoals } from '../goals';
+import { highQualityProtein, MACRO_KEYS, MACRO_META, sumEntryMacros } from '../macros';
 import { useTrackerServices } from '../trackerServices';
 import { cssVars } from '../styles';
 import { MacroBar } from './MacroBar';
@@ -17,20 +18,45 @@ function readProteinDisplay(): ProteinDisplay {
 }
 
 type MacroSummaryProps = {
-  entries: EntryWithMacros[];
-  goals: Goals | null | undefined;
+  entries: EntryWithMacros[] | null;
+  dayGoals: DayGoals;
   onSettings: () => void;
   onWeights: () => void;
   onAdd: () => void;
 };
 
-export function MacroSummary({ entries, goals, onSettings, onWeights, onAdd }: MacroSummaryProps) {
-  const { demo } = useTrackerServices();
-  const totals = useMemo(() => sumMacros(entries), [entries]);
-  const highQualityProtein = useMemo(
-    () => entries.reduce((sum, entry) => entry.product.high_quality_protein ? sum + entry.macros.protein : sum, 0),
-    [entries],
+export function MacroSummary({ entries, dayGoals, onSettings, onWeights, onAdd }: MacroSummaryProps) {
+  return (
+    <div className={styles.dock}>
+      <DailyTotals entries={entries} dayGoals={dayGoals} />
+      <div className={styles.actions}>
+        <button
+          onClick={onSettings}
+          className={styles.settingsBtn}
+          aria-label="Settings"
+        >
+          <CogIcon size={18} />
+        </button>
+        <button
+          onClick={onWeights}
+          className={styles.settingsBtn}
+          aria-label="Weights"
+        >
+          <WeightIcon size={19} />
+        </button>
+        <button onClick={onAdd} className={`btn-primary ${styles.addBtn}`}>
+          <PlusIcon size={16} />
+          ADD FOOD
+        </button>
+      </div>
+    </div>
   );
+}
+
+function DailyTotals({ entries, dayGoals }: Pick<MacroSummaryProps, 'entries' | 'dayGoals'>) {
+  const { values: goals, notice } = dayGoals;
+  const demo = useTrackerServices().account === null;
+  const totals = useMemo(() => entries && sumEntryMacros(entries), [entries]);
   const [proteinDisplay, setProteinDisplay] = useState<ProteinDisplay>(() => {
     if (demo) return 'total';
     try { return readProteinDisplay(); }
@@ -38,7 +64,8 @@ export function MacroSummary({ entries, goals, onSettings, onWeights, onAdd }: M
   });
   const proteinDescriptionId = useId();
   const showHighQuality = proteinDisplay === 'high_quality';
-  const protein = showHighQuality ? highQualityProtein : totals.protein;
+  const qualityProtein = useMemo(() => showHighQuality && entries ? highQualityProtein(entries) : null,
+    [entries, showHighQuality]);
   const proteinGoal = goals?.protein;
 
   useEffect(() => {
@@ -61,16 +88,19 @@ export function MacroSummary({ entries, goals, onSettings, onWeights, onAdd }: M
     catch { /* The toggle still works for the mounted page. */ }
   };
 
+  // The list may already contain a committed row while the first read is pending.
+  if (totals === null) return null;
+  const protein = qualityProtein ?? totals.protein;
   const kcalLeft = goals == null ? 0 : Math.max(0, goals.kcal - totals.kcal);
   const kcalOver = goals != null && totals.kcal > goals.kcal;
   const kcalPct = goals != null && goals.kcal > 0 ? Math.min(100, (totals.kcal / goals.kcal) * 100) : 0;
 
   return (
-    <div className={styles.dock}>
+    <>
       <div className={styles.headline}>
         <div className={styles.kcalCol}>
           <span className={`mono tiny caps ${styles.kcalLabel}`}>
-            {goals === undefined ? 'Loading goals…' : goals === null ? 'No goal recorded' : kcalOver ? 'Over budget' : 'Kcal remaining'}
+            {notice ?? (goals === null ? 'No goal recorded' : kcalOver ? 'Over budget' : 'Kcal remaining')}
           </span>
           <div className={styles.kcalRow}>
             <span className={`mono ${styles.kcalNum}${kcalOver ? ` ${styles.kcalNumOver}` : ''}`}>
@@ -113,27 +143,6 @@ export function MacroSummary({ entries, goals, onSettings, onWeights, onAdd }: M
           </button>
         ) : <MacroBar key={k} macroKey={k} consumed={totals[k]} goal={goals?.[k]} />)}
       </div>
-
-      <div className={styles.actions}>
-        <button
-          onClick={onSettings}
-          className={styles.settingsBtn}
-          aria-label="Settings"
-        >
-          <CogIcon size={18} />
-        </button>
-        <button
-          onClick={onWeights}
-          className={styles.settingsBtn}
-          aria-label="Weights"
-        >
-          <WeightIcon size={19} />
-        </button>
-        <button onClick={onAdd} className={`btn-primary ${styles.addBtn}`}>
-          <PlusIcon size={16} />
-          ADD FOOD
-        </button>
-      </div>
-    </div>
+    </>
   );
 }

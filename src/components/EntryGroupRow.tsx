@@ -3,7 +3,7 @@
 
 import { useMemo } from 'preact/hooks';
 import type { EntryGroup, EntryWithMacros } from '../types';
-import { sumMacros } from '../macros';
+import { sumEntryMacros } from '../macros';
 import { useRowPress } from '../hooks/useRowPress';
 import { MacroBreakdown } from './MacroBreakdown';
 import {
@@ -13,7 +13,7 @@ import {
   MinusCircleIcon,
   PencilIcon,
 } from './Icon';
-import styles from './EntryGroupRow.module.css';
+import styles from './DayRow.module.css';
 
 type EntryGroupRowProps = {
   group: EntryGroup;
@@ -38,7 +38,7 @@ export function EntryGroupRow({
   onToggleTagged,
   onEdit,
 }: EntryGroupRowProps) {
-  const macros = useMemo(() => sumMacros(entries), [entries]);
+  const macros = useMemo(() => sumEntryMacros(entries), [entries]);
   const allTagged = entries.length > 0 && entries.every((entry) => entry.tagged);
   const someTagged = entries.some((entry) => entry.tagged);
   const pressed: boolean | 'mixed' = allTagged ? true : someTagged ? 'mixed' : false;
@@ -64,20 +64,20 @@ export function EntryGroupRow({
 
       <button
         type="button"
-        className={styles.main}
+        className={`${styles.main} ${styles.groupMain}`}
         {...press}
         aria-label={`${expanded ? 'Collapse' : 'Expand'} ${group.name}`}
         aria-expanded={expanded}
       >
         <div className={styles.info}>
           <div className={styles.name}>{group.name}</div>
-          <div className={`mono ${styles.meta}`}>
+          <div className={`mono ${styles.groupCount}`}>
             {entries.length} {entries.length === 1 ? 'item' : 'items'}
           </div>
         </div>
         <div className={styles.macros}>
           <div className={`mono ${styles.kcal}`}>{Math.round(macros.kcal)}</div>
-          <MacroBreakdown macros={macros} />
+          <MacroBreakdown macros={macros} className={styles.breakdown} />
         </div>
         <ArrowRightIcon
           size={14}

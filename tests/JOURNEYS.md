@@ -7,7 +7,7 @@ by the bare ID, for example `rg -nF J-019 tests/e2e/`, to find the test or
 parameterized case. IDs are stable. Assign the next unused `J-###` to a new
 flow and record uncovered gaps under `MISSING` in
 `/tmp/kcal-e2e-review/log.txt`. The command in [Verification](#verification)
-checks that every catalog ID has a discovered test title and vice versa.
+matches catalog IDs with discovered test titles.
 
 # 1. Authentication & sessions
 
@@ -22,7 +22,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-570 · Visitors try the recorded Greek yogurt example, edit a portion, exit and restart on a narrow phone
 - J-571 · Demo goals, weights and protein display reset on reload while an explicitly chosen theme stays on this device
 - J-572 · Create account resumes an unfinished sign-in without bringing demo foods into the real account
-- J-573 · Signing in from another tab discards the demo and any open draft across logout
+- J-573 · Signing in from another tab discards the demo and any open draft even when logout precedes notification
 - J-574 · Demo visitors can expand Breakfast, group lunch separately, browse earlier meals and log a new food without API calls
 - J-575 · A short landscape phone can reach the demo log, Add Food and the sign-in form after rotation
 - J-576 · Demo product edits update linked meals while changing one logged food leaves the other days intact
@@ -55,6 +55,10 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-099 · After requesting a code, the resend button shows "Resend in {n}s" and is disabled
 - J-100 · Resend during cooldown is a no-op: forced click does not POST `/auth/request-code`
 - J-101 · "Use a different email" returns to the email step and preserves the typed email value
+- J-588 · Sending or resending locks sign-in fields until delivery finishes. Failure keeps the address editable for retry
+- J-589 · Resend and retry countdowns use elapsed time after suspension
+- J-592 · Stale account actions and login requests cannot use or replace a new session, even across queued storage events
+- J-595 · A full local cache leaves no partial sign-in and cannot turn a committed goal save into a failed write
 - J-102 · `POST /auth/logout` without a bearer returns 401 `unauthorized`
 - J-103 · Manual sign-out clears `kcal_user` from localStorage (complement to J-002's server-side proof)
 - J-254 · Login email renders HTML/text with the configured expiry, sends through Postmark, and propagates API and network failures using a local transport stub
@@ -107,7 +111,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-227 · Cancelling barcode scanning preserves a temporary product draft and its temporary status
 - J-228 · Cancelling barcode scanning preserves an edited product draft and its AmountPicker return destination
 - J-234 · Barcode results preserve typed metadata, temporary status and edit context while replacing only the barcode
-- J-235 · Barcode scanner snapshots keep the protein checkbox, complete nutrition and raw metadata, omit incomplete nutrition, and trim metadata only when submitting
+- J-235 · Scanning keeps raw metadata, protein quality and complete nutrition, omitting incomplete nutrition. Saving trims metadata and locks scanning until the write finishes
 - J-256 · Real EAN-13 video decoding returns the exact barcode once and releases the camera before lookup completion
 - J-257 · Real UPC-A video decoding preserves its 12 digits, delivers one result, and releases the camera
 - J-258 · Cancelling a live barcode camera releases its track; reopening scans on a new stream and preserves the product draft
@@ -133,7 +137,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-082 · `GET /entries` with malformed or missing `date` returns 400 `invalid_date`
 - J-083 · `GET /entries/week` with malformed or missing `start` returns 400 `invalid_date`
 - J-084 · `GET /entries/recent-amounts` with malformed or missing `product_id` returns 400 `invalid_product_id`
-- J-085 · AmountPicker pre-fills amount from the product's most recent log (recent-amounts effect overrides the 100 default)
+- J-085 · New portions default to the most recently logged amount for that food until the user edits the field
 - J-087 · Default amount in add-mode AmountPicker is 100 for a brand-new product, with matching portion nutrition and daily projection
 - J-088 · `+` button in AmountPicker bumps amount by +10 and updates portion nutrition and the daily projection
 - J-089 · `-` button in AmountPicker decreases amount by 10 and updates portion nutrition and the daily projection
@@ -143,12 +147,15 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-093 · Add-mode AmountPicker shows the pencil (`Edit product`, escalation to product-edit) but hides the trash (`Delete entry` is edit-only)
 - J-094 · Protein/carbs/fat GoalRow projections render with one-decimal formatting (not integer)
 - J-557 · A 320px screen shows whole and decimal amounts without clipping the digits, unit or stepper buttons
+- J-607 · The log and actions remain reachable in landscape and rotation preserves an amount draft
+- J-608 · Large portions and macro targets remain readable on narrow displays. Selecting food with a reminder or very large totals keeps the log and actions reachable
+- J-614 · Focusing controls in the product form scrolls the fields while keeping Cancel and Save reachable on a short screen
 - J-168 · Future-day entries stay in insertion order: a pre-log remains above next-morning and later additions before and after reload
 
 - J-231 · Serialized entry requests preserve insertion order and totals across reload
-- J-232 · Adding before a day loads does not overwrite its already loaded week total
+- J-232 · Adding before the first day read finishes preserves the week total and withholds partial daily totals
 - J-233 · A rejected entry edit leaves client entries and totals unchanged
-- J-270 · Portion nutrition stays separate from daily totals, rounds fractional ml amounts correctly, keeps zero nutrients in amount, and retains the last valid preview during blank input
+- J-270 · Portion nutrition and daily totals show fractional ml portions and zero nutrients separately, retaining the last valid preview while the amount is blank
 - J-271 · Editing shows the full selected portion's nutrition and replaces the original entry in projected daily totals
 
 # 6. Daily goals & macro auto-compute
@@ -163,9 +170,9 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-136 · Mismatch banner persists across a macro change; clears only when kcal is realigned
 - J-137 · Mismatch banner boundary: gap of 50 stays clean, gap of 51 fires (`> 50`, not `>= 50`)
 - J-138 · Kcal `+/-` buttons step by 50 (macros step by 5; mutation guard for the GoalField `step` parameter)
-- J-139 · With `time_zone: "UTC"`, `PUT /settings` returns 400 `invalid_goals` for missing, non-numeric, fractional, and negative goal values, kcal above 20,000, and protein above 2,000
-- J-140 · Save persists all four goals (kcal/protein/carbs/fat); a hard reload + reopen reads each input back at its saved value
-- J-141 · Settings Account section displays the signed-in user's email (rules out the `'you@example.com'` fallback in Settings Account section)
+- J-139 · Invalid goal values return 400 with `invalid_goals` and leave the full settings snapshot unchanged
+- J-140 · Saving updates all four cached goals and reloading shows the saved values in Settings
+- J-141 · Settings shows the current account email
 - J-167 · Goals saved on another device appear after reload through authoritative boot revalidation from `GET /settings`
 
 - J-225 · Goal boot revalidation and saves update cached goals without repeating day/week reads
@@ -181,21 +188,23 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-027 · Multi-delete removes all selected rows
 - J-028 · Multi-tag flips all to tagged when any row is untagged ("every, not some")
 - J-029 · Multi-untag flips all to untagged when every selected row is already tagged
-- J-030 · Switching day clears the selection
+- J-030 · Switching days clears selection even after returning to the original day
+- J-610 · Closing the selection bar immediately disables keyboard access to the prior selection
 - J-057 · Multi-delete leaves unselected rows untouched (delete 2 of 3, third row survives)
 - J-061 · SelectionBar delete button aria-label scales with the count ("Delete 3 selected")
 - J-128 · Multi-tag with all rows untagged tags both (degenerate happy-path complement to J-028's mixed-state pin)
 - J-129 · Long-press on an already-selected row deselects it (input symmetry — `toggleSelect` runs whether triggered by tap or by `onContextMenu`)
-- J-130 · Dot tap in selection mode toggles `tagged`, not `select` (the dot button bypasses `selectionMode` logic; tagging stays operational while a row is selected)
-- J-131 · Long-press on the dot does NOT enter selection mode (`onContextMenu` is wired only on the main body button — sibling dispatches don't bubble to the body's handler)
-- J-132 · Tap in selection mode adds to selection only — `onEdit` does not fire and AmountPicker does not mount (negative-path of the `if (selectionMode)` branch in `FoodRow` click handler)
-- J-133 · Multi-tag mixed state issues exactly one PATCH (already-tagged entry skipped per `App.onMarkTagged` skip-when-equal guard); pinned via a `page.on('request')` counter
+- J-130 · Tapping a checkmark during selection changes the entry’s eaten state and keeps the selection
+- J-131 · Long-pressing a checkmark leaves row selection unchanged
+- J-132 · Tapping a row in selection mode selects the food and leaves its editor closed
+- J-133 · Tagging a mixed selection only sends a PATCH for the untagged entry
 
 # 7a. Named entry groups
 
 - J-169 · Two selected entries become one persistent group with the same background as loose rows; collapsed and expanded groups have one outer divider unless last, an expanded header has one child divider, and folding preserves totals
 - J-170 · Group action requires two eligible entries; blank names stay disabled and cancelling the naming Sheet preserves selection
 - J-171 · Failed group creation retains the Sheet, typed name, and selection so the request can be retried
+- J-599 · A late group creation cannot clear a newer selection
 - J-172 · Parent eaten control exposes mixed state and tags/untags every child through one atomic group PATCH
 - J-173 · Rename normalizes group whitespace; Ungroup preserves and restores every child entry
 - J-174 · Long-pressing a collapsed parent selects its real children and a selection-mode tap deselects them without expanding
@@ -215,8 +224,8 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-150 · `PATCH /entries/:id` from another user returns 404 `not_found` and never flips the owner's flag (per-user isolation)
 - J-151 · Tagging an entry leaves its contribution to daily calories unchanged (`amount × per100 / 100`)
 - J-152 · Tagged flag survives an amount edit (amount-only PATCH must not clear `tagged`)
-- J-153 · Two rows tag/untag independently (per-row state isolation; no shared mutation)
-- J-154 · Dot tap issues exactly one PATCH per toggle (network counter; `App.onMarkTagged` skip-when-equal guard)
+- J-153 · Two portions of one food can be tagged and untagged independently
+- J-154 · Each checkmark toggle sends exactly one PATCH
 
 # 9. Cross-user catalog (barcode adopt)
 
@@ -227,6 +236,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-049 · `POST /products/adopt/:id` rejects an unknown id with 404 `not_found`
 - J-050 · `POST /products/adopt/:id` rejects a malformed id (zero, negative, non-numeric) with 400 `invalid_id`
 - J-051 · Self-adopt fast path: caller adopting their own barcoded row returns the same id with status 200, no duplicate insert
+- J-593 · A failed adoption readback rolls back the new product and permits a clean retry
 
 # 10. AddPicker search & scope
 
@@ -246,6 +256,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-037 · Drag sheet down past 80 px dismisses it
 - J-038 · Drag sheet down under 80 px snaps back; sheet stays open
 - J-039 · Drag starting on an input is ignored; sheet stays open
+- J-600 · Cancelled drags and mouse releases outside the Sheet leave it at rest and preserve the draft
 - J-046 · Swipe-down on a stacked sheet (NewProductForm over AddPicker) clears the whole stack to none
 - J-142 · Backdrop tap dismisses the sheet (`registerClose` is wired to `requestDismiss`, not `requestClose`)
 - J-143 · Cancel on New Product returns to Add Food with a tappable backdrop
@@ -266,6 +277,8 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-162 · Swipe exactly 49 px snaps back (symmetric pin: J-161 + J-162 bracket the threshold to a single integer)
 - J-163 · Vertical drag is a no-op (axis lock to `'y'` on first move; gesture state isn't stranded — a follow-up horizontal swipe still commits)
 - J-164 · Tapping a day pill selects that date and applies the `selected` class without shifting `weekStart` (caption stays the same)
+- J-601 · A cancelled week swipe or mouse release outside the strip cannot move the week on hover or block another swipe
+- J-602 · Viewport settings and week navigation permit pinch zoom
 - J-165 · Caption ends with a zero-padded `· W##` (`padStart(2, '0')` shape; positive control across all three `monthLabel` branches)
 - J-166 · A second swipe during a paused, active CSS snap animation leaves the original transition intact; only one commit fires and PREV returns to the original caption in one tap
 
@@ -353,6 +366,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-237 · Lifecycle event bursts coalesce; hidden and initial events do not fetch, while later visibility, focus, and restored-page events refresh again
 - J-238 · A failed foreground read retains the displayed day, reports one connection error, and recovers fresh data when the app receives an online event
 - J-239 · Resuming after midnight refreshes the new today while preserving the selected day and unfinished product fields
+- J-611 · Crossing midnight in an active tab refreshes today without changing the selected day or its draft
 - J-240 · An open product picker refreshes search results and its library while retaining the query and search scope
 - J-241 · An open weight history refreshes external changes while an unfinished edit retains its date, weight, note, and checkboxes
 - J-242 · Older foreground day and week responses cannot overwrite a newer refresh
@@ -374,9 +388,14 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-267 · The guide scrolls on mobile, a downward touch while scrolled does not dismiss, and a downward touch at the top closes the whole sheet
 - J-268 · Backdrop dismissal closes the guide and its underlying product form together
 - J-269 · Keyboard navigation opens the guide, reaches its visible controls, and returns focus to the originating button on desktop
+- J-603 · Back from the reminder guide keeps focus inside Settings and Escape returns to the reminder
 - J-567 · Visitors can open a provider from the FAQ and share a public guide, copy scopes and try a first message
 - J-568 · The selected guide stays available across OAuth sign-in in another tab and opens directly for signed-in users
 - J-569 · Illustrated demos advance automatically, respect changes to reduced motion, allow stepping and replay, and reset on provider switches
+- J-604 · Setup and tracker demos pause in the background and respect manual pauses, including just before a setup step ends
+- J-605 · Off-screen recordings defer downloads and a failed recording leaves other choices playable
+- J-606 · Opening an inline guide cannot steal focus from a subsequent sign-in action
+- J-613 · Sign-in and the interactive demo remain usable while remote font styles stall and after they fail
 
 # 19. MCP v4, product discovery, and dated goals
 
@@ -403,6 +422,8 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-334 · Invalid batch members and bounds roll back all rows and failed attempts leave keys reusable
 - J-335 · Batch output validation rolls back the TEMP product, entries, group, and receipt before an identical retry succeeds
 - J-336 · Damaged or unsupported receipts, including malformed protein classifications, fail closed without repeating creation
+- J-590 · Batch, day, range, summary, week and editor totals agree on fractional portions at a rounding boundary
+- J-591 · Same-time batches suggest the five most recently logged distinct amounts in insertion order, newest first
 - J-337 · Concurrent creates share one receipt while another account can reuse the same key
 - J-338 · Dated goals and comparisons distinguish unknown history, missing logs, and zero-calorie logs
 - J-339 · Accounts without initialized goal history can read and create, and calendar overflow fails cleanly
@@ -432,7 +453,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-400 · Pristine Settings forms follow authoritative refreshes without saving stale goals
 - J-401 · Settings waits for its first authoritative snapshot and submits those goals
 - J-402 · Editing one goal preserves the entire draft across refresh and both subviews
-- J-403 · Initial settings failures offer Retry; later failures retain valid editable goals
+- J-403 · Home reports unavailable goals, Settings and history offer Retry, and later failures retain editable goals
 - J-404 · A delayed committed weight save cannot replace another device's newer weight
 - J-405 · Failed weight reconciliation retains newer data and does not invite another write
 - J-406 · A delayed weight save cannot update a replacement session's history
@@ -479,6 +500,8 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-462 · Switching quantity units requires a new amount and blocks blank button and Enter submission
 - J-463 · Backing out of food selection preserves the quantity and clock-time draft through a refresh
 - J-464 · Library-product editing preserves the entry draft on cancel and save
+- J-597 · A replacement across units needs an explicit amount, including after a refresh. Edits to the linked product keep the draft, and time-only corrections preserve a newer portion
+- J-598 · Escape makes the closing editor immediately unavailable to keyboard submission
 - J-465 · A late food-correction response cannot replace a newer foreground snapshot
 - J-466 · Temporary entries allow time-only corrections without changing their amount
 - J-467 · Failed reconciliation after a committed food correction remains a refresh failure
@@ -508,7 +531,8 @@ checks that every catalog ID has a discovered test title and vice versa.
 
 # 23. Test maintenance
 
-- J-496 · Journey catalog validation uses discovered test titles, permits shared journey coverage, and rejects missing, duplicate, malformed, or undiscoverable entries
+- J-496 · The journey checker allows shared coverage and rejects duplicate, malformed or missing entries and journeys with only static skips
+- J-612 · Vite and Express agree on API path casing, query strings, subpaths and similar public paths
 
 # 24. Food cache refresh scope
 
@@ -519,6 +543,7 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-501 · Queued food writes wait for active refresh reads but do not wait for an obsolete historical response
 - J-502 · Delayed product responses preserve newer day snapshots and newer week totals, while ambiguous snapshots recover on revisit
 - J-503 · Pure product cache transforms protect newer snapshots, partial-day totals, and complete group membership
+- J-609 · Failed initial reads offer a focused retry and withhold daily totals on Home and in the editor. Cached days and newer successful reads remain usable
 - J-504 · Committed product refresh failures preserve drafts, release queued writes, and recover without resubmission
 
 # 25. Security hardening
@@ -557,6 +582,8 @@ checks that every catalog ID has a discovered test title and vice versa.
 - J-544 · A partially failing session-hash migration rolls back schema data and its marker before recovery
 - J-545 · Bind addresses accept IP literals and reject invalid values before database creation
 - J-546 · Configured loopback binding is used while unset and blank retain Node defaults
+- J-594 · The shared test server binds to loopback with explicit proxy, debug and CSP settings
+- J-596 · An invalid listener port stops startup before database initialization
 
 # Verification
 
@@ -565,8 +592,11 @@ Run `npm run check:journeys` from the repository root.
 The checker uses Playwright's actual discovered test and setup titles, including
 parameterized cases. It requires a journey prefix and description on every title,
 unique catalog entries, and matching IDs in both directions. Multiple tests may
-cover the same journey. Prose, comments, and fenced examples do not count as
-catalog entries. Discovery errors and empty reports fail the check.
+cover the same journey. At least one case per ID must be runnable in a
+project at discovery time. Static skips and fixmes alone cannot cover an ID.
+Runtime skips are only known when the suite runs. Prose, comments and fenced
+examples do not count as catalog entries. Discovery errors and empty reports
+fail the check.
 
 This command does not build the app, start the test server, run setup, or execute
 tests. Run the suite to verify the assertions themselves. `npm run check` combines

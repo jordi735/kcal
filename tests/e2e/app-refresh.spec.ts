@@ -3,9 +3,9 @@ import type {
   EntryWithMacros, McpEntryGroupResult, McpEntriesCreateResult, McpProductWriteResult,
   Product, WeightEntry,
 } from '../../shared/types';
-import { fillNutField, signInFresh } from './helpers';
+import { browserTimeZone, fillNutField, signInFresh } from './helpers';
 import { call, createMcpTest, rest } from './mcp-helpers';
-import { background, CORE_READS, deferred, foreground, frame, readCycle, resume } from './app-refresh-helpers';
+import { background, CORE_READS, deferred, foreground, readCycle, resume } from './app-refresh-helpers';
 
 const test = createMcpTest({ emailPrefix: 'resume-mcp', scope: 'kcal:read kcal:write' });
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -62,7 +62,7 @@ test('[J-236] resuming the same app incorporates MCP entry groups product edits 
   });
   await call(mcp, 'update_entry', { entry_id: tomorrow.id, amount: 300 });
   const goals = { kcal: 2000, protein: 100, carbs: 200, fat: 70 };
-  await rest(request, account.token, 'put', '/settings', { ...goals, time_zone: 'UTC' });
+  await rest(request, account.token, 'put', '/settings', { ...goals, time_zone: await browserTimeZone(page) });
   await readCycle(page, () => foreground(page));
 
   await expect(page.locator('.entry-group')).toContainText(group.group.name);
@@ -230,10 +230,8 @@ test('[J-242] an older resume response cannot overwrite newer day entries or wee
   await readCycle(page, () => resume(page));
   const release = deferred();
   const captured = deferred();
-  const fulfilled = deferred();
   const held = new Set<string>();
   let fetched = 0;
-  let completed = 0;
   await page.route('**/entries?*', holdFirstRead);
   await page.route('**/entries/week?*', holdFirstRead);
   async function holdFirstRead(route: import('@playwright/test').Route) {
@@ -246,7 +244,6 @@ test('[J-242] an older resume response cannot overwrite newer day entries or wee
     if (++fetched === 4) captured.resolve();
     await release.promise;
     await route.fulfill({ response });
-    if (++completed === 4) fulfilled.resolve();
   }
   try {
     await resume(page);
@@ -256,9 +253,7 @@ test('[J-242] an older resume response cannot overwrite newer day entries or wee
     await expect(page.getByText('1200 kcal', { exact: true })).toBeVisible();
     const dot = page.getByRole('button', { name: 'M 7', exact: true }).locator('[style*="--dot-opacity"]');
     await expect(dot).toHaveCSS('opacity', '0.5');
-    release.resolve();
-    await fulfilled.promise;
-    await frame(page);
+    await readCycle(page, async () => release.resolve(), 4);
     await expect(page.locator('.food-row')).toContainText('300g');
     await expect(page.getByText('1200 kcal', { exact: true })).toBeVisible();
     await expect(dot).toHaveCSS('opacity', '0.5');
@@ -288,11 +283,35 @@ test('[J-243] refreshing a committed entry before its delayed save response does
     await readCycle(page, () => resume(page));
     await expect(page.locator('.food-row')).toHaveCount(1);
     await expect(page.getByText('400 kcal', { exact: true })).toBeVisible();
-    release.resolve();
-    await (await savedResponse).finished();
-    await frame(page);
+    const [logged] = await rest<EntryWithMacros[]>(request, token, 'get', `/entries?date=${MONDAY}`);
+    if (!logged) throw new Error('Missing committed entry');
+    await rest(request, token, 'patch', `/entries/${logged.id}`, { amount: 125 });
+    await readCycle(page, async () => {
+      release.resolve();
+      await (await savedResponse).finished();
+    }, 2);
     await expect(page.locator('.food-row')).toHaveCount(1);
-    await expect(page.getByText('400 kcal', { exact: true })).toBeVisible();
+    await expect(page.locator('.food-row')).toContainText('125g');
+    await expect(page.getByText('500 kcal', { exact: true })).toBeVisible();
     expect(await rest<EntryWithMacros[]>(request, token, 'get', `/entries?date=${MONDAY}`)).toHaveLength(1);
   } finally { release.resolve(); }
+});
+
+test('[J-611] an active tracker notices local midnight without moving the selected day or losing a draft', async ({ page, request }) => {
+  await page.clock.install({ time: new Date(2030, 0, 6, 23, 58) });
+  await readCycle(page, () => signInFresh(page, request, 'active-midnight'));
+  await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
+  await page.locator('.sheet').getByRole('button', { name: 'Add New', exact: true }).tap();
+  const name = page.getByPlaceholder('e.g. Peanut Butter');
+  await name.fill('Weekend draft');
+  const responses = await readCycle(page, () => page.clock.fastForward(125_000).then(() => page.clock.runFor(300)), 6);
+  const days = responses.map(response => new URL(response.url()))
+    .filter(url => url.pathname === '/entries').map(url => url.searchParams.get('date'));
+  expect(days.sort()).toEqual(['2030-01-06', MONDAY]);
+  await expect(name).toHaveValue('Weekend draft');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sheet')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'S 6', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Next week' }).tap();
+  await expect(page.getByRole('button', { name: 'M 7', exact: true })).toHaveClass(/today/);
 });

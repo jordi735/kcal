@@ -9,11 +9,14 @@ export type SessionScope = { token: string | null; generation: number };
 let observedToken: string | null | undefined;
 let generation = 0;
 
-export function captureSession(): SessionScope {
-  const token = localStorage.getItem(SESSION_TOKEN_KEY) || null;
+export function observeSessionToken(token: string | null): SessionScope {
   if (observedToken !== undefined && token !== observedToken) generation++;
   observedToken = token;
   return { token, generation };
+}
+
+export function captureSession(): SessionScope {
+  return observeSessionToken(localStorage.getItem(SESSION_TOKEN_KEY) || null);
 }
 
 export function isSessionCurrent(session: SessionScope): boolean {
@@ -26,7 +29,10 @@ class SessionChangedError extends Error {
 }
 
 export function assertSessionCurrent(session: SessionScope): void {
-  if (!isSessionCurrent(session)) throw new SessionChangedError();
+  if (isSessionCurrent(session)) return;
+  // Storage may have changed before this tab receives its storage event.
+  notifySessionChanged();
+  throw new SessionChangedError();
 }
 
 export function notifySessionChanged(): void {
@@ -39,24 +45,34 @@ export function oauthRequestId(): string | null {
   return id !== null && /^[A-Za-z0-9_-]{43}$/.test(id) ? id : null;
 }
 
-export async function requestLoginCode(email: string): Promise<void> {
-  await api('/auth/request-code', { method: 'POST', body: { email } });
+export async function requestLoginCode(session: SessionScope, email: string): Promise<void> {
+  await api('/auth/request-code', { method: 'POST', body: { email }, session });
 }
 
-export async function verifyLoginCode(email: string, code: string): Promise<void> {
-  const session = captureSession();
+export async function verifyLoginCode(
+  session: SessionScope, email: string, code: string, onSignedIn: () => void,
+): Promise<void> {
   const res = await api<VerifyCodeResponse>('/auth/verify-code', {
     method: 'POST', body: { email, code }, session,
   });
   assertSessionCurrent(session);
   localStorage.setItem(SESSION_TOKEN_KEY, res.session_token);
-  localStorage.setItem(USER_KEY, JSON.stringify(res.user));
+  try {
+    localStorage.setItem(USER_KEY, JSON.stringify(res.user));
+  } catch (error) {
+    // A full cache must not leave a usable bearer without its account.
+    if (localStorage.getItem(SESSION_TOKEN_KEY) === res.session_token) localStorage.removeItem(SESSION_TOKEN_KEY);
+    throw error;
+  }
+  onSignedIn();
   notifySessionChanged();
 }
 
-export function clearStoredSession(): void {
-  localStorage.removeItem(SESSION_TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+export function clearStoredSession(session: SessionScope): void {
+  if (isSessionCurrent(session)) {
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  }
   notifySessionChanged();
 }
 
@@ -64,7 +80,7 @@ type Body = Record<string, unknown> | undefined;
 type ApiOpts = {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: Body;
-  session?: SessionScope;
+  session: SessionScope;
 };
 
 export class ApiError extends Error {
@@ -85,22 +101,23 @@ function retryAfter(value: string | null): number | null {
   return Number.isFinite(deadline) ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : null;
 }
 
-export async function api<T>(path: string, opts?: ApiOpts): Promise<T> {
-  const session = opts?.session ?? captureSession();
+export async function api<T>(path: string, opts: ApiOpts): Promise<T> {
+  const { session } = opts;
   assertSessionCurrent(session);
   const headers = new Headers();
   if (session.token !== null) headers.set('Authorization', `Bearer ${session.token}`);
-  const init: RequestInit = { method: opts?.method ?? 'GET', headers };
+  const init: RequestInit = { method: opts.method ?? 'GET', headers };
   if (init.method === 'GET') init.cache = 'no-store';
-  if (opts?.body !== undefined) {
+  if (opts.body !== undefined) {
     headers.set('Content-Type', 'application/json');
     init.body = JSON.stringify(opts.body);
   }
   const res = await fetch(path, init);
-  // An old response must neither erase a new bearer nor populate its UI.
-  assertSessionCurrent(session);
+  // Check at the point of use. For JSON replies that includes the time
+  // spent reading the body. A 401 can trigger navigation immediately.
   if (res.status === 401) {
-    clearStoredSession();
+    assertSessionCurrent(session);
+    clearStoredSession(session);
     const request = oauthRequestId();
     window.location.assign(request === null ? '/' : `/?oauth_request=${request}`);
     throw new ApiError('unauthorized', 401);

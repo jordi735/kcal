@@ -1,12 +1,12 @@
 // One account-owned queue orders mutations across products, entries and groups.
-import { useState } from 'preact/hooks';
+import { useCallback, useState } from 'preact/hooks';
 import type {
   EntryGroup, EntryUpdate, EntryWithMacros, NewEntryBody, NewProductBody, Product, UpdateProductBody,
 } from '../types';
 import { api, type SessionScope } from '../api';
 import { createMutationQueue } from '../mutationQueue';
 import { useFoodCache, type FoodView } from './useFoodCache';
-import { insertEntry, removeEntry } from './entryCache';
+import { changeGroup, groupEntries, insertEntry, removeEntry } from './entryCache';
 
 export function useFoodData(
   session: SessionScope,
@@ -15,16 +15,16 @@ export function useFoodData(
   onRefreshError: () => void,
 ) {
   const [queue] = useState(() => createMutationQueue(session));
-  const { cache, getReadVersion, applyDayChange, applyProductChange } =
+  const { cache, dayLoad, getReadVersion, applyDayChange, applyProductChange } =
     useFoodCache(session, view, refreshVersion, onRefreshError);
 
   const createProduct = (body: NewProductBody) => queue(() =>
     api<Product>('/products', { method: 'POST', body, session }),
   );
 
-  const adoptProduct = (sourceId: number) => queue(() =>
+  const adoptProduct = useCallback((sourceId: number) => queue(() =>
     api<Product>(`/products/adopt/${sourceId}`, { method: 'POST', session }),
-  );
+  ), [queue, session]);
 
   const updateProduct = (id: number, body: UpdateProductBody) => queue(async () => {
     const version = getReadVersion();
@@ -67,18 +67,15 @@ export function useFoodData(
   const createGroup = (body: { name: string; entry_ids: number[] }) => queue(async () => {
     const version = getReadVersion();
     const group = await api<EntryGroup>('/entries/groups', { method: 'POST', body, session });
-    const ids = new Set(body.entry_ids);
-    const membership = { id: group.id, name: group.name };
     await applyDayChange(version, group.local_date, 'metadata',
-      list => list.map(entry => ids.has(entry.id) ? { ...entry, group: membership } : entry));
+      list => groupEntries(list, body.entry_ids, group));
   });
 
   const renameGroup = (id: number, name: string) => queue(async () => {
     const version = getReadVersion();
     const group = await api<EntryGroup>(`/entries/groups/${id}`, { method: 'PATCH', body: { name }, session });
-    const membership = { id: group.id, name: group.name };
     await applyDayChange(version, group.local_date, 'metadata',
-      list => list.map(entry => entry.group?.id === id ? { ...entry, group: membership } : entry));
+      list => changeGroup(list, id, group.name));
   });
 
   const toggleGroupTagged = (id: number, tagged: boolean) => queue(async () => {
@@ -97,12 +94,15 @@ export function useFoodData(
     const version = getReadVersion();
     await api(`/entries/groups/${group.id}`, { method: 'DELETE', session });
     await applyDayChange(version, group.local_date, 'metadata',
-      list => list.map(entry => entry.group?.id === group.id ? { ...entry, group: null } : entry));
+      list => changeGroup(list, group.id, null));
   });
 
-  return {
-    ...cache,
-    createProduct, adoptProduct, updateProduct, deleteProduct,
+  const food = {
+    entriesByDate: cache.entriesByDate, weekTotals: cache.weekTotals, dayLoad,
+    createProduct, updateProduct, deleteProduct,
     add, update, remove, createGroup, renameGroup, toggleGroupTagged, ungroup,
   };
+  return { food, adoptProduct };
 }
+
+export type TrackerFood = ReturnType<typeof useFoodData>['food'];

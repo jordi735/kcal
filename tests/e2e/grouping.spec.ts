@@ -1,7 +1,8 @@
 import { E2E_USER2_STATE } from './test-config';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { tokenFrom } from './auth-helpers';
-import { longPress, signInFresh } from './helpers';
+import { localDate, longPress, signInFresh } from './helpers';
+import { deferred } from './app-refresh-helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -17,17 +18,6 @@ type SeededEntry = {
 const MACROS_A: MacroSeed = { kcal: 100, protein: 10, carbs: 10, fat: 2 };
 const MACROS_B: MacroSeed = { kcal: 200, protein: 20, carbs: 20, fat: 4 };
 const MACROS_C: MacroSeed = { kcal: 50, protein: 5, carbs: 5, fat: 1 };
-
-async function localDate(page: Page, dayOffset = 0): Promise<string> {
-  return page.evaluate((offset) => {
-    const date = new Date();
-    date.setDate(date.getDate() + offset);
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  }, dayOffset);
-}
 
 async function localWeekStart(page: Page): Promise<string> {
   return page.evaluate(() => {
@@ -580,4 +570,45 @@ test('[J-180] editing a grouped child updates the parent aggregate and keeps mem
   await page.reload();
   await expect(groupRow(page, 'Editable batch')).toContainText('400');
   await expect(foodRow(page, a)).toHaveCount(0);
+});
+
+test('[J-599] completing a dismissed group save preserves a newer selection', async ({ page, request }) => {
+  await signInFresh(page, request, 'delayed-group');
+  await seedToday(page, request, [
+    { name: 'Group first', macros: MACROS_A },
+    { name: 'Group second', macros: MACROS_B },
+    { name: 'Keep selected', macros: MACROS_C },
+  ]);
+  await longPress(foodMain(page, 'Group first'));
+  await foodMain(page, 'Group second').tap();
+  await page.getByRole('button', { name: 'Group 2 selected' }).tap();
+  await page.getByLabel('Group name', { exact: true }).fill('Delayed group');
+  const committed = deferred();
+  const release = deferred();
+  await page.route('**/entries/groups', async route => {
+    const response = await route.fetch();
+    committed.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  const selection = page.getByRole('group', { name: 'Selected entries' });
+  try {
+    await page.getByRole('button', { name: 'Group items', exact: true }).tap();
+    await committed.promise;
+    await page.locator('.overlay').dispatchEvent('click');
+    await expect(page.locator('.sheet')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Clear selection' }).tap();
+    await expect(selection).toHaveCount(0);
+    await longPress(foodMain(page, 'Keep selected'));
+    await expect(selection).toContainText('1 selected');
+    release.resolve();
+    await expect(groupRow(page, 'Delayed group')).toBeVisible();
+    // Act on the surviving selection to prove the exiting animation cannot
+    // satisfy the assertion with a stale subtotal.
+    await foodMain(page, 'Keep selected').tap();
+    await expect(selection).toHaveCount(0);
+    await expect(page.locator('.sheet')).toHaveCount(0);
+  } finally {
+    release.resolve();
+  }
 });

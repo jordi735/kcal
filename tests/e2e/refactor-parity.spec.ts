@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { deferred, frame, readCycle } from './app-refresh-helpers';
-import { fillNutField, signInFresh } from './helpers';
+import { browserTimeZone, fillNutField, signInFresh } from './helpers';
 import type { EntryWithMacros, Product } from '../../shared/types';
 import { barcodeFillReturnState } from '../../src/modalState';
 
@@ -63,7 +63,7 @@ test('[J-225] goal revalidation and saves do not repeat day or week reads', asyn
   await readCycle(page, () => signInFresh(page, request, 'parity-goals'));
   const { token } = await account(page);
   const changed = await request.put('/settings', {
-    headers: { Authorization: `Bearer ${token}` }, data: { kcal: 1234, protein: 56, carbs: 78, fat: 90, time_zone: 'UTC' },
+    headers: { Authorization: `Bearer ${token}` }, data: { kcal: 1234, protein: 56, carbs: 78, fat: 90, time_zone: await browserTimeZone(page) },
   });
   expect(changed.ok()).toBe(true);
   const release = deferred();
@@ -176,6 +176,11 @@ test('[J-235] barcode scanner snapshots keep complete nutrition and raw metadata
   }
 
   for (const [label, value] of nutrition) await fillNutField(page, label, value);
+  const release = deferred();
+  await page.route('**/products', async route => {
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
   const submitted = page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/products');
   const created = page.waitForResponse((res) => res.request().method() === 'POST' && new URL(res.url()).pathname === '/products');
   await save.tap();
@@ -184,6 +189,12 @@ test('[J-235] barcode scanner snapshots keep complete nutrition and raw metadata
     unit: 'ml', is_temp: false, high_quality_protein: true,
     per100: { kcal: 123, protein: 4.5, carbs: 6.7, fat: 8.9 },
   });
+  try {
+    await expect(sheet.getByRole('button', { name: 'Scan barcode', exact: true })).toBeDisabled();
+    await expect(fields.name).toBeDisabled();
+    await expect(checkbox).toBeDisabled();
+    await expect(sheet.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled();
+  } finally { release.resolve(); }
   const response = await created;
   expect(response.status()).toBe(201);
   expect(await response.json()).toMatchObject({
@@ -277,6 +288,7 @@ test('[J-232] adding before a day finishes loading preserves the loaded week tot
     await logFood(page, saved.name, '100');
     await expect(page.locator('.food-row')).toHaveCount(1);
     await expect(dot).toHaveCSS('opacity', '0.5');
+    await expect(page.getByText('Consumed', { exact: true })).toHaveCount(0);
     release.resolve();
     await expect(page.locator('.food-row')).toHaveCount(2);
     await expect(page.getByText('1600 kcal', { exact: true })).toBeVisible();

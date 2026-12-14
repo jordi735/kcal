@@ -7,10 +7,14 @@ today, not theoretical concerns.
 The client uses Preact 11, Vite 8, and TypeScript with `strict`,
 `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and
 `verbatimModuleSyntax` enabled in `tsconfig.json`. The server uses Express 5,
-better-sqlite3, and tsx. Postmark sends email, and MCP serves ChatGPT and Codex
-connections. The optional E2E review script uses the Codex CLI on `PATH`.
-Use the Playwright E2E suite. The repo has no unit-test or lint command, so do
-not invent one.
+better-sqlite3, and tsx. Postmark sends email. MCP supports ChatGPT, Claude
+and Codex. The interactive demo runs in memory and shares the tracker UI.
+
+Use the Playwright suite for evidence. Keep parallel file reviews read-only.
+The coordinator runs any Playwright checks serially since each run resets
+the shared database and uses the same server port. Leave the separate
+`scripts/review-e2e.sh` editing loop alone. The repo has no unit-test or lint
+command.
 
 ================================================================================
 PRAGMATISM GATE — APPLIES TO EVERY FINDING IN BOTH PHASES
@@ -186,7 +190,7 @@ any remaining production or configuration files.
 | D1 | server-core | Direct server modules, templates and migrations |
 | D2 | server-adapters | Routes, middleware and MCP modules |
 | D3 | shared | All shared modules |
-| D4 | client-core | Direct src modules and global styles |
+| D4 | client-core | Direct src modules including tracker services, all of src/demo and global styles |
 | D5 | client-screens | Screens and their styles |
 | D6 | client-components | Components and their styles |
 | D7 | client-modals | Modals and their styles |

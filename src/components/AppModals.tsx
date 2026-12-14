@@ -1,87 +1,95 @@
-import type { EntryWithMacros, Goals, GoalHistoryItem, Product } from '../types';
-import { sumMacros } from '../macros';
-import { productToDraft, type ModalState } from '../modalState';
-import { Settings, type SettingsAccount } from '../screens/Settings';
+import type { EntryWithMacros, Product } from '../types';
+import { ApiError } from '../api';
+import { useTrackerServices } from '../trackerServices';
+import type { TrackerFood } from '../hooks/useFoodData';
+import type { useModalNavigation } from '../hooks/useModalNavigation';
+import { barcodeFillReturnState, isSheetModal, productToDraft, returnToAmountPicker } from '../modalState';
+import type { DayGoals, GoalSettings } from '../goals';
+import { Settings } from '../screens/Settings';
 import { AddPicker } from '../modals/AddPicker';
 import { BarcodeScanner } from '../modals/BarcodeScanner';
-import { NewProductForm, type ProductDraft } from '../modals/NewProductForm';
-import { AmountPicker, type AmountSelection, type EntryEditorDraft } from '../modals/AmountPicker';
+import { NewProductForm } from '../modals/NewProductForm';
+import { AmountPicker, type AmountSelection } from '../modals/AmountPicker';
 import { EntryGroupForm } from '../modals/EntryGroupForm';
 import { WeightTracker } from '../modals/WeightTracker';
 import { SheetCloseRegisterProvider } from './Sheet';
-
-type AppModalHandlers = {
-  closeModal: () => void;
-  onAddEntry: () => void;
-  onPick: (product: Product) => Promise<void>;
-  onCreateNew: (name: string) => void;
-  onAddTemp: (name: string) => void;
-  onScanBarcode: () => void;
-  onProductSave: (draft: ProductDraft) => Promise<void>;
-  onScanBarcodeFromForm: (draft: Partial<ProductDraft>) => void;
-  onAmountDelete: () => void;
-  onAmountConfirm: (selection: AmountSelection) => void;
-  onEditProduct: (product: Product, draft: EntryEditorDraft) => void;
-  onProductEditSave: (draft: ProductDraft) => Promise<void>;
-  onProductDelete: () => Promise<void>;
-  onEditProductClose: () => void;
-  onSaveGoals: (goals: Goals) => Promise<void>;
-  onCreateEntryGroup: (name: string) => Promise<void>;
-  onRenameEntryGroup: (name: string) => Promise<void>;
-  onUngroupEntries: () => Promise<void>;
-  onBarcodeDetect: (code: string) => Promise<void>;
-  onScannerCloseStart: () => void;
-  onBarcodeFillDetect: (code: string) => void;
-  onBarcodeFillClose: () => void;
-};
+import { SheetOverlay } from './SheetOverlay';
 
 type AppModalsProps = {
-  modal: ModalState;
-  currentGoals: Goals;
-  settingsReady: boolean;
-  settingsLoadError: boolean;
-  onRetrySettings: () => void;
-  dayGoals: Goals | null | undefined;
-  goalHistory: GoalHistoryItem[] | undefined;
-  entriesForSelected: EntryWithMacros[];
+  navigation: ReturnType<typeof useModalNavigation>;
+  food: TrackerFood;
+  settings: GoalSettings;
+  dayGoals: DayGoals;
+  entries: EntryWithMacros[];
   addedProductIds: ReadonlySet<number>;
   refreshVersion: number;
   onRefreshError: () => void;
-  account: SettingsAccount | null;
-  registerSheetClose: (close: (() => void) | null) => void;
-  notifySheetExit: () => void;
-  handlers: AppModalHandlers;
+  onAmountConfirm: (entry: EntryWithMacros | undefined, selection: AmountSelection) => void;
+  onDeleteEntry: (entry: EntryWithMacros) => void;
 };
 
-// Keep each modal kind in its own sibling slot, including variants sharing a
-// component type. Moving between variants must mount a fresh local form state.
+// Keep each modal kind in its own sibling slot. Even variants sharing a
+// component type must mount fresh form state when the user switches editors.
 export function AppModals({
-  modal,
-  currentGoals,
-  settingsReady,
-  settingsLoadError,
-  onRetrySettings,
-  dayGoals,
-  goalHistory,
-  entriesForSelected,
-  addedProductIds,
-  refreshVersion,
-  onRefreshError,
-  account,
-  registerSheetClose,
-  notifySheetExit,
-  handlers,
+  navigation, food, settings, dayGoals, entries, addedProductIds,
+  refreshVersion, onRefreshError, onAmountConfirm, onDeleteEntry,
 }: AppModalsProps) {
+  const { account } = useTrackerServices();
+  const { modal, setModal, runModalAction } = navigation;
+  const closeModal = () => setModal({ kind: 'none' });
+  const openPicker = () => setModal({ kind: 'add-picker' });
+
+  function pickProduct(product: Product) {
+    if (product.is_mine !== false) {
+      setModal({ kind: 'amount-picker', product, entry: undefined });
+    } else if (account) {
+      // Global results need a caller-owned copy before they can be logged.
+      void runModalAction(async () => {
+        const owned = await account.adoptProduct(product.id);
+        return { kind: 'amount-picker', product: owned, entry: undefined };
+      }, "Couldn't add product");
+    }
+  }
+
+  function newProduct(query: string, temporary: boolean) {
+    const name = query.trim();
+    const initial = name ? { name } : undefined;
+    setModal({ kind: 'new-product', initial: temporary ? { ...initial, is_temp: true } : initial });
+  }
+
+  function lookupBarcode(code: string) {
+    if (!account) return;
+    void runModalAction(async () => {
+      try {
+        const result = await account.lookupBarcode(code);
+        return result.kind === 'own'
+          ? { kind: 'amount-picker', product: result.product, entry: undefined }
+          : { kind: 'new-product', initial: result.template };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          return { kind: 'new-product', initial: { barcode: code } };
+        }
+        throw error;
+      }
+    }, "Couldn't look up barcode", { kind: 'add-picker' });
+  }
+
   return (
     <>
-      <SheetCloseRegisterProvider register={registerSheetClose} notifyExit={notifySheetExit}>
+      <SheetOverlay
+        visible={isSheetModal(modal.kind)}
+        exiting={navigation.sheetExiting}
+        onClick={navigation.requestSheetClose}
+      />
+
+      <SheetCloseRegisterProvider register={navigation.registerSheetClose} notifyExit={navigation.notifySheetExit}>
         {modal.kind === 'add-picker' && (
           <AddPicker
-            onPick={handlers.onPick}
-            onCreateNew={handlers.onCreateNew}
-            onAddTemp={handlers.onAddTemp}
-            onScanBarcode={handlers.onScanBarcode}
-            onClose={handlers.closeModal}
+            onPick={pickProduct}
+            onCreateNew={name => newProduct(name, false)}
+            onAddTemp={name => newProduct(name, true)}
+            onScanBarcode={() => setModal({ kind: 'barcode-scanner' })}
+            onClose={closeModal}
             addedProductIds={addedProductIds}
             refreshVersion={refreshVersion}
             onRefreshError={onRefreshError}
@@ -90,36 +98,38 @@ export function AppModals({
 
         {modal.kind === 'new-product' && (
           <NewProductForm
-            {...(modal.initial !== undefined ? { initial: modal.initial } : {})}
-            onSave={handlers.onProductSave}
-            onClose={handlers.onAddEntry}
-            onDismiss={handlers.closeModal}
-            onScanBarcode={handlers.onScanBarcodeFromForm}
+            initial={modal.initial}
+            onSave={draft => runModalAction(async () => {
+              const product = await food.createProduct(draft);
+              return { kind: 'amount-picker', product, entry: undefined };
+            }, "Couldn't save product")}
+            onClose={openPicker}
+            onDismiss={closeModal}
+            onScanBarcode={draftSoFar => setModal({ kind: 'barcode-scanner-fill', returnTo: 'new', draftSoFar })}
           />
         )}
 
         {modal.kind === 'amount-picker' && (
           <AmountPicker
-            product={entriesForSelected.find((entry) => entry.product.id === modal.product.id)?.product ?? modal.product}
-            goals={dayGoals}
-            existingTotals={sumMacros(
-              modal.entry !== undefined
-                ? entriesForSelected.filter((e) => e.id !== modal.entry?.id)
-                : entriesForSelected,
-            )}
-            {...(modal.entry !== undefined
-              ? {
-                  initialAmount: modal.entry.amount,
-                  initialUnit: modal.entry.product.unit,
-                  initialTime: modal.entry.local_time,
-                  mode: 'edit' as const,
-                  onDelete: handlers.onAmountDelete,
-                }
-              : { mode: 'add' as const })}
-            {...(modal.entryDraft !== undefined ? { initialDraft: modal.entryDraft } : {})}
-            onConfirm={handlers.onAmountConfirm}
-            onClose={handlers.closeModal}
-            onEditProduct={handlers.onEditProduct}
+            product={entries.find(entry => entry.product.id === modal.product.id)?.product ?? modal.product}
+            dayGoals={dayGoals}
+            otherMacros={food.dayLoad.status === 'ready'
+              ? entries.filter(e => e.id !== modal.entry?.id).map(e => e.macros)
+              : null}
+            entry={modal.entry}
+            initialDraft={modal.entryDraft}
+            onConfirm={selection => {
+              onAmountConfirm(modal.entry, selection);
+              closeModal();
+            }}
+            onDelete={entry => {
+              onDeleteEntry(entry);
+              closeModal();
+            }}
+            onClose={closeModal}
+            onEditProduct={(product, entryDraft) => setModal({
+              kind: 'edit-product', product, entry: modal.entry, entryDraft,
+            })}
             refreshVersion={refreshVersion}
             onRefreshError={onRefreshError}
           />
@@ -129,41 +139,45 @@ export function AppModals({
           <NewProductForm
             initial={modal.initialOverride ?? productToDraft(modal.product)}
             mode="edit"
-            onSave={handlers.onProductEditSave}
-            onDelete={handlers.onProductDelete}
-            onClose={handlers.onEditProductClose}
-            onDismiss={handlers.closeModal}
-            onScanBarcode={handlers.onScanBarcodeFromForm}
+            onSave={draft => runModalAction(async () => {
+              const { is_temp: _unused, high_quality_protein, ...fields } = draft;
+              const body = high_quality_protein === modal.product.high_quality_protein
+                ? fields
+                : { ...fields, high_quality_protein };
+              const saved = await food.updateProduct(modal.product.id, body);
+              return modal.entry === undefined ? { kind: 'none' } : returnToAmountPicker(modal, saved);
+            }, "Couldn't save product")}
+            onDelete={() => runModalAction(async () => {
+              await food.deleteProduct(modal.product.id);
+              return { kind: 'none' };
+            }, "Couldn't delete product")}
+            onClose={() => setModal(returnToAmountPicker(modal))}
+            onDismiss={closeModal}
+            onScanBarcode={draftSoFar => setModal({
+              kind: 'barcode-scanner-fill', returnTo: 'edit', draftSoFar,
+              editProduct: modal.product, editEntry: modal.entry,
+              ...(modal.entryDraft !== undefined ? { entryDraft: modal.entryDraft } : {}),
+            })}
           />
         )}
 
         {modal.kind === 'settings' && (
-          <Settings
-            initialGuide={modal.initialGuide ?? false}
-            goals={currentGoals}
-            ready={settingsReady}
-            loadError={settingsLoadError}
-            onRetry={onRetrySettings}
-            goalHistory={goalHistory}
-            onSave={handlers.onSaveGoals}
-            onClose={handlers.closeModal}
-            account={account}
-          />
+          <Settings {...settings} initialGuide={modal.initialGuide ?? false} onClose={closeModal} />
         )}
 
         {modal.kind === 'weights' && (
-          <WeightTracker
-            onClose={handlers.closeModal}
-            refreshVersion={refreshVersion}
-            onRefreshError={onRefreshError}
-          />
+          <WeightTracker onClose={closeModal} refreshVersion={refreshVersion} onRefreshError={onRefreshError} />
         )}
 
         {modal.kind === 'entry-group-create' && (
           <EntryGroupForm
             mode="create"
-            onSave={handlers.onCreateEntryGroup}
-            onClose={handlers.closeModal}
+            onSave={name => runModalAction(async () => {
+              await food.createGroup({ name, entry_ids: modal.entryIds });
+              modal.onCreated();
+              return { kind: 'none' };
+            }, "Couldn't create group")}
+            onClose={closeModal}
           />
         )}
 
@@ -171,26 +185,32 @@ export function AppModals({
           <EntryGroupForm
             mode="edit"
             initialName={modal.group.name}
-            onSave={handlers.onRenameEntryGroup}
-            onUngroup={handlers.onUngroupEntries}
-            onClose={handlers.closeModal}
+            onSave={name => runModalAction(async () => {
+              await food.renameGroup(modal.group.id, name);
+              return { kind: 'none' };
+            }, "Couldn't rename group")}
+            onUngroup={() => runModalAction(async () => {
+              await food.ungroup(modal.group);
+              return { kind: 'none' };
+            }, "Couldn't ungroup entries")}
+            onClose={closeModal}
           />
         )}
       </SheetCloseRegisterProvider>
 
       {modal.kind === 'barcode-scanner' && (
         <BarcodeScanner
-          onDetect={handlers.onBarcodeDetect}
-          onCloseStart={handlers.onScannerCloseStart}
-          onClose={handlers.onAddEntry}
+          onDetect={lookupBarcode}
+          onCloseStart={navigation.onScannerCloseStart}
+          onClose={openPicker}
         />
       )}
 
       {modal.kind === 'barcode-scanner-fill' && (
         <BarcodeScanner
-          onDetect={handlers.onBarcodeFillDetect}
-          onCloseStart={handlers.onScannerCloseStart}
-          onClose={handlers.onBarcodeFillClose}
+          onDetect={code => setModal(barcodeFillReturnState(modal, code))}
+          onCloseStart={navigation.onScannerCloseStart}
+          onClose={() => setModal(barcodeFillReturnState(modal))}
         />
       )}
     </>

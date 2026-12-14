@@ -124,10 +124,14 @@ test('[J-423] failed foreground search preserves matching cached results and sco
   await expect(sheet.getByText("Couldn't search foods.", { exact: true })).toBeVisible();
   await expect(sheet.getByRole('button').filter({ hasText: food.name })).toBeVisible();
   await expect(sheet.getByPlaceholder('Search products...')).toHaveValue('oats');
+  const reads = state.searchReads.length;
   state.searchFails = false;
+  state.searchResults = [{ ...food, name: 'Refreshed oats' }];
   await sheet.getByRole('button', { name: 'Retry', exact: true }).tap();
+  await expect(sheet.getByRole('button').filter({ hasText: 'Refreshed oats' })).toBeVisible();
+  await expect(sheet.getByRole('button').filter({ hasText: food.name })).toHaveCount(0);
   await expect(sheet.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
-  expect(state.searchReads.at(-1)).toBe('?q=oats&global=1');
+  expect(state.searchReads.slice(reads)).toEqual(['?q=oats&global=1']);
 });
 
 async function openAmount(page: Page) {

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { background, deferred, foreground, frame } from './app-refresh-helpers';
 import { requestSignInCode, submitSignInCode } from './auth-helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -198,11 +199,19 @@ test('[J-565] switching chats mid-transition continues from the visible card hei
 });
 
 test('[J-560] reduced motion keeps the demo paused until Watch app demo brings the whole recording into view', async ({ page }) => {
+  await page.clock.install();
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  const clips: string[] = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'media') clips.push(request.url());
+  });
   await page.goto('/');
   const video = page.locator('video');
   await video.scrollIntoViewIfNeeded();
+  await expect(video).toBeInViewport({ ratio: .5 });
+  await page.clock.runFor(250);
   await expect(video).toHaveJSProperty('paused', true);
+  expect(clips).toEqual([]);
   await page.getByRole('button', { name: 'Watch app demo' }).tap();
   await expect(video).toBeInViewport({ ratio: .99 });
   await expect(video).toHaveJSProperty('paused', false);
@@ -269,4 +278,103 @@ test('[J-561] visitors can watch the same foods selected for a subtotal and grou
   await page.getByRole('button', { name: 'Play demo' }).tap();
   await expect(video).toHaveJSProperty('videoWidth', 720);
   await expect(page.getByRole('button', { name: 'Pause demo' })).toBeVisible();
+});
+
+test('[J-604] backgrounding pauses the recording, and only automatic playback resumes', async ({ page }) => {
+  await page.clock.install();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const video = page.locator('video');
+  await video.scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Pause demo' })).toBeVisible();
+  await background(page);
+  await page.clock.runFor(250);
+  expect(await video.evaluate((clip: HTMLVideoElement) => clip.paused)).toBe(true);
+  await foreground(page);
+  const pause = page.getByRole('button', { name: 'Pause demo' });
+  await expect(pause).toBeVisible();
+  await pause.tap();
+  await expect(video).toHaveJSProperty('paused', true);
+  await background(page);
+  await foreground(page);
+  await page.clock.runFor(250);
+  await expect(video).toHaveJSProperty('paused', true);
+  await expect(page.getByRole('button', { name: 'Play demo' })).toBeVisible();
+});
+
+test('[J-605] an off-screen recording downloads neither its poster nor its video until visited', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const requests: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes('/log-food-')) requests.push(path);
+  });
+  await page.goto('/');
+  const video = page.locator('video');
+  await expect(video).not.toBeInViewport();
+  await frame(page);
+  expect(requests).toEqual([]);
+  await video.scrollIntoViewIfNeeded();
+  await expect(video).toBeInViewport({ ratio: .5 });
+  await expect.poll(() => requests).toEqual([expect.stringMatching(/\.webp$/)]);
+});
+
+test('[J-605] a failed clip offers a direct link and another recording can still play', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/log-food-*.mp4', route => route.abort());
+  await page.goto('/');
+  const video = page.locator('video');
+  const source = await video.evaluate((clip: HTMLVideoElement) => clip.src);
+  await page.getByRole('button', { name: 'Watch app demo' }).tap();
+  const fallback = page.getByRole('link', { name: 'Open demo video' });
+  await expect(fallback).toHaveJSProperty('href', source);
+  await page.getByRole('button', { name: 'Combined macros' }).tap();
+  await expect(fallback).toHaveCount(0);
+  await page.getByRole('button', { name: 'Play demo', exact: true }).tap();
+  await expect(page.getByRole('button', { name: 'Pause demo' })).toBeVisible();
+  await expect(video).toHaveJSProperty('videoWidth', 720);
+});
+
+test('[J-606] opening the guide does not steal focus from a later sign-in action', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const guide = page.getByRole('button', { name: 'How to connect KCAL' });
+  await guide.evaluate(async (button: HTMLButtonElement) => {
+    button.click();
+    // Start the next interaction after the guide mounts but before the next paint.
+    await Promise.resolve();
+    const signIn = [...document.querySelectorAll('button')].find(item => item.textContent?.trim() === 'Sign in');
+    if (!signIn) throw new Error('Missing Sign in action');
+    signIn.click();
+  });
+  await frame(page);
+  const email = page.getByRole('textbox', { name: 'Email', exact: true });
+  await expect(email).toBeFocused();
+  await expect(email).toBeInViewport();
+});
+
+test('[J-613] a stalled font stylesheet cannot block sign-in or the interactive demo', async ({ page }) => {
+  const fonts = deferred();
+  let requests = 0;
+  await page.route('https://fonts.googleapis.com/**', async route => {
+    requests++;
+    await fonts.promise;
+    await route.abort();
+  });
+  try {
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect.poll(() => requests).toBe(1);
+    const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+    await expect(signIn).toBeVisible();
+    await signIn.tap();
+    await expect(page.getByLabel('Email', { exact: true })).toBeFocused();
+    await page.getByRole('button', { name: 'Try demo' }).tap();
+    await expect(page.getByRole('heading', { name: 'KCAL demo' })).toBeVisible();
+  } finally {
+    fonts.resolve();
+  }
+  await page.waitForLoadState('load');
+  await page.getByRole('button', { name: 'Exit demo' }).tap();
+  await expect(page.getByRole('button', { name: 'Try demo' })).toBeFocused();
+  expect(requests).toBe(1);
 });

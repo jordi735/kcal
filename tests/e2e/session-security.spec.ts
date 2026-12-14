@@ -62,7 +62,7 @@ function runSessionCase<Case extends SessionFixtureCase>(scenario: Case, path: s
     PATH: process.env.PATH ?? '', TEST_MODE: 'false', LOG_LEVEL: 'error',
     SESSION_SECURITY_CASE: scenario, SESSION_SECURITY_NOW: String(NOW),
     SESSION_SECURITY_TOKENS: JSON.stringify(tokens),
-  }, { inheritEnv: false, timeoutMs: 15_000 });
+  }, { timeoutMs: 15_000 });
   expect(child.status, child.stderr).toBe(0);
   return JSON.parse(child.stdout) as Extract<SessionFixtureResult, { scenario: Case }>;
 }

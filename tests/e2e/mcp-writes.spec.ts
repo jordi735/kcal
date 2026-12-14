@@ -7,7 +7,7 @@ import type {
   McpEntriesCreateResult, McpEntryWriteResult as EntryResult, McpEntryDeleteResult as DeleteEntryResult,
   McpProductWriteResult as ProductResult, McpProductDeleteResult as DeleteProductResult,
 } from '../../shared/types';
-import { fillNutField } from './helpers';
+import { browserTimeZone, fillNutField } from './helpers';
 import { connectMcp } from './oauth-helpers';
 import { call, createMcpTest, freshUser, mcpEntry, reject, rest, storedRecords } from './mcp-helpers';
 
@@ -226,7 +226,7 @@ test('[J-208] MCP writes reject foreign and missing products and entries without
       product_id: foreign.id, amount: 100, local_date: ownEntry.local_date, local_time: '12:30',
     });
     await rest(request, other.token, 'post', '/settings/goal-history/initialize', {
-      time_zone: await otherPage.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+      time_zone: await browserTimeZone(otherPage),
     });
     await otherPage.close();
     await page.close();

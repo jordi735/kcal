@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { observeDemo } from './demoVisibility';
 import { ArrowLeftIcon, ArrowRightIcon, CheckCircleIcon, PauseIcon, PlayIcon, PlusIcon } from './Icon';
 import styles from './ConnectionDemo.module.css';
 
@@ -69,23 +70,21 @@ export function ConnectionDemo({ provider, serverUrl }: Props) {
   const action = last ? 'Replay' : playing ? 'Pause' : 'Play';
 
   useEffect(() => {
+    const panel = figure.current;
+    if (!panel) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const stopMotion = () => { if (reduced.matches) setPlaying(false); };
-    const observer = new IntersectionObserver(entries => {
-      setVisible((entries.at(-1)?.intersectionRatio ?? 0) >= .5);
-    }, { threshold: .5 });
-    if (figure.current) {
-      observer.observe(figure.current);
-      figure.current.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
-    }
+    const stopObserving = observeDemo(panel, view => setVisible(view === 'visible'));
+    panel.scrollIntoView({ block: 'center', behavior: reduced.matches ? 'instant' : 'smooth' });
     reduced.addEventListener('change', stopMotion);
     return () => {
-      observer.disconnect();
+      stopObserving();
       reduced.removeEventListener('change', stopMotion);
     };
   }, []);
 
-  useEffect(() => {
+  // A pause just before the deadline must cancel the timer before paint.
+  useLayoutEffect(() => {
     if (!playing || !visible || last) return;
     const timer = window.setTimeout(() => setStep(step + 1), 4000);
     return () => window.clearTimeout(timer);

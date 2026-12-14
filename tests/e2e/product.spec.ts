@@ -1,25 +1,43 @@
 import { E2E_USER_STATE } from './test-config';
 import { expect, test } from '@playwright/test';
 import { tokenFrom } from './auth-helpers';
-import { fillNutField } from './helpers';
+import { fillNutField, settledSheetTop } from './helpers';
 
 // Product CREATION specifics not owned by another spec. The retroactive-edit
 // invariant lives in edit.spec.ts (J-013); kcal>2000 + XSS in validation.spec.ts
 // (J-011/J-012); the two-tap delete + cascade in delete.spec.ts (J-058..J-065);
 // the disabled-until-filled gating in entry.spec.ts (J-086). What's left for
-// this spec: unit toggle (g/ml), brand round-trip, per-macro range guards
+// this spec: form scrolling, unit toggle (g/ml), brand round-trip, per-macro range guards
 // across the four fields, and the full isNewProductBody body-shape contract.
+
+test('[J-614] the product form scrolls between Cancel and Save at a short viewport height', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 400 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
+  await page.locator('.sheet').getByRole('button', { name: 'Add New', exact: true }).tap();
+  const form = page.getByRole('dialog', { name: 'New product' });
+  const scan = form.getByRole('button', { name: 'Scan barcode' });
+  await expect(scan).toBeVisible();
+  await settledSheetTop(page);
+  const quality = form.getByRole('checkbox', { name: 'High-quality protein' });
+  for (const control of [scan, quality]) {
+    await control.focus();
+    await expect(control).toBeInViewport({ ratio: .99 });
+    expect(await control.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    })).toBe(true);
+    await expect(form.getByRole('button', { name: 'Save & Continue' })).toBeInViewport({ ratio: .99 });
+    await expect(form.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: .99 });
+  }
+  await quality.tap();
+  await expect(quality).toBeChecked();
+});
 
 test('[J-109] unit toggle to ml flips "Per 100ml" label and persists unit:"ml"', async ({
   page,
   request,
 }) => {
-  // NewProductForm.tsx renders the macro card label as `Per 100${unit}`,
-  // and NewProductForm.tsx maps the toggle buttons to setUnit('g'|'ml').
-  // Mutation that hard-codes the POST body unit (App.tsx onProductSave) would let
-  // the form *display* "Per 100ml" but persist 'g'; the GET round-trip at the
-  // bottom catches that. Mutation that swaps the JSX template literal to
-  // `Per 100g` (a hardcode) is caught by the toggle assertions above.
   const name = `E2E Unit ML ${Date.now()}`;
   await page.goto('/');
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
@@ -59,14 +77,8 @@ test('[J-109] unit toggle to ml flips "Per 100ml" label and persists unit:"ml"',
   await expect(row).toContainText('100ml');
   await expect(row.getByText('100g')).toHaveCount(0);
 
-  // Server round-trip: GET /products/all goes through rowToProduct
-  // (server/reads.ts) which projects unit verbatim. This is the load-bearing
-  // assertion — the FoodRow string above could be satisfied by a UI bug
-  // that displayed unit from the form's local state without persisting it.
-  // Comparison is case-insensitive because normalizeProductName
-  // (shared/normalize.ts) sentence-cases the stored name (`E2E ...` →
-  // `E2e ...`); identity here is established by the unique Date.now() suffix,
-  // not by case.
+  // The form can display ml even if the request saved grams. Check the
+  // library independently, allowing for the stored name's sentence case.
   const token = tokenFrom(E2E_USER_STATE);
   const res = await request.get('/products/all', {
     headers: { Authorization: `Bearer ${token}` },
@@ -74,8 +86,7 @@ test('[J-109] unit toggle to ml flips "Per 100ml" label and persists unit:"ml"',
   expect(res.ok()).toBeTruthy();
   const products = (await res.json()) as Array<{ name: string; unit: 'g' | 'ml' }>;
   const saved = products.find((p) => p.name.toLowerCase() === name.toLowerCase());
-  expect(saved, 'newly created ml product missing from /products/all').toBeDefined();
-  expect(saved!.unit).toBe('ml');
+  expect(saved).toMatchObject({ unit: 'ml' });
 });
 
 test('[J-110] brand persists through create and renders in row + AddPicker', async ({

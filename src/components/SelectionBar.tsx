@@ -1,14 +1,6 @@
-// Appears above the daily MacroSummary dock when rows are selected.
-// Shows combined macros for the selection and exposes clear + delete.
-//
-// Self-manages its own exit animation: the parent toggles `visible`, and when
-// visible flips to false the bar stays mounted for FADE_EXIT_MS while the
-// slideDown keyframe runs. During exit the last non-empty selection is shown
-// from a ref so the counts don't flash to zero as they animate out.
-
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EntryWithMacros } from '../types';
-import { sumMacros } from '../macros';
+import { sumEntryMacros } from '../macros';
 import { FADE_EXIT_MS } from '../hooks/useFadeClose';
 import { MacroBreakdown } from './MacroBreakdown';
 import { CheckCircleIcon, GroupIcon, TrashIcon, XMarkIcon } from './Icon';
@@ -33,45 +25,36 @@ export function SelectionBar({
   canGroup,
   onGroup,
 }: SelectionBarProps) {
-  const [render, setRender] = useState(visible);
-  const [exiting, setExiting] = useState(false);
-  const lastSelectedRef = useRef(selected);
-  const lastCanGroupRef = useRef(canGroup);
-  if (visible) {
-    lastSelectedRef.current = selected;
-    lastCanGroupRef.current = canGroup;
-  }
-
-  // Entry: a CSS @keyframes animation on .bar fires on mount — the element
-  // remounts whenever `render` flips back to true, so the animation runs
-  // each time the bar appears. Exit: add `exiting` to trigger a transform
-  // transition, stay mounted for FADE_EXIT_MS while the slide out plays.
+  // Keep the last selection visible during the exit transition, but make
+  // its buttons inert as soon as the real selection goes away.
+  const [mounted, setMounted] = useState(visible);
+  const last = useRef({ selected, canGroup });
+  if (visible) last.current = { selected, canGroup };
   useEffect(() => {
     if (visible) {
-      setRender(true);
-      setExiting(false);
+      setMounted(true);
       return;
     }
-    if (!render) return;
-    setExiting(true);
-    const t = window.setTimeout(() => {
-      setRender(false);
-      setExiting(false);
-    }, FADE_EXIT_MS);
+    if (!mounted) return;
+    const t = window.setTimeout(() => setMounted(false), FADE_EXIT_MS);
     return () => window.clearTimeout(t);
-  }, [visible, render]);
+  }, [visible, mounted]);
 
-  const shown = visible ? selected : lastSelectedRef.current;
-  const shownCanGroup = visible ? canGroup : lastCanGroupRef.current;
-  const totals = useMemo(() => sumMacros(shown), [shown]);
+  const { selected: shown, canGroup: shownCanGroup } = last.current;
+  const totals = useMemo(() => sumEntryMacros(shown), [shown]);
 
-  if (!render) return null;
+  if (!visible && !mounted) return null;
 
   const n = shown.length;
   const allTagged = n > 0 && shown.every((e) => e.tagged);
 
   return (
-    <div role="group" aria-label="Selected entries" className={`${styles.bar}${exiting ? ` ${styles.exiting}` : ''}`}>
+    <div
+      role="group"
+      aria-label="Selected entries"
+      inert={!visible}
+      className={`${styles.bar}${visible ? '' : ` ${styles.exiting}`}`}
+    >
       <div className={styles.count}>
         <span className={`mono tiny caps ${styles.countLabel}`}>{n} selected</span>
         <div className={styles.totals}>

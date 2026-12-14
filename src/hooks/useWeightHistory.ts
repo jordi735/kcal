@@ -16,8 +16,7 @@ export function useWeightHistory(
   const [entries, setEntries] = useState<WeightEntry[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [retryVersion, setRetryVersion] = useState(0);
-  const { openWeights } = useTrackerServices();
-  const [weights] = useState(openWeights);
+  const { weights } = useTrackerServices();
   const mounted = useRef(true);
   const refreshError = useRef(onRefreshError);
   refreshError.current = onRefreshError;

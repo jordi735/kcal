@@ -1,16 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { signInFresh } from './helpers';
+import { browserTimeZone, signInFresh } from './helpers';
 
-// useGoalRevalidation: the cached `kcal_user` blob in localStorage is a
-// hot-start optimisation; goals must be re-fetched from GET /settings on every
-// app open so updates from another device aren't masked by the local cache.
-//
-// This spec exercises the cross-device path without spinning up a second
-// browser context: PUT /settings via the REST API simulates "the other device
-// just saved", then `page.reload()` represents this device opening the app.
-//
-// Per AGENTS.md, fresh users sign in via the helper to avoid contaminating
-// the shared `e2e@test.local` storageState that settings.spec.ts depends on.
+// Only the server changes before reload. The cached user should follow
+// the authoritative snapshot when this browser reopens the app.
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test('[J-167] goals updated on another device appear after page reload (boot revalidation)', async ({
@@ -27,15 +19,10 @@ test('[J-167] goals updated on another device appear after page reload (boot rev
   // the kcal target as "/ {goals.kcal}", so anchor on that exact pattern.
   await expect(page.getByText(/^\/ 2400$/)).toBeVisible();
 
-  // Simulate "another device" pushing new goals to the server. Crucially we do
-  // NOT touch this page's localStorage — only the server moves to the new
-  // values. Pre-fix: the dashboard would stay on / 2400 forever (until a
-  // logout/login). Post-fix: the boot useEffect fires GET /settings on the
-  // next reload and reconciles.
   const fresh = { kcal: 1234, protein: 56, carbs: 78, fat: 90 };
   const putRes = await request.put('/settings', {
     headers: { Authorization: `Bearer ${token}` },
-    data: { ...fresh, time_zone: 'UTC' },
+    data: { ...fresh, time_zone: await browserTimeZone(page) },
   });
   expect(putRes.ok(), await putRes.text()).toBeTruthy();
 
@@ -47,9 +34,6 @@ test('[J-167] goals updated on another device appear after page reload (boot rev
   );
   expect(cachedBefore.goal_kcal).toBe(2400);
 
-  // Reload — this triggers the `useEffect(..., [user?.id])` boot revalidation
-  // path under test. The app retains cached user goals (still 2400), then
-  // the GET resolves and setGoals(fresh) swaps in the server values.
   await page.reload();
 
   // The kcal target re-renders with the fresh server value. `toBeVisible` polls,

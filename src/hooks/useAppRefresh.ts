@@ -18,6 +18,7 @@ export function useAppRefresh(
 
     const cancel = () => {
       if (timer !== null) window.clearTimeout(timer);
+      window.clearTimeout(midnight);
       timer = null;
     };
     const schedule = () => {
@@ -25,9 +26,20 @@ export function useAppRefresh(
       timer = window.setTimeout(() => {
         timer = null;
         if (document.visibilityState === 'visible') {
+          scheduleMidnight();
           setRefreshVersion((version) => version + 1);
         }
       }, RESUME_DELAY_MS);
+    };
+    // Recompute the local boundary after each refresh. A day can be 23 or
+    // 25 hours, and resuming in a different timezone can change it entirely.
+    let midnight: number;
+    const scheduleMidnight = () => {
+      window.clearTimeout(midnight);
+      const now = new Date();
+      const next = new Date(now);
+      next.setHours(24, 0, 0, 0);
+      midnight = window.setTimeout(schedule, next.getTime() - now.getTime());
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
@@ -54,6 +66,7 @@ export function useAppRefresh(
       cancel();
     };
 
+    if (document.visibilityState === 'visible') scheduleMidnight();
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);

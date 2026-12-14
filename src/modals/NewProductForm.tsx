@@ -16,14 +16,14 @@ import styles from './NewProductForm.module.css';
 export type ProductDraft = NewProductBody & { high_quality_protein: boolean };
 
 type NewProductFormProps = {
-  initial?: Partial<ProductDraft>;
+  initial: Partial<ProductDraft> | undefined;
   mode?: 'create' | 'edit';
   onSave: (draft: ProductDraft) => void | Promise<void>;
   // Only meaningful in edit mode. Two-tap inline-confirm UX; tapping the
   // first time arms the button, second tap invokes.
   onDelete?: () => void | Promise<void>;
   onClose: () => void;
-  onDismiss?: () => void;
+  onDismiss: () => void;
   onScanBarcode: (draftSoFar: Partial<ProductDraft>) => void;
 };
 
@@ -81,16 +81,11 @@ function completeNutrition({ kcal, protein, carbs, fat }: NutritionDraft): Macro
 
 export function NewProductForm(props: NewProductFormProps) {
   const guide = useSheetSubview();
-  // Forward `onDismiss` only when the parent provided it — Sheet's prop is
-  // optional and exactOptionalPropertyTypes forbids passing `undefined`
-  // explicitly. Spread keeps the spread shape narrow.
-  const dismissProp =
-    props.onDismiss !== undefined ? { onDismiss: props.onDismiss } : {};
   return (
     <Sheet
       label={props.mode === 'edit' ? 'Edit product' : props.initial?.is_temp ? 'Add temporary item' : 'New product'}
       onClose={props.onClose}
-      {...dismissProp}
+      onDismiss={props.onDismiss}
       style={cssVars({ '--sheet-max-height': '100%', '--sheet-height': guide.isOpen ? '92%' : 'auto' })}
     >
       <div className={styles.pane} hidden={guide.isOpen}>
@@ -107,7 +102,7 @@ type InnerProps = Omit<NewProductFormProps, 'onClose'> & {
 };
 
 function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onScanBarcode, active, onOpenGuide }: InnerProps) {
-  const { demo } = useTrackerServices();
+  const { account } = useTrackerServices();
   const close = useSheetClose();
   const nameId = useId();
   const brandId = useId();
@@ -155,8 +150,9 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
   const larger = Math.max(actual, atwaterExpected);
   const atwaterMismatch = larger > 0 && Math.abs(actual - atwaterExpected) / larger > 0.05;
 
+  const busy = submitting || deleting;
   const submit = async () => {
-    if (!valid || submitting || per100 === null) return;
+    if (!valid || busy || per100 === null) return;
     setSubmitting(true);
     try {
       await onSave({
@@ -174,7 +170,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
   };
 
   const handleDelete = async () => {
-    if (!onDelete || deleting) return;
+    if (!onDelete || busy) return;
     if (!deleteArmed) {
       setDeleteArmed(true);
       return;
@@ -206,102 +202,103 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
       </div>
 
       <div data-sheet-scroll={active ? '' : undefined} className={`no-scroll ${styles.scroll}`}>
-        {!isEdit && <ConnectionCard onOpen={onOpenGuide} />}
+        <fieldset disabled={busy} className={styles.fields}>
+          {!isEdit && <ConnectionCard onOpen={onOpenGuide} />}
 
-        <div className="field">
-          <label for={nameId} className="field-label">Name *</label>
-          <ClearableField
-            id={nameId}
-            value={name}
-            onChange={setName}
-            placeholder="e.g. Peanut Butter"
-          />
-        </div>
-
-        <div className="field">
-          <label for={brandId} className="field-label">Brand</label>
-          <ClearableField
-            id={brandId}
-            value={brand}
-            onChange={setBrand}
-            placeholder="optional"
-          />
-        </div>
-
-        {!demo && <div className="field">
-          <label for={barcodeId} className="field-label">Barcode</label>
-          <div className={styles.barcodeRow}>
+          <div className="field">
+            <label for={nameId} className="field-label">Name *</label>
             <ClearableField
-              id={barcodeId}
-              value={barcode}
-              onChange={setBarcode}
+              id={nameId}
+              value={name}
+              onChange={setName}
+              placeholder="e.g. Peanut Butter"
+            />
+          </div>
+
+          <div className="field">
+            <label for={brandId} className="field-label">Brand</label>
+            <ClearableField
+              id={brandId}
+              value={brand}
+              onChange={setBrand}
               placeholder="optional"
-              maxLength={MAX_PRODUCT_BARCODE_LENGTH}
-              inputMode="numeric"
-              autoComplete="off"
-              wrapClassName={styles.barcodeInput}
             />
-            <button
-              type="button"
-              onClick={() => onScanBarcode(currentDraft())}
-              className={styles.barcodeScanBtn}
-              aria-label="Scan barcode"
-            >
-              <BarcodeIcon size={20} />
-            </button>
           </div>
-        </div>}
 
-        <div className="field">
-          <span id={unitId} className="field-label">Measured in</span>
-          <div role="group" aria-labelledby={unitId} className={styles.unitRow}>
-            {(['g', 'ml'] as const).map((u) => (
-              <button
-                key={u}
-                aria-pressed={unit === u}
-                onClick={() => setUnit(u)}
-                className={`${styles.unitBtn}${unit === u ? ` ${styles.unitBtnActive}` : ''}`}
-              >
-                {u === 'g' ? 'Grams' : 'Millilitres'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className={styles.macroCard}>
-          <div className={`mono tiny caps ${styles.macroCardLabel}`}>Per 100{unit}</div>
-          <div className={styles.macroGrid}>
-            <NutField label="Kcal" value={nutrition.kcal} onChange={value => editNutrition('kcal', value)} />
-            {MACRO_KEYS.map((k) => (
-              <NutField
-                key={k}
-                label={MACRO_META[k].label}
-                unit="g"
-                macroKey={k}
-                value={nutrition[k]}
-                onChange={value => editNutrition(k, value)}
+          {account !== null && <div className="field">
+            <label for={barcodeId} className="field-label">Barcode</label>
+            <div className={styles.barcodeRow}>
+              <ClearableField
+                id={barcodeId}
+                value={barcode}
+                onChange={setBarcode}
+                placeholder="optional"
+                maxLength={MAX_PRODUCT_BARCODE_LENGTH}
+                inputMode="numeric"
+                autoComplete="off"
+                wrapClassName={styles.barcodeInput}
               />
-            ))}
-          </div>
-          <label className={styles.proteinQuality}>
-            <input
-              type="checkbox"
-              checked={highQualityProtein}
-              onChange={(event) => setHighQualityProtein(event.currentTarget.checked)}
-              disabled={submitting || deleting}
-              className={styles.proteinQualityInput}
-            />
-            <span>High-quality protein</span>
-          </label>
-          {atwaterMismatch && (
-            <div className={styles.atwaterWarn}>
-              <ExclamationTriangleIcon size={14} />
-              <span className={`mono tiny ${styles.atwaterWarnText}`}>
-                Macros imply ~{Math.round(atwaterExpected)} kcal — double-check the label.
-              </span>
+              <button
+                type="button"
+                onClick={() => onScanBarcode(currentDraft())}
+                className={styles.barcodeScanBtn}
+                aria-label="Scan barcode"
+              >
+                <BarcodeIcon size={20} />
+              </button>
             </div>
-          )}
-        </div>
+          </div>}
+
+          <div className="field">
+            <span id={unitId} className="field-label">Measured in</span>
+            <div role="group" aria-labelledby={unitId} className={styles.unitRow}>
+              {(['g', 'ml'] as const).map((u) => (
+                <button
+                  key={u}
+                  aria-pressed={unit === u}
+                  onClick={() => setUnit(u)}
+                  className={`${styles.unitBtn}${unit === u ? ` ${styles.unitBtnActive}` : ''}`}
+                >
+                  {u === 'g' ? 'Grams' : 'Millilitres'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.macroCard}>
+            <div className={`mono tiny caps ${styles.macroCardLabel}`}>Per 100{unit}</div>
+            <div className={styles.macroGrid}>
+              <NutField label="Kcal" value={nutrition.kcal} onChange={value => editNutrition('kcal', value)} />
+              {MACRO_KEYS.map((k) => (
+                <NutField
+                  key={k}
+                  label={MACRO_META[k].label}
+                  unit="g"
+                  macroKey={k}
+                  value={nutrition[k]}
+                  onChange={value => editNutrition(k, value)}
+                />
+              ))}
+            </div>
+            <label className={styles.proteinQuality}>
+              <input
+                type="checkbox"
+                checked={highQualityProtein}
+                onChange={(event) => setHighQualityProtein(event.currentTarget.checked)}
+                className={styles.proteinQualityInput}
+              />
+              <span>High-quality protein</span>
+            </label>
+            {atwaterMismatch && (
+              <div className={styles.atwaterWarn}>
+                <ExclamationTriangleIcon size={14} />
+                <span className={`mono tiny ${styles.atwaterWarnText}`}>
+                  Macros imply ~{Math.round(atwaterExpected)} kcal — double-check the label.
+                </span>
+              </div>
+            )}
+          </div>
+        </fieldset>
       </div>
 
       <div className={styles.footer}>
@@ -309,7 +306,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
           <button
             type="button"
             onClick={handleDelete}
-            disabled={deleting || submitting}
+            disabled={busy}
             className={`${styles.deleteBtn}${deleteArmed ? ` ${styles.deleteBtnArmed}` : ''}`}
             aria-label={deleteArmed ? 'Confirm delete' : 'Delete product'}
           >
@@ -322,7 +319,7 @@ function NewProductFormInner({ initial, mode = 'create', onSave, onDelete, onSca
         )}
         <button
           className={`btn-primary ${styles.submitBtn}`}
-          disabled={!valid || submitting || deleting}
+          disabled={!valid || busy}
           onClick={submit}
         >
           {submitting ? (

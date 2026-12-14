@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { NewProductBody, Product } from '../../shared/types';
+import { runServerFixture } from './server-fixture';
 import { tokenFrom } from './auth-helpers';
 import { E2E_USER2_STATE, E2E_USER_STATE } from './test-config';
 
@@ -219,4 +220,9 @@ test('[J-051] self-adopt fast path returns the same row, no duplicate insert', a
   // Same id => no insert ran; if the guard were missing, lastInsertRowid
   // would have produced a fresh row id distinct from sourceA.id.
   expect(body.id).toBe(sourceA.id);
+});
+
+test('[J-593] a failed adoption readback rolls back the copy and permits a retry', () => {
+  const result = runServerFixture(new URL('./fixtures/adoption-rollback.ts', import.meta.url), ':memory:');
+  expect(result.status, result.stdout + result.stderr).toBe(0);
 });

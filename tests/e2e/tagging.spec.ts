@@ -14,7 +14,7 @@ import { seedProductAndLog } from './helpers';
 // in selection.spec.ts (J-024..J-029, J-128, J-133).
 //
 // Each test uses a unique product name — the test DB isn't wiped between
-// tests (only at globalSetup), so a shared name would accumulate rows and
+// tests (only at server startup), so a shared name would accumulate rows and
 // break strict-mode locators.
 
 const MACROS = { kcal: '100', protein: '10', carbs: '10', fat: '2' };
@@ -226,20 +226,20 @@ test('[J-152] tagged flag survives an amount edit', async ({ page }) => {
 });
 
 test('[J-153] two rows tag/untag independently', async ({ page }) => {
-  // Pins per-row state isolation — `useFoodData.update` finds the entry by id
-  // (`list.map(e => e.id === updated.id ? updated : e)`), and a regression
-  // that mass-replaced the list (or applied `updated` to all matching
-  // products) would flip both rows together.
-  const nameA = 'E2E Tag Iso A';
-  const nameB = 'E2E Tag Iso B';
+  // Using the same product twice catches updates matched by product ID.
+  const name = `Tag isolation ${Date.now()}`;
   await page.goto('/');
-  await seedProductAndLog(page, nameA, MACROS, '100');
-  await seedProductAndLog(page, nameB, MACROS, '110');
+  await seedProductAndLog(page, name, MACROS, '100');
+  await page.getByRole('button', { name: 'ADD FOOD' }).tap();
+  const sheet = page.locator('.sheet');
+  await sheet.getByText(name, { exact: true }).tap();
+  await sheet.getByRole('spinbutton', { name: 'Amount' }).fill('110');
+  await sheet.getByRole('button', { name: 'Add to day' }).tap();
 
-  const dotA = page.locator('.food-row').filter({ hasText: nameA })
-    .getByRole('button', { name: /Mark as (not )?eaten/ });
-  const dotB = page.locator('.food-row').filter({ hasText: nameB })
-    .getByRole('button', { name: /Mark as (not )?eaten/ });
+  const rows = page.locator('.food-row').filter({ hasText: name });
+  await expect(rows).toHaveCount(2);
+  const dotA = rows.filter({ hasText: '100g' }).getByRole('button', { name: /Mark as (not )?eaten/ });
+  const dotB = rows.filter({ hasText: '110g' }).getByRole('button', { name: /Mark as (not )?eaten/ });
 
   await expect(dotA).toHaveAttribute('aria-pressed', 'false');
   await expect(dotB).toHaveAttribute('aria-pressed', 'false');

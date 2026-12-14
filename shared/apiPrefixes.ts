@@ -20,7 +20,9 @@ export const API_PREFIXES = [
 ] as const;
 
 export function apiPathPrefix(pathname: string): string | undefined {
-  return API_PREFIXES.find(prefix => pathname === prefix || pathname.startsWith(prefix + '/'));
+  // Express routing is case-insensitive. Return the canonical family for logs.
+  const path = pathname.toLowerCase();
+  return API_PREFIXES.find(prefix => path === prefix || path.startsWith(prefix + '/'));
 }
 
 export function isApiPath(pathname: string): boolean {

@@ -356,3 +356,137 @@ test('[J-470] dismissing a product form wins over a save completed during its cl
     await page.clock.resume();
   }
 });
+
+test('[J-597] editing a replacement into a different unit requires a fresh amount but keeps the time', async ({ page }) => {
+  const state = await entryEditorApp(page);
+  const sheet = page.locator('.sheet');
+  const amount = sheet.getByRole('spinbutton', { name: 'Amount' });
+  await amount.fill('175.5');
+  await sheet.getByLabel('Entry time').fill('21:45');
+  await sheet.getByRole('button', { name: 'Change food', exact: true }).tap();
+  await sheet.getByRole('button').filter({ hasText: oatMilk.name }).tap();
+  await expect(amount).toHaveValue('175.5');
+  await sheet.getByRole('button', { name: 'Edit product', exact: true }).tap();
+  await sheet.getByRole('button', { name: 'Grams', exact: true }).tap();
+  await sheet.getByRole('button', { name: 'Save changes', exact: true }).tap();
+  await expect(sheet.getByText('Edit entry', { exact: true })).toBeVisible();
+  await expect(sheet.getByLabel('Entry time')).toHaveValue('21:45');
+  await expect(amount).toHaveValue('');
+  await amount.press('Enter');
+  await expect(sheet.getByRole('alert')).toHaveText('Enter at least 1 g.');
+  expect(state.patches).toEqual([]);
+  await amount.fill('75');
+  await amount.press('Enter');
+  await expect.poll(() => state.patches).toEqual([{ product_id: 2, amount: 75, local_time: '21:45' }]);
+  await expect(page.locator('.food-row')).toContainText('75g');
+});
+
+test('[J-597] editing the linked product unit keeps its numeric draft', async ({ page }) => {
+  const state = await entryEditorApp(page);
+  const sheet = page.locator('.sheet');
+  const amount = sheet.getByRole('spinbutton', { name: 'Amount' });
+  await amount.fill('175.5');
+  await changeLinkedUnitToGrams(page);
+  await expect(amount).toHaveValue('175.5');
+  await sheet.getByRole('button', { name: 'Save', exact: true }).tap();
+  await expect.poll(() => state.patches).toEqual([{ amount: 175.5 }]);
+  await expect(page.locator('.food-row')).toContainText('175.5g');
+});
+
+test('[J-598] Enter during an Escape dismissal cannot submit the discarded amount', async ({ page }) => {
+  await page.clock.install({ time: new Date(2030, 0, 7, 12) });
+  const state = await entryEditorApp(page);
+  const sheet = page.locator('.sheet');
+  const amount = sheet.getByRole('spinbutton', { name: 'Amount' });
+  await amount.fill('123');
+  await expect(amount).toBeFocused();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 60_000));
+  try {
+    // Inspect focus during the same event, before the browser's next paint
+    // can release a control that just became inert.
+    const focusedDuringExit = await amount.evaluate(input => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      return document.activeElement === input;
+    });
+    await expect(sheet).toHaveCSS('pointer-events', 'none');
+    await page.keyboard.press('Enter');
+    expect(focusedDuringExit).toBe(false);
+    await page.clock.runFor(350);
+    await expect(sheet).toHaveCount(0);
+    await expect(page.locator('.food-row')).toContainText('250ml');
+    expect(state.patches).toEqual([]);
+  } finally {
+    await page.clock.resume();
+  }
+});
+
+async function changeLinkedUnitToGrams(page: Page) {
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: 'Edit product', exact: true }).tap();
+  await sheet.getByRole('button', { name: 'Grams', exact: true }).tap();
+  await sheet.getByRole('button', { name: 'Save changes', exact: true }).tap();
+  await expect(sheet.getByText('Edit entry', { exact: true })).toBeVisible();
+  await expect(sheet.getByText('g', { exact: true })).toBeVisible();
+}
+
+test('[J-597] editing a linked unit still allows a time-only correction to a legacy portion', async ({ page }) => {
+  const state = await entryEditorApp(page, false, false, { amount: 0.5 });
+  const sheet = page.locator('.sheet');
+  await sheet.getByLabel('Entry time').fill('21:45');
+  await changeLinkedUnitToGrams(page);
+  await expect(sheet.getByRole('spinbutton', { name: 'Amount' })).toHaveValue('0.5');
+  const save = sheet.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeEnabled();
+  await save.tap();
+  await expect(page.locator('.food-row')).toContainText('21:45');
+  await expect(page.locator('.food-row')).toContainText('0.5g');
+  expect(state.patches).toEqual([{ local_time: '21:45' }]);
+});
+
+test('[J-597] replacing a food after a linked unit edit compares against the newly saved unit', async ({ page }) => {
+  const state = await entryEditorApp(page);
+  const sheet = page.locator('.sheet');
+  await changeLinkedUnitToGrams(page);
+  await sheet.getByRole('button', { name: 'Change food', exact: true }).tap();
+  await sheet.getByRole('button').filter({ hasText: oatMilk.name }).tap();
+  const amount = sheet.getByRole('spinbutton', { name: 'Amount' });
+  await expect(amount).toHaveValue('');
+  await amount.fill('250');
+  await amount.press('Enter');
+  await expect(page.locator('.food-row')).toContainText('Oat milk');
+  expect(state.patches).toEqual([{ product_id: 2, amount: 250 }]);
+});
+
+test('[J-597] a time correction after a remote unit change leaves the newer portion intact', async ({ page }) => {
+  const state = await entryEditorApp(page);
+  const sheet = page.locator('.sheet');
+  await sheet.getByLabel('Entry time').fill('21:45');
+  const original = state.entries[0];
+  if (!original) throw new Error('Expected the original milk entry');
+  const product = { ...original.product, unit: 'g' as const };
+  state.entries = [{ ...original, product, amount: 300, macros: computeMacros(product, 300) }];
+  await readCycle(page, () => resume(page));
+  await expect(sheet.getByText('g', { exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Save', exact: true }).tap();
+  await expect(page.locator('.food-row')).toContainText('21:45');
+  expect(state.patches).toEqual([{ local_time: '21:45' }]);
+  await expect(page.locator('.food-row')).toContainText('300g');
+});
+
+test('[J-597] replacement compares units with the refreshed entry even for the same number', async ({ page }) => {
+  const state = await entryEditorApp(page);
+  const sheet = page.locator('.sheet');
+  const original = state.entries[0];
+  if (!original) throw new Error('Expected the original milk entry');
+  state.entries = [{ ...original, product: { ...original.product, unit: 'g' } }];
+  await readCycle(page, () => resume(page));
+  await expect(sheet.getByText('g', { exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Change food', exact: true }).tap();
+  await sheet.getByRole('button').filter({ hasText: oatMilk.name }).tap();
+  const amount = sheet.getByRole('spinbutton', { name: 'Amount' });
+  await expect(amount).toHaveValue('');
+  await amount.fill('250');
+  await amount.press('Enter');
+  await expect(page.locator('.food-row')).toContainText('Oat milk');
+  expect(state.patches).toEqual([{ product_id: 2, amount: 250 }]);
+});

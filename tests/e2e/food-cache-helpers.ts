@@ -1,6 +1,6 @@
 import { expect, type Page, type Request } from '@playwright/test';
 import type { EntryUpdate, EntryWithMacros, Macros, Product, User } from '../../src/types';
-import { computeMacros, sumMacros } from '../../src/macros';
+import { computeMacros, sumEntryMacros } from '../../src/macros';
 import { isApiPath } from '../../shared/apiPrefixes';
 import { datesFromStart } from '../../shared/dates';
 import { deferred, frame, readCycle } from './app-refresh-helpers';
@@ -55,7 +55,7 @@ type FoodState = {
   releaseAll: () => void;
 };
 
-export async function bootFood(page: Page) {
+export async function bootFood(page: Page, noticeVersion: number | null = null) {
   const state: FoodState = {
     page, products: new Map([[1, structuredClone(ORIGINAL)], [2, structuredClone(OTHER)]]), rows: new Map(),
     requests: [], holds: [], writeHold: null, failEntryReads: false, failReadsAfterWrite: false,
@@ -106,7 +106,7 @@ export async function bootFood(page: Page) {
     if (kind === 'day' || kind === 'week') {
       const json = structuredClone(kind === 'day'
         ? state.daySnapshot?.(record.key, state.getRows(record.key)) ?? state.getRows(record.key)
-        : Object.fromEntries(datesFromStart(record.key, 7).map(date => [date, sumMacros(state.getRows(date))])));
+        : Object.fromEntries(datesFromStart(record.key, 7).map(date => [date, sumEntryMacros(state.getRows(date))])));
       const fail = state.failEntryReads;
       const hold = state.holds.find(candidate => candidate.kind === kind && candidate.key === record.key && candidate.remaining > 0);
       if (hold !== undefined) {
@@ -119,7 +119,7 @@ export async function bootFood(page: Page) {
         fail ? 503 : hold?.status ?? 200);
     }
     if (method === 'GET' && url.pathname === '/settings') return respond({ ...GOALS,
-      goal_history: [{ effective_date: '2020-01-01', goals: GOALS }], mcp_notice_version: null });
+      goal_history: [{ effective_date: '2020-01-01', goals: GOALS }], mcp_notice_version: noticeVersion });
     if (method === 'GET' && url.pathname === '/entries/recent-amounts') return respond({ amounts: [100] });
     if (method === 'GET' && ['/products/recent', '/products/all', '/products/search'].includes(url.pathname)) {
       return respond([...state.products.values()]);

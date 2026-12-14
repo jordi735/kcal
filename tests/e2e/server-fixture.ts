@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-// Server modules capture their database and environment at import time. Run
-// these fixtures separately so they cannot alter the suite's running server.
-export function serverFixtureEnvironment(databasePath: string, envOverrides: Record<string, string> = {},
-  options: { inheritEnv?: boolean } = {}): NodeJS.ProcessEnv {
+// Fixtures receive only these settings and explicit scenario overrides. Tests
+// of unset variables must behave the same with a developer's shell exports.
+export function serverFixtureEnvironment(
+  databasePath: string, envOverrides: Record<string, string> = {},
+): Record<string, string> {
   return {
-    ...(options.inheritEnv === false ? {} : process.env),
     APP_ENV: 'test',
     PORT: '3000',
     DATABASE_PATH: databasePath,
@@ -22,12 +22,12 @@ export function serverFixtureEnvironment(databasePath: string, envOverrides: Rec
 }
 
 export function runServerFixture(program: URL, databasePath: string, envOverrides: Record<string, string> = {},
-  options: { timeoutMs?: number; inheritEnv?: boolean } = {}) {
+  options: { timeoutMs?: number } = {}) {
   const child = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(program)], {
     cwd: process.cwd(),
     encoding: 'utf8',
     timeout: options.timeoutMs ?? 20_000,
-    env: serverFixtureEnvironment(databasePath, envOverrides, options),
+    env: serverFixtureEnvironment(databasePath, envOverrides),
   });
   if (child.error !== undefined) {
     throw new Error(`Server fixture ${program.pathname} failed to run.\n${child.stdout}\n${child.stderr}`, { cause: child.error });

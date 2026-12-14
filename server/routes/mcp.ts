@@ -17,7 +17,7 @@ mcpRouter.use((req, res, next) => {
     res.status(404).json({ error: 'not found' });
     return;
   }
-  // ChatGPT/Codex make server/native MCP calls. Browser login uses OAuth routes.
+  // MCP calls come from server or native clients. Browsers sign in through OAuth.
   if (req.get('origin') !== undefined) {
     res.status(403).json({ error: 'origin_not_allowed' });
     return;

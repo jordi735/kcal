@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { settledSheetTop, tapBackdrop } from './helpers';
+import { settledSheetTop, swipe, tapBackdrop } from './helpers';
 
 // Exercise the pointer path with mouse input so the boundary tests can
 // release exactly one CSS pixel above or below the dismissal threshold.
@@ -106,11 +106,7 @@ test('[J-142] backdrop tap dismisses the sheet (registerClose=requestDismiss)', 
 });
 
 test('[J-143] Cancel on stacked NewProductForm back-navs to AddPicker (onClose path)', async ({ page }) => {
-  // NewProductForm's Cancel button calls useSheetClose() → requestClose →
-  // beginExit('close') → finalize=onClose. AppModals.tsx wires onClose to
-  // App's onAddEntry handler, so Cancel is a back-nav, NOT a
-  // tear-down. Contrast with J-144 (backdrop) and J-046 (drag), which both
-  // route through onDismiss=closeModal and land at ModalState 'none'.
+  // Explicit Cancel returns to the picker. J-144 and J-046 cover dismissal.
   await page.goto('/');
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
   await page.getByRole('button', { name: 'Add New' }).tap();
@@ -118,9 +114,6 @@ test('[J-143] Cancel on stacked NewProductForm back-navs to AddPicker (onClose p
 
   await page.getByRole('button', { name: 'Cancel', exact: true }).tap();
 
-  // After the slide-off (FADE_EXIT_MS=300) onClose fires and a fresh Sheet
-  // mounts with AddPicker. NewProductForm-specific elements gone, AddPicker
-  // still mounted.
   await expect(page.getByPlaceholder('e.g. Peanut Butter')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add New' })).toBeVisible();
   await expect(page.locator('.sheet')).toHaveCount(1);
@@ -217,4 +210,51 @@ test('[J-148] re-opening a sheet after a dismiss-drag works (no stale exitingRef
   // the assertion fails.
   await dragSheet(page, 90);
   await expect(page.locator('.sheet')).toHaveCount(0);
+});
+
+test('[J-600] cancelling a touch drag beyond the threshold restores the sheet and its draft', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  const top = await settledSheetTop(page);
+  const input = page.getByRole('spinbutton', { name: 'Protein', exact: true });
+  await input.fill('132');
+  await input.blur();
+  const sheet = page.locator('.sheet');
+  await swipe(page, sheet.locator('.sheet-handle'), 110, 'touchCancel');
+  await expect(sheet).toHaveCount(1);
+  expect(await settledSheetTop(page)).toBeCloseTo(top);
+  await expect(input).toHaveValue('132');
+  await swipe(page, sheet.locator('.sheet-handle'), 110);
+  await expect(sheet).toHaveCount(0);
+});
+
+test('[J-600] a cancelled pointer without a release coordinate cannot strand a dragged sheet', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  const top = await settledSheetTop(page);
+  const sheet = page.locator('.sheet');
+  await page.mouse.move(150, top + 12);
+  await page.mouse.down();
+  await page.mouse.move(150, top + 112, { steps: 5 });
+  expect((await sheet.boundingBox())?.y).toBeCloseTo(top + 100);
+  await sheet.dispatchEvent('pointercancel', { pointerType: 'mouse', pointerId: 1 });
+  await page.mouse.up();
+  expect(await settledSheetTop(page)).toBeCloseTo(top);
+  await dragSheet(page, 90);
+  await expect(sheet).toHaveCount(0);
+});
+
+test('[J-600] returning after a mouse release outside the Sheet cannot drag it on hover', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  const top = await settledSheetTop(page);
+  const sheet = page.locator('.sheet');
+  await page.mouse.move(150, top + 12);
+  await page.mouse.down();
+  await page.mouse.move(150, top - 12);
+  await page.mouse.up();
+  await page.mouse.move(150, top + 112);
+  expect((await sheet.boundingBox())?.y).toBeCloseTo(top);
+  await dragSheet(page, 90);
+  await expect(sheet).toHaveCount(0);
 });

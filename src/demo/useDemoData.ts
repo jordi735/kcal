@@ -4,9 +4,11 @@ import { sameGoals } from '../../shared/goals';
 import { foldProductSearchText, productSearchTerms } from '../../shared/normalize';
 import { parseProductText } from '../../shared/productText';
 import { toLocalDateString } from '../dates';
-import { removeCachedProduct, removeEntry, updateCachedDay, updateCachedProduct, type EntryCache } from '../hooks/entryCache';
-import type { useFoodData } from '../hooks/useFoodData';
-import { computeMacros, MACRO_KEYS, sumMacros } from '../macros';
+import {
+  changeGroup, groupEntries, removeCachedProduct, removeEntry, updateCachedDay, updateCachedProduct, type EntryCache,
+} from '../hooks/entryCache';
+import type { TrackerFood } from '../hooks/useFoodData';
+import { computeMacros, MACRO_KEYS, sumEntryMacros } from '../macros';
 import type { TrackerServices, WeightStore } from '../trackerServices';
 import type { EntryWithMacros, Goals, Product, WeightEntry } from '../types';
 import { createDemoSeed } from './seed';
@@ -15,7 +17,7 @@ function initialCache(entries: EntryWithMacros[]): EntryCache {
   const entriesByDate: EntryCache['entriesByDate'] = {};
   const weekTotals: EntryCache['weekTotals'] = {};
   for (const entry of entries) (entriesByDate[entry.local_date] ??= []).push(entry);
-  for (const [date, day] of Object.entries(entriesByDate)) weekTotals[date] = sumMacros(day);
+  for (const [date, day] of Object.entries(entriesByDate)) weekTotals[date] = sumEntryMacros(day);
   return { entriesByDate, weekTotals, loadedDates: new Set(Object.keys(entriesByDate)) };
 }
 
@@ -43,8 +45,8 @@ function demoServices(products: Product[], cache: EntryCache, weights: WeightSto
   // IDs follow insertion order, including when someone logs on a past date.
   const recent = Object.values(cache.entriesByDate).flat().sort((a, b) => b.id - a.id);
   return {
-    demo: true,
-    openWeights: () => weights,
+    account: null,
+    weights,
     recentProducts: async () => [...new Set(recent.filter(e => !e.product.is_temp).map(e => e.product))].slice(0, 20),
     allProducts: async () => saved,
     async searchProducts(query) {
@@ -97,8 +99,8 @@ export function useDemoData(selectedDate: string) {
     return product;
   }
 
-  const food: Omit<ReturnType<typeof useFoodData>, 'adoptProduct'> = {
-    ...cache,
+  const food: TrackerFood = {
+    entriesByDate: cache.entriesByDate, weekTotals: cache.weekTotals, dayLoad: { status: 'ready' },
     async createProduct(body) {
       const product = normalizeProduct({ high_quality_protein: false, ...body, id: ++ids.current.product });
       setProducts(list => [...list, product]);
@@ -142,17 +144,16 @@ export function useDemoData(selectedDate: string) {
     },
     async createGroup({ name, entry_ids }) {
       const group = { id: ++ids.current.group, name };
-      const members = new Set(entry_ids);
-      changeDay('metadata', list => list.map(e => members.has(e.id) ? { ...e, group } : e));
+      changeDay('metadata', list => groupEntries(list, entry_ids, group));
     },
     async renameGroup(id, name) {
-      changeDay('metadata', list => list.map(e => e.group?.id === id ? { ...e, group: { id, name } } : e));
+      changeDay('metadata', list => changeGroup(list, id, name));
     },
     async toggleGroupTagged(id, tagged) {
       changeDay('metadata', list => list.map(e => e.group?.id === id ? { ...e, tagged } : e));
     },
     async ungroup({ id }) {
-      changeDay('metadata', list => list.map(e => e.group?.id === id ? { ...e, group: null } : e));
+      changeDay('metadata', list => changeGroup(list, id, null));
     },
   };
 

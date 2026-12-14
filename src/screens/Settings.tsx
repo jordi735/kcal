@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isGoalAmount, MAX_GOAL_KCAL, MAX_GOAL_MACRO_GRAMS } from '../../shared/constraints';
 import type { Goals, GoalHistoryItem } from '../types';
+import type { GoalSettings } from '../goals';
 import { caloriesFromMacros, MACRO_KEYS, MACRO_META, type MacroKey } from '../macros';
 import { cssVars } from '../styles';
 import { Sheet, useSheetClose } from '../components/Sheet';
@@ -8,24 +9,16 @@ import { AccountCard } from '../components/AccountCard';
 import { ConnectionCard, ConnectionGuide } from '../components/ConnectionGuide';
 import { MacroBreakdown } from '../components/MacroBreakdown';
 import { useSheetSubview } from '../hooks/useSheetSubview';
+import { useTrackerServices } from '../trackerServices';
 import { useTheme } from '../hooks/useTheme';
 import { THEMES } from '../themes';
 import { CheckCircleIcon, CircleIcon, MinusIcon, PlusIcon } from '../components/Icon';
 import { useFocusClearableNumber } from '../hooks/useFocusClearableNumber';
 import styles from './Settings.module.css';
 
-export type SettingsAccount = { email: string; onLogout: () => void };
-
-type SettingsProps = {
-  initialGuide?: boolean;
-  goals: Goals;
-  ready: boolean;
-  loadError: boolean;
-  onRetry: () => void;
-  goalHistory: GoalHistoryItem[] | undefined;
-  onSave: (goals: Goals) => Promise<void>;
+type SettingsProps = GoalSettings & {
+  initialGuide: boolean;
   onClose: () => void;
-  account: SettingsAccount | null;
 };
 
 export function Settings(props: SettingsProps) {
@@ -39,13 +32,13 @@ export function Settings(props: SettingsProps) {
         <SettingsInner {...props} active={active} onOpenGuide={guide.open} onOpenHistory={history.open} onOpenThemes={themes.open} />
       </div>
       {guide.isOpen && <ConnectionGuide onBack={guide.close} />}
-      {history.isOpen && <GoalHistory history={props.goalHistory} onBack={history.close} />}
+      {history.isOpen && <GoalHistory history={props.goalHistory} onRetry={props.onRetry} onBack={history.close} />}
       {themes.isOpen && <ThemePicker onBack={themes.close} />}
     </Sheet>
   );
 }
 
-type InnerProps = Omit<SettingsProps, 'onClose'> & {
+type InnerProps = GoalSettings & {
   active: boolean;
   onOpenGuide: (button: HTMLButtonElement) => void;
   onOpenHistory: (button: HTMLButtonElement) => void;
@@ -147,7 +140,9 @@ function LegendDot({ macroKey, label }: LegendDotProps) {
   );
 }
 
-function SettingsInner({ goals, ready, loadError, onRetry, onSave, account, active, onOpenGuide, onOpenHistory, onOpenThemes }: InnerProps) {
+function SettingsInner({ goals, goalHistory, onRetry, onSave, active, onOpenGuide, onOpenHistory, onOpenThemes }: InnerProps) {
+  const { account } = useTrackerServices();
+  const ready = goalHistory !== undefined;
   const close = useSheetClose();
   const [draft, setDraft] = useState<Goals | null>(null);
   const [saving, setSaving] = useState(false);
@@ -213,10 +208,7 @@ function SettingsInner({ goals, ready, loadError, onRetry, onSave, account, acti
         <div className={styles.section}>
           <div className={`mono tiny caps ${styles.sectionLabel}`}>Daily goals</div>
           <p className="mono tiny">Changes apply from today. Earlier days keep their recorded goals.</p>
-          {!ready && (loadError ? <div className="mono tiny">
-            <p>Couldn’t load goals. Try again.</p>
-            <button type="button" onClick={onRetry}>Retry</button>
-          </div> : <p className="mono tiny">Loading goals…</p>)}
+          {!ready && <GoalLoadStatus onRetry={onRetry} />}
           {MACRO_KEYS.map((k) => (
             <GoalField
               key={k}
@@ -305,7 +297,19 @@ function SettingsInner({ goals, ready, loadError, onRetry, onSave, account, acti
   );
 }
 
-function GoalHistory({ history, onBack }: { history: GoalHistoryItem[] | undefined; onBack: () => void }) {
+function GoalLoadStatus({ onRetry }: { onRetry: (() => void) | undefined }) {
+  if (!onRetry) return <p className="mono tiny">Loading goals…</p>;
+  return <div className="mono tiny">
+    <p>Couldn’t load goals. Try again.</p>
+    <button type="button" onClick={onRetry}>Retry</button>
+  </div>;
+}
+
+function GoalHistory({ history, onRetry, onBack }: {
+  history: GoalHistoryItem[] | undefined;
+  onRetry: (() => void) | undefined;
+  onBack: () => void;
+}) {
   const heading = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   return <>
@@ -315,7 +319,9 @@ function GoalHistory({ history, onBack }: { history: GoalHistoryItem[] | undefin
     </div>
     <div data-sheet-scroll className={`no-scroll ${styles.subviewContent}`}>
       <p className={styles.subviewDescription}>Goals carry forward until the next change. Dates before the first record have no recorded goal.</p>
-      {history === undefined ? <p className={`mono tiny ${styles.historyStatus}`}>Loading goals…</p> : [...history].reverse().map((item) => (
+      {history === undefined ? (
+        <div className={styles.historyStatus}><GoalLoadStatus onRetry={onRetry} /></div>
+      ) : [...history].reverse().map((item) => (
         <div key={item.effective_date} className={styles.historyRow}>
           <div className={styles.historyRowTop}>
             <span className={`mono ${styles.historyKcal}`}>{item.goals.kcal} kcal</span>

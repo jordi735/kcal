@@ -1,3 +1,4 @@
+import { localDate } from './helpers';
 import { withTestDb } from './test-db';
 import { expect } from '@playwright/test';
 import { productFields } from '../../server/mcp/schemas';
@@ -41,10 +42,7 @@ const PRODUCT_BASELINES = [
 ] as const;
 
 test('[J-430] ordinary half-calorie portions agree across REST MCP and the displayed consumed total', async ({ page, request, account, mcp }) => {
-  const date = await page.evaluate(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  });
+  const date = await localDate(page);
   const product = (await call<McpProductCreateResult>(mcp, 'create_product', {
     name: 'Half-calorie boundary', unit: 'g', per100: NUTRITION,
   })).product;
@@ -67,10 +65,7 @@ test('[J-430] ordinary half-calorie portions agree across REST MCP and the displ
 });
 
 test('[J-431] multiple fractional portions are summed before rounding for display', async ({ page, request, account, mcp }) => {
-  const date = await page.evaluate(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  });
+  const date = await localDate(page);
   const product = (await call<McpProductCreateResult>(mcp, 'create_product', {
     name: 'Fractional calorie portions', unit: 'g', per100: NUTRITION,
   })).product;
@@ -86,6 +81,50 @@ test('[J-431] multiple fractional portions are summed before rounding for displa
   expect((await call<McpWeekResult>(mcp, 'get_week', { date })).days[date]!.totals.kcal).toBe(1.5);
   await page.goto('/');
   await expect(page.locator('[class*="consumedValue"]')).toHaveText('2 kcal');
+});
+
+test('[J-590] batch, day, preview and SQLite totals agree at a fractional rounding boundary', async ({ mcp, page }) => {
+  const date = await localDate(page);
+  const { product } = await call<McpProductCreateResult>(mcp, 'create_product', {
+    name: 'Fractional portions', unit: 'g', per100: { ...NUTRITION, kcal: 73, protein: 73 },
+    high_quality_protein: true,
+  });
+  const batch = await call<McpEntriesCreateResult>(mcp, 'create_entries', {
+    entries: [10, 120, 20].map(amount => ({ product_id: product.id, amount })),
+    local_date: date, local_time: '12:00',
+  });
+  const range = { start_date: date, end_date: date };
+  const day = await call<McpDayResult>(mcp, 'get_day', { date });
+  const meals = await call<McpMealsResult>(mcp, 'get_meals', range);
+  const week = await call<McpWeekResult>(mcp, 'get_week', { date });
+  const summary = await call<McpSummaryResult>(mcp, 'get_summary', range);
+  expect(batch.entries.map(entry => entry.macros.kcal)).toEqual([7.3, 87.6, 14.6]);
+  for (const totals of [batch.totals, day.totals, meals.days[date]?.totals, week.days[date]?.totals, summary.totals]) {
+    expect.soft(totals).toMatchObject({ kcal: 109.5, protein: 109.5 });
+  }
+  await page.goto('/');
+  await expect(page.locator('.food-row')).toHaveCount(3);
+  const consumed = page.getByText('Consumed', { exact: true }).locator('..');
+  await expect.soft(consumed).toContainText('110 kcal');
+  const protein = page.getByRole('button', { name: 'High-quality protein' });
+  await protein.tap();
+  await expect.soft(protein).toHaveAccessibleDescription(/High-quality protein, 110 grams/);
+  await page.locator('.food-row').last().getByRole('button', { name: /Fractional portions/ }).tap();
+  await expect(page.getByRole('group', { name: 'Daily totals' })).toContainText('110/ 2400');
+});
+
+test('[J-591] same-time portions prefill the most recently inserted distinct amounts', async ({ request, account, mcp }) => {
+  const { product } = await call<McpProductCreateResult>(mcp, 'create_product', {
+    name: 'Recent batch', unit: 'g', per100: NUTRITION,
+  });
+  await call<McpEntriesCreateResult>(mcp, 'create_entries', {
+    entries: [150, 75, 125, 50, 100, 75, 10].map(amount => ({ product_id: product.id, amount })),
+    local_date: '2026-03-12', local_time: '12:00',
+  });
+  withTestDb(db => db.prepare('UPDATE entries SET created_at = 100 WHERE user_id = ? AND product_id = ?')
+    .run(account.user.id, product.id));
+  const result = await rest<{ amounts: number[] }>(request, account.token, 'get', `/entries/recent-amounts?product_id=${product.id}`);
+  expect(result.amounts).toEqual([10, 75, 100, 50, 125]);
 });
 
 test('[J-432] product creation keeps pre-cleanup normalized fingerprints and equivalent retries', async ({ account, mcp }) => {

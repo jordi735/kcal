@@ -191,21 +191,18 @@ test('[J-030] switching day clears the selection', async ({ page }) => {
   await longPress(mainButton(page, foods.first));
   await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
 
-  // Compute a non-today day pill in the current week. If today is Monday,
-  // reach for tomorrow instead (yesterday would be in the previous week
-  // grid, which is rendered off-screen inside the carousel).
-  const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-  const today = new Date();
-  const todayIdx = (today.getDay() + 6) % 7;
-  const delta = todayIdx === 0 ? 1 : -1;
-  const other = new Date(today.getFullYear(), today.getMonth(), today.getDate() + delta);
-  const otherIdx = (other.getDay() + 6) % 7;
-  const otherText = `${DAY_LETTERS[otherIdx]} ${other.getDate()}`;
-
-  await page.getByRole('button', { name: otherText, exact: true }).first().tap();
-
-  // Home.tsx — useEffect on selectedDate change calls setSelectedIds(new Set()).
+  const week = page.locator('[class*="weekGrid"]:not([inert])');
+  const selected = week.getByRole('button', { pressed: true });
+  const original = (await selected.innerText()).trim().replace(/\s+/g, ' ');
+  await week.getByRole('button', { pressed: false }).first().tap();
   await expect(clearBtn(page)).toHaveCount(0);
+
+  // Hidden selections must not reappear when their entries come back.
+  await week.getByRole('button', { name: original, exact: true }).tap();
+  await expect(mainButton(page, foods.first)).toBeVisible();
+  await expect(clearBtn(page)).toHaveCount(0);
+  await mainButton(page, foods.first).tap();
+  await expect(page.getByRole('dialog', { name: 'Edit entry' })).toBeVisible();
 });
 
 test('[J-129] long-press on already-selected row deselects (input symmetry)', async ({ page }) => {
@@ -297,4 +294,25 @@ test('[J-133] multi-tag mixed state issues exactly one PATCH (already-tagged ski
   await expect(dot(page, foods.first)).toHaveAttribute('aria-pressed', 'true');
   await expect(dot(page, foods.second)).toHaveAttribute('aria-pressed', 'true');
   expect(patchUrls).toHaveLength(1);
+});
+
+test('[J-610] closing the selection bar makes its previous actions unreachable by keyboard', async ({ page }) => {
+  await page.clock.install();
+  const foods = await seedPair(page);
+  await longPress(mainButton(page, foods.first));
+  await mainButton(page, foods.second).tap();
+  const group = page.getByRole('button', { name: 'Group 2 selected' });
+  await expect(group).toBeVisible();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 60_000));
+  try {
+    await clearBtn(page).press('Enter');
+    await page.clock.runFor(64);
+    // Focus the previous action during the exit animation, if still possible.
+    await page.evaluate(() => document.querySelector<HTMLElement>('[aria-label="Group 2 selected"]')?.focus());
+    await page.keyboard.press('Enter');
+    await page.clock.runFor(350);
+    await expect(page.getByRole('group', { name: 'Selected entries' })).toHaveCount(0);
+    await expect(page.locator('.sheet')).toHaveCount(0);
+    await expect(mainButton(page, foods.first)).toBeVisible();
+  } finally { await page.clock.resume(); }
 });

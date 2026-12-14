@@ -6,6 +6,10 @@ import { removeCachedProduct, updateCachedDay, updateCachedProduct, type EntryCa
 
 export type FoodView = { selectedDate: string; today: string; weekStart: Date };
 
+export type DayLoad =
+  | { status: 'loading' | 'ready' }
+  | { status: 'failed'; retry: () => void };
+
 type PendingRead = { invalidated: boolean };
 
 // Superseded requests stop silently. A write that invalidates a request still
@@ -68,21 +72,38 @@ export function useFoodCache(
   const refreshError = useRef(onRefreshError);
   refreshError.current = onRefreshError;
 
-  const loadDay = useCallback((date: string) => readLatest(
-    pendingDays.current,
-    date,
-    () => api<EntryWithMacros[]>(`/entries?date=${encodeURIComponent(date)}`, { session }),
-    (entries) => {
-      appliedReadVersion.current++;
-      lastDayRead.current.set(date, appliedReadVersion.current);
-      setCache(previous => ({
-        ...updateCachedDay(previous, date, () => entries),
-        loadedDates: previous.loadedDates.has(date)
-          ? previous.loadedDates
-          : new Set(previous.loadedDates).add(date),
-      }));
-    },
-  ), [session]);
+  // Moving to a different day needn't reload the strip. A goal-only refresh
+  // changes neither set of keys. The strip previews both neighboring weeks.
+  const days = useMemo(() => selectedDate === today ? [today] : [selectedDate, today], [selectedDate, today]);
+  const weeks = useMemo(() => [weekStart, addDays(weekStart, -7), addDays(weekStart, 7)]
+    .map(toLocalDateString), [weekStart]);
+  const activeView = useRef({ selectedDate, days, weeks });
+  activeView.current = { selectedDate, days, weeks };
+
+  const [failedDate, setFailedDate] = useState<string>();
+  const loadDay = useCallback((date: string) => {
+    setFailedDate(current => current === date ? undefined : current);
+    return readLatest(
+      pendingDays.current,
+      date,
+      () => api<EntryWithMacros[]>(`/entries?date=${encodeURIComponent(date)}`, { session }),
+      (entries) => {
+        appliedReadVersion.current++;
+        lastDayRead.current.set(date, appliedReadVersion.current);
+        setCache(previous => ({
+          ...updateCachedDay(previous, date, () => entries),
+          loadedDates: previous.loadedDates.has(date)
+            ? previous.loadedDates
+            : new Set(previous.loadedDates).add(date),
+        }));
+      },
+    ).catch(error => {
+      // Only a current read can reject. A parallel read for today must not
+      // overwrite the selected day's failure or offer a retry for another day.
+      if (date === activeView.current.selectedDate && isSessionCurrent(session)) setFailedDate(date);
+      throw error;
+    });
+  }, [session]);
 
   const loadWeek = useCallback((start: string) => {
     knownWeeks.current.add(start);
@@ -96,14 +117,6 @@ export function useFoodCache(
       },
     );
   }, [session]);
-
-  // Moving to a different day needn't reload the strip. A goal-only refresh
-  // changes neither set of keys. The strip previews both neighboring weeks.
-  const days = useMemo(() => selectedDate === today ? [today] : [selectedDate, today], [selectedDate, today]);
-  const weeks = useMemo(() => [weekStart, addDays(weekStart, -7), addDays(weekStart, 7)]
-    .map(toLocalDateString), [weekStart]);
-  const activeView = useRef({ days, weeks });
-  activeView.current = { days, weeks };
 
   useEffect(() => watchReads(days.map(loadDay), onRefreshError),
     [days, loadDay, refreshVersion, onRefreshError]);
@@ -168,5 +181,13 @@ export function useFoodCache(
     await refreshAfterCommit(view.days, view.weeks);
   }
 
-  return { cache, getReadVersion: () => appliedReadVersion.current, applyDayChange, applyProductChange };
+  // Once a complete snapshot has loaded it remains usable across refresh
+  // failures. Local writes alone do not prove we have the full day's log.
+  const dayLoad: DayLoad = cache.loadedDates.has(selectedDate)
+    ? { status: 'ready' }
+    : failedDate === selectedDate
+      ? { status: 'failed', retry: () => { void loadDay(selectedDate).catch(onRefreshError); } }
+      : { status: 'loading' };
+
+  return { cache, dayLoad, getReadVersion: () => appliedReadVersion.current, applyDayChange, applyProductChange };
 }

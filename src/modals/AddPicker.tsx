@@ -47,7 +47,7 @@ const initialLoad: ProductLoad = { status: 'loading', products: null };
 // Also renders as a local entry-editor subview, without nesting Sheets.
 export function AddPickerContent(props: AddPickerContentProps) {
   const { onPick, refreshVersion, onRefreshError } = props;
-  const { demo, recentProducts: loadRecent, allProducts: loadAll, searchProducts } = useTrackerServices();
+  const { account, recentProducts: loadRecent, allProducts: loadAll, searchProducts } = useTrackerServices();
   const close = useSheetClose();
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -214,12 +214,12 @@ export function AddPickerContent(props: AddPickerContentProps) {
             </button>
           )}
         </div>
-        {props.mode === 'add' && !demo && <button onClick={props.onScanBarcode} className={styles.scanBtn} aria-label="Scan barcode">
+        {props.mode === 'add' && account !== null && <button onClick={props.onScanBarcode} className={styles.scanBtn} aria-label="Scan barcode">
           <BarcodeIcon size={20} />
         </button>}
       </div>
 
-      {props.mode === 'add' && !demo && <div className={styles.scopeRow}>
+      {props.mode === 'add' && account !== null && <div className={styles.scopeRow}>
         <button
           onClick={() => setGlobal(false)}
           className={`${styles.scopeBtn}${!global ? ` ${styles.scopeBtnActive}` : ''}`}

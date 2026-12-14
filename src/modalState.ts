@@ -1,6 +1,7 @@
 import type { ProductDraft } from './modals/NewProductForm';
 import type { EntryEditorDraft } from './modals/AmountPicker';
 import type { EntryGroup, EntryWithMacros, Product } from './types';
+import { computeMacros } from './macros';
 
 export type ModalState =
   | { kind: 'none' }
@@ -30,7 +31,7 @@ export type ModalState =
     }
   | { kind: 'settings'; initialGuide?: boolean }
   | { kind: 'weights' }
-  | { kind: 'entry-group-create'; entryIds: number[] }
+  | { kind: 'entry-group-create'; entryIds: number[]; onCreated: () => void }
   | { kind: 'entry-group-edit'; group: EntryGroup };
 
 // Modals that render inside <Sheet> and share the hoisted SheetOverlay.
@@ -81,10 +82,19 @@ export function returnToAmountPicker(
   editor: Extract<ModalState, { kind: 'edit-product' }>,
   product = editor.product,
 ): Extract<ModalState, { kind: 'amount-picker' }> {
+  const { entry, entryDraft } = editor;
+  // A library edit changes the unit of already-linked entries in place. A
+  // replacement is still a draft, so a change of unit needs an explicit amount.
+  const changedReplacementUnit = entry !== undefined && entry.product.id !== product.id
+    && editor.product.unit !== product.unit;
   return {
     kind: 'amount-picker',
     product,
-    entry: editor.entry,
-    ...(editor.entryDraft !== undefined ? { entryDraft: editor.entryDraft } : {}),
+    entry: entry?.product.id === product.id
+      ? { ...entry, product, macros: computeMacros(product, entry.amount) }
+      : entry,
+    ...(entryDraft !== undefined ? {
+      entryDraft: changedReplacementUnit ? { ...entryDraft, amountText: '', amountChanged: true } : entryDraft,
+    } : {}),
   };
 }

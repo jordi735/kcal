@@ -342,3 +342,46 @@ test('[J-417] a weight save invalidates a still-pending older history response',
     expect(state.weightWrites).toBe(1);
   } finally { release.resolve(); }
 });
+
+test('[J-595] a full browser cache cannot turn a committed goal save into a failed write', async ({ page }) => {
+  const state = await boot(page);
+  await openSettings(page);
+  await fields(page).last().fill('2100');
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'kcal_user') throw new DOMException('Storage full', 'QuotaExceededError');
+      set.call(this, key, value);
+    };
+  });
+  await saveButton(page).tap();
+  await expect(page.locator('.sheet')).toHaveCount(0);
+  await expect(page.getByText('/ 2100', { exact: true })).toBeVisible();
+  expect(state.settingsWrites).toEqual([{ ...original, kcal: 2100, time_zone: 'UTC' }]);
+  await openSettings(page);
+  await expectGoals(page, { ...original, kcal: 2100 });
+});
+
+test('[J-403] goal history reports an initial failure and can retry without leaving the subview', async ({ page }) => {
+  const state = await boot(page, { failSettings: true });
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Goal history', exact: true }).tap();
+  const visiblePane = page.locator('.sheet [data-sheet-scroll]');
+  await expect(visiblePane.getByText('Couldn’t load goals. Try again.', { exact: true })).toBeVisible();
+  state.failSettings = false;
+  state.settings = snapshot(changed);
+  await visiblePane.getByRole('button', { name: 'Retry' }).tap();
+  await expect(visiblePane.getByText('3000 kcal', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).tap();
+  await expectGoals(page, changed);
+  await expect(saveButton(page)).toBeEnabled();
+  expect(state.settingsReads).toBe(2);
+  expect(state.settingsWrites).toEqual([]);
+});
+
+test('[J-403] the day summary distinguishes unavailable goals from loading or unknown targets', async ({ page }) => {
+  await boot(page, { failSettings: true });
+  await expect(page.getByText('Goals unavailable', { exact: true })).toBeVisible();
+  await expect(page.getByText('Loading goals…', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('No goal recorded', { exact: true })).toHaveCount(0);
+});

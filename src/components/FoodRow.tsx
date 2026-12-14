@@ -4,7 +4,7 @@ import type { EntryWithMacros } from '../types';
 import { useRowPress } from '../hooks/useRowPress';
 import { MacroBreakdown } from './MacroBreakdown';
 import { CheckCircleIcon, CircleIcon } from './Icon';
-import styles from './FoodRow.module.css';
+import styles from './DayRow.module.css';
 
 type FoodRowProps = {
   entry: EntryWithMacros;
@@ -59,7 +59,7 @@ export function FoodRow({
         </div>
         <div className={styles.macros}>
           <div className={`mono ${styles.kcal}`}>{Math.round(macros.kcal)}</div>
-          <MacroBreakdown macros={macros} />
+          <MacroBreakdown macros={macros} className={styles.breakdown} />
         </div>
       </button>
     </div>

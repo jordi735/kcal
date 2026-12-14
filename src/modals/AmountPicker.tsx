@@ -1,8 +1,10 @@
 // AmountPicker — pick g/ml, or correct a logged food and its clock time.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Goals, Macros, Product } from '../types';
+import type { EntryWithMacros, Macros, Product } from '../types';
+import type { DayGoals } from '../goals';
 import { computeMacros, MACRO_KEYS, MACRO_META } from '../macros';
+import { sumMacros } from '../../shared/macros';
 import { cssVars } from '../styles';
 import { useTrackerServices } from '../trackerServices';
 import { Sheet } from '../components/Sheet';
@@ -22,17 +24,14 @@ export type AmountSelection = { product_id: number; unit: Product['unit']; amoun
 
 type AmountPickerProps = {
   product: Product;
-  initialAmount?: number;
-  initialUnit?: Product['unit'];
-  initialTime?: string;
-  initialDraft?: EntryEditorDraft;
-  mode: 'add' | 'edit';
-  goals: Goals | null | undefined;
-  existingTotals: Macros;
+  entry: EntryWithMacros | undefined;
+  initialDraft: EntryEditorDraft | undefined;
+  dayGoals: DayGoals;
+  otherMacros: readonly Macros[] | null;
   onConfirm: (selection: AmountSelection) => void;
   onClose: () => void;
-  onDelete?: () => void;
-  onEditProduct?: (product: Product, draft: EntryEditorDraft) => void;
+  onDelete: (entry: EntryWithMacros) => void;
+  onEditProduct: (product: Product, draft: EntryEditorDraft) => void;
   refreshVersion: number;
   onRefreshError: () => void;
 };
@@ -44,7 +43,7 @@ const fmtOneDecimal = (n: number): string => (Math.round(n * 10) / 10).toFixed(1
 
 export function AmountPicker(props: AmountPickerProps) {
   return (
-    <Sheet label={props.mode === 'edit' ? 'Edit entry' : 'Add portion'} onClose={props.onClose}>
+    <Sheet label={props.entry ? 'Edit entry' : 'Add portion'} onClose={props.onClose}>
       <AmountPickerInner {...props} />
     </Sheet>
   );
@@ -52,7 +51,7 @@ export function AmountPicker(props: AmountPickerProps) {
 
 type GoalRowProps = {
   label: string;
-  existing: number;
+  total: number;
   entry: number;
   goal: number | null | undefined;
   unit: string;
@@ -61,14 +60,13 @@ type GoalRowProps = {
   colorDim: string;
 };
 
-function GoalRow({ label, existing, entry, goal, unit, fmt, color, colorDim }: GoalRowProps) {
-  const total = existing + entry;
+function GoalRow({ label, total, entry, goal, unit, fmt, color, colorDim }: GoalRowProps) {
   const over = goal != null && total > goal;
 
   const toTrackPct = (val: number): number =>
     goal != null && goal > 0 ? Math.min((val / goal) * 100, 100) : 0;
 
-  const existingWidth = toTrackPct(existing);
+  const existingWidth = toTrackPct(Math.max(0, total - entry));
   const totalWidth = toTrackPct(total);
   const entryWidth = Math.max(0, totalWidth - existingWidth);
 
@@ -111,31 +109,30 @@ function GoalRow({ label, existing, entry, goal, unit, fmt, color, colorDim }: G
 
 function AmountPickerInner({
   product: originalProduct,
-  initialAmount,
-  initialUnit,
-  initialTime,
+  entry,
   initialDraft,
-  mode,
-  goals,
-  existingTotals,
+  dayGoals,
+  otherMacros,
   onConfirm,
   onDelete,
   onEditProduct,
   refreshVersion,
   onRefreshError,
 }: Omit<AmountPickerProps, 'onClose'>) {
+  const { values: goals, notice } = dayGoals;
   const { recentAmounts } = useTrackerServices();
+  const initialAmount = entry?.amount ?? 100;
   const foodPicker = useSheetSubview();
   const [replacement, setReplacement] = useState<Product | null>(null);
   const product = replacement ?? originalProduct;
   const [history, setHistory] = useState<number[] | null>(null);
   const [draftAmount, setDraftAmount] = useState<number | null>(() => initialDraft !== undefined
     ? initialDraft.amountText.trim() === '' ? null : Number(initialDraft.amountText)
-    : initialAmount ?? 100);
+    : initialAmount);
   const [userChangedAmount, setUserChangedAmount] = useState(initialDraft?.amountChanged ?? false);
-  const [text, setText] = useState(initialDraft?.amountText ?? String(initialAmount ?? 100));
+  const [text, setText] = useState(initialDraft?.amountText ?? String(initialAmount));
   const focused = useRef(false);
-  const [localTime, setLocalTime] = useState(initialDraft?.localTime ?? initialTime ?? '');
+  const [localTime, setLocalTime] = useState(initialDraft?.localTime ?? entry?.local_time ?? '');
   const [userChangedTime, setUserChangedTime] = useState(initialDraft?.timeChanged ?? false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const timeRef = useRef<HTMLInputElement | null>(null);
@@ -143,7 +140,7 @@ function AmountPickerInner({
 
   // Derive the prefill instead of writing to the draft after paint. Input
   // in the frame that history arrives must also win for previews and steps.
-  const prefillFromHistory = mode === 'add' && !userChangedAmount && initialAmount === undefined && initialDraft === undefined;
+  const prefillFromHistory = entry === undefined && !userChangedAmount && initialDraft === undefined;
   const amount = prefillFromHistory ? history?.[0] ?? 100 : draftAmount;
 
   useEffect(() => {
@@ -187,13 +184,16 @@ function AmountPickerInner({
   };
   // Unchanged legacy fields remain usable for partial corrections. Their old
   // values are omitted from the update. New input follows current validation.
-  const preserveAmount = mode === 'edit' && !userChangedAmount && amount === initialAmount && unit === initialUnit;
+  const preserveAmount = entry !== undefined && !userChangedAmount && amount === initialAmount
+    && (product.id === entry.product.id || unit === entry.product.unit);
   const amountError = !preserveAmount && !isEntryAmount(amount);
-  const timeError = mode === 'edit' && userChangedTime && !isLocalTime(localTime);
+  const timeError = entry !== undefined && userChangedTime && !isLocalTime(localTime);
   // Keep the draft visible without subtracting food or projecting an
   // unloggable portion. Untouched legacy amounts still count as recorded.
   const previewAmount = amountError || amount === null ? 0 : amount;
   const macros = computeMacros(product, previewAmount);
+  // Sum the individual portions together so preview and saved totals agree.
+  const totals = otherMacros === null ? null : sumMacros([...otherMacros, macros]);
 
   const editorDraft = (): EntryEditorDraft => {
     const raw = inputRef.current?.value ?? text;
@@ -229,34 +229,32 @@ function AmountPickerInner({
       return;
     }
     const time = timeRef.current?.value ?? localTime;
-    if (mode === 'edit' && userChangedTime && !isLocalTime(time)) {
+    if (entry !== undefined && userChangedTime && !isLocalTime(time)) {
       setLocalTime(time);
       return;
     }
     // Keep invalid input focused so typing and Escape still reach the editor.
     inputRef.current?.blur();
     onConfirm({ product_id: product.id, unit, amount,
-      ...(mode === 'edit' && userChangedTime ? { local_time: time } : {}),
+      ...(entry !== undefined && userChangedTime ? { local_time: time } : {}),
     });
   };
 
-  const title = mode === 'edit' ? 'Edit entry' : 'How much?';
-  const confirmLabel = mode === 'edit' ? 'Save' : 'Add to day';
+  const title = entry ? 'Edit entry' : 'How much?';
+  const confirmLabel = entry ? 'Save' : 'Add to day';
 
   return (
     <>
       <div className={styles.pane} hidden={foodPicker.isOpen}>
         <div className={styles.header}>
           <span className={`mono caps ${styles.title}`}>{title}</span>
-          {onEditProduct !== undefined && (
-            <button
-              onClick={() => onEditProduct(product, editorDraft())}
-              className={styles.editBtn}
-              aria-label="Edit product"
-            >
-              <PencilIcon size={16} />
-            </button>
-          )}
+          <button
+            onClick={() => onEditProduct(product, editorDraft())}
+            className={styles.editBtn}
+            aria-label="Edit product"
+          >
+            <PencilIcon size={16} />
+          </button>
         </div>
 
         <div {...(!foodPicker.isOpen ? { 'data-sheet-scroll': true } : {})} className={`no-scroll ${styles.scroll}`}>
@@ -269,7 +267,7 @@ function AmountPickerInner({
             </div>
           </div>
 
-          {mode === 'edit' && <div className={styles.entryControls}>
+          {entry !== undefined && <div className={styles.entryControls}>
             <input ref={timeRef} type="time" aria-label="Entry time" value={localTime}
               aria-invalid={timeError} onInput={(event) => {
                 setUserChangedTime(true);
@@ -282,32 +280,36 @@ function AmountPickerInner({
             {timeError && <span role="alert" className={styles.amountError}>Enter a time in HH:MM format.</span>}
           </div>}
 
-          <div className={styles.macros} role="group" aria-label="Daily totals">
-            {goals == null && <p className="mono tiny">{goals === undefined ? 'Loading goals…' : 'No goal recorded for this day'}</p>}
-            <GoalRow
-              label="Kcal"
-              existing={existingTotals.kcal}
-              entry={macros.kcal}
-              goal={goals?.kcal}
-              unit=""
-              fmt={fmtInt}
-              color="var(--kcal)"
-              colorDim="var(--kcal-dim)"
-            />
-            {MACRO_KEYS.map((k) => (
+          {totals === null ? (
+            <p className={`mono tiny ${styles.macros}`}>Daily totals unavailable</p>
+          ) : (
+            <div className={styles.macros} role="group" aria-label="Daily totals">
+              {goals == null && <p className="mono tiny">{notice ?? 'No goal recorded for this day'}</p>}
               <GoalRow
-                key={k}
-                label={MACRO_META[k].label}
-                color={MACRO_META[k].color}
-                colorDim={MACRO_META[k].colorDim}
-                existing={existingTotals[k]}
-                entry={macros[k]}
-                goal={goals?.[k]}
-                unit="g"
-                fmt={fmtOneDecimal}
+                label="Kcal"
+                total={totals.kcal}
+                entry={macros.kcal}
+                goal={goals?.kcal}
+                unit=""
+                fmt={fmtInt}
+                color="var(--kcal)"
+                colorDim="var(--kcal-dim)"
               />
-            ))}
-          </div>
+              {MACRO_KEYS.map((k) => (
+                <GoalRow
+                  key={k}
+                  label={MACRO_META[k].label}
+                  color={MACRO_META[k].color}
+                  colorDim={MACRO_META[k].colorDim}
+                  total={totals[k]}
+                  entry={macros[k]}
+                  goal={goals?.[k]}
+                  unit="g"
+                  fmt={fmtOneDecimal}
+                />
+              ))}
+            </div>
+          )}
 
           <div className={styles.amountBox}>
             <div className={styles.amountControls}>
@@ -391,9 +393,9 @@ function AmountPickerInner({
         </div>
 
         <div className={styles.actions}>
-          {onDelete && (
+          {entry && (
             <button
-              onClick={onDelete}
+              onClick={() => onDelete(entry)}
               className={styles.deleteBtn}
               aria-label="Delete entry"
             >

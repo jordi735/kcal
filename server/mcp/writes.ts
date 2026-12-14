@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { db } from '../db.js';
 import { WriteError } from '../errors.js';
 import { log } from '../log.js';
-import { createWithReceipt } from '../idempotency.js';
+import { createWithReceipt, type CreateResult } from '../idempotency.js';
 import { normalizeEntryGroupName } from '../../shared/normalize.js';
 import { MAX_ENTRY_GROUP_MEMBERS } from '../../shared/constraints.js';
 import { parseProductText } from '../../shared/productText.js';
@@ -43,14 +43,17 @@ function normalizeNewProduct(input: z.output<typeof newProductInput>) {
   };
 }
 
+type WriteResult = McpEntryWriteResult | McpEntryDeleteResult | McpProductWriteResult | McpProductDeleteResult
+  | McpEntryGroupResult | McpUngroupResult | McpEntryGroupDeleteResult;
+
 export function registerWriteTools(server: McpServer, user_id: number, canWrite: boolean): void {
-  function mutationResult<T extends Record<string, unknown>>(toolName: string, write: () => T): CallToolResult {
+  function mutationResult(toolName: string, write: () => WriteResult | CreateResult): CallToolResult {
     try {
       // Check here as well as at registration so every mutation has a scope gate.
       if (!canWrite) return { isError: true, content: [{ type: 'text', text: 'insufficient_scope' }] };
       requireAccount(user_id);
       const result = write();
-      const replayed = (result as { receipt?: McpCreationReceipt }).receipt?.replayed === true;
+      const replayed = 'receipt' in result && result.receipt.replayed;
       // Shared writes may run under a batch/receipt transaction. Emit success
       // only after that outer transaction has committed, never for its savepoints.
       log.info(replayed ? 'MCP creation replayed' : 'MCP mutation committed', { userId: user_id, toolName });
@@ -62,14 +65,13 @@ export function registerWriteTools(server: McpServer, user_id: number, canWrite:
     }
   }
 
-  function writeResult<T extends McpEntryWriteResult | McpEntryDeleteResult | McpProductWriteResult | McpProductDeleteResult
-    | McpEntryGroupResult | McpUngroupResult | McpEntryGroupDeleteResult>(
+  function writeResult<T extends WriteResult>(
     toolName: string, schema: z.ZodType<T>, write: () => T,
   ): CallToolResult {
     return mutationResult(toolName, () => db.transaction(() => schema.parse(write()))());
   }
 
-  function createResult<T extends Record<string, unknown> & { receipt: McpCreationReceipt }>(
+  function createResult<T extends CreateResult>(
     toolName: string, key: string, normalizedInput: unknown, schema: z.ZodType<T>,
     write: (receipt: McpCreationReceipt) => T,
   ): CallToolResult {

@@ -1,9 +1,10 @@
-import { E2E_DATABASE_PATH, E2E_ORIGIN, E2E_PORT, E2E_USER_STATE } from './tests/e2e/test-config';
+import { E2E_DATABASE_PATH, E2E_HOST, E2E_ORIGIN, E2E_PORT, E2E_USER_STATE } from './tests/e2e/test-config';
+import { serverFixtureEnvironment } from './tests/e2e/server-fixture';
 import { defineConfig, devices } from '@playwright/test';
 
 // Prod topology: one Express process on :3001 serves both dist/ and the API.
-// Invoking tsx directly (not via `npm run server:start`) so that our test env
-// below is the sole source of truth — avoids shadowing from .env-file loading.
+// Invoke tsx directly to skip .env. Playwright inherits the shell environment,
+// so explicitly pin the optional server settings too. Test login is loopback-only.
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -39,17 +40,14 @@ export default defineConfig({
     timeout: 120_000,
     stdout: 'ignore',
     stderr: 'pipe',
-    env: {
-      APP_ENV: 'test',
+    env: serverFixtureEnvironment(E2E_DATABASE_PATH, {
       PORT: E2E_PORT,
-      DATABASE_PATH: E2E_DATABASE_PATH,
-      TEST_MODE: 'true',
-      POSTMARK_SERVER_TOKEN: 'unused',
-      POSTMARK_FROM: 'test@test.local',
-      SESSION_EXPIRY_DAYS: '7',
-      LOGIN_CODE_EXPIRY_MINUTES: '10',
+      BIND_HOST: E2E_HOST,
+      CSP_MODE: 'enforce',
+      DEBUG_ALLOW_IPS: '',
+      TRUST_PROXY: 'loopback',
       LOG_LEVEL: 'warn',
       PUBLIC_ORIGIN: E2E_ORIGIN,
-    },
+    }),
   },
 });

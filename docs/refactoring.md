@@ -7,8 +7,8 @@ against observable behavior. Later sections record subsequent changes and their
 verification. See [MCP setup and contracts](mcp.md) for the current tool contract.
 
 This is a historical record. Earlier module names and bundle sizes reflect
-their respective revisions. See [the December cleanup](#december-2026-cleanup)
-for the current boundaries and the behavior fixes made during that pass.
+their respective revisions. See [the landing and tracker follow-up](#landing-and-tracker-follow-up)
+for the latest boundaries and verification.
 
 ## Baseline and inventory
 
@@ -698,3 +698,47 @@ the picker order and all palette tokens. Both MCP tool tables matched tool
 registration, and the sample food passed the entry schema. An isolated
 launcher check used a stand-in CLI and disposable state to exercise prompt
 delivery, initialization, resume, completion, reset, invalid state and retries.
+
+## Landing and tracker follow-up
+
+The 2026-12-13 review started at `e32fca9`. The updated demo in `ccf3331`
+became the comparison point for the grouped breakfast and device theme.
+
+- [App](../src/App.tsx) chooses the session and composes the tracker.
+  [AppModals](../src/components/AppModals.tsx) owns transitions between
+  editors. The account and demo share day projections and group updates.
+  Their [services](../src/trackerServices.ts) keep persistence separate.
+  Every API request captures its initiating session, including sign-in.
+- Home and the portion editor withhold daily totals until the first complete
+  day read. Failed reads offer Retry. Time-only corrections omit the amount
+  even if another tab changed the linked product’s unit. Settings and Home
+  distinguish unavailable goals from dates before the first goal record.
+  Sheet exit retires keyboard actions and pending navigation together.
+- The product form disables its fields during a save. The scroll container
+  stays outside the fieldset so focusing a lower field at 200% zoom keeps
+  Cancel and Save in view.
+- The [shared calculation](../shared/macros.ts) uses compensated summation
+  to match SQLite at rounding boundaries. J-590 covers 10, 120 and 20 g of
+  a 73 kcal/100 g food. The sum is 109.5 kcal and displays as 110.
+  Historical creation receipts retain their stored values.
+- Daily SQL aggregates no longer join group metadata. First sign-in and
+  initial settings reads each avoid one user lookup. Adoption and readback
+  share a transaction. The sequential reuse check still has no unique
+  constraint. Replay rejects an inconsistent owner or replay marker.
+- The recording and setup players share visibility handling. The page loads
+  the poster on first entry and reuses the bundled Latin Geist in the tracker.
+  Remote font styles no longer block rendering.
+
+The original serial suite passed before edits. The modal and service changes
+preserved geometry across 278 fixed-clock Chromium captures. Separate layout
+checks exercised large values and rotation in Carbon and Paper. Repeated
+demo visits made no account calls. In-memory SDK comparisons preserved both
+tool inventories, descriptions, schemas, annotations and instructions.
+The documented one-off food replayed without duplication. A clean installation
+and disposable production restart verified assets, migrations, database
+integrity and OAuth discovery with the connector enabled and disabled.
+
+The final `npm run check`, production build and serial Playwright suite passed.
+A separate exercise ran 3,000 mixed operations across three test accounts.
+All 19,277 comparisons of cached days against SQLite agreed on entries, group
+membership, macro totals and high-quality protein.

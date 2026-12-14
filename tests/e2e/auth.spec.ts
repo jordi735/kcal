@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { lastSignInCode, startSignIn } from './auth-helpers';
+import { lastSignInCode, signedInThenOut, signInViaApi, startSignIn } from './auth-helpers';
+import { deferred, frame } from './app-refresh-helpers';
 import { signInFresh } from './helpers';
 
 // Each test starts signed out. Revoking the shared session would break later tests.
@@ -15,11 +16,14 @@ test('[J-002] sign out clears the server session and returns to the landing page
   expect(tokenBefore).toBeTruthy();
 
   await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  const revoked = page.waitForResponse(response => new URL(response.url()).pathname === '/auth/logout'
+    && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Sign out', exact: true }).tap();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeInViewport();
   await expect(page.getByPlaceholder('you@example.com')).toBeVisible();
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toHaveCount(0);
 
+  expect((await revoked).status()).toBe(200);
   const probe = await request.get('/entries?date=2024-01-01', {
     headers: { Authorization: `Bearer ${tokenBefore}` },
   });
@@ -40,10 +44,12 @@ test('[J-003] wrong code shows error and keeps user on the code step', async ({ 
 
   const code = await lastSignInCode(request, email);
   const codeInput = page.getByLabel('6-digit sign-in code');
+  await expect(codeInput).toBeFocused();
   await codeInput.fill(wrongFor(code));
 
   await expect(page.getByText('Invalid or expired code.')).toBeVisible();
   await expect(codeInput).toHaveValue('');
+  await expect(codeInput).toBeFocused();
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toHaveCount(0);
 });
 
@@ -162,9 +168,15 @@ test('[J-053] code input strips non-digits before counting to 6', async ({ page,
   // 5 digits + 1 letter — 6 chars total, 5 digits after the strip.
   const noisy = code.slice(0, 5) + 'a';
   await codeInput.fill(noisy);
-  // Controlled re-render leaves only the stripped digits in the input.
+  // A second non-digit does not change the stored value. It still has to
+  // leave the last slot available for the final digit.
   await expect(codeInput).toHaveValue(code.slice(0, 5));
+  await codeInput.press('a');
+  expect(await codeInput.inputValue()).toBe(code.slice(0, 5));
   expect(verifications).toHaveLength(0);
+  await codeInput.press(code.slice(-1));
+  await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
+  expect(verifications).toHaveLength(1);
 });
 
 test('[J-054] /auth/request-code normalizes email to lowercase', async ({ request }) => {
@@ -215,4 +227,158 @@ test('[J-056] authMiddleware rejects missing/invalid bearer with 401 unauthorize
     expect(r.status(), label).toBe(401);
     expect(await r.json(), label).toEqual({ error: 'unauthorized' });
   }
+});
+
+test('[J-588] sending a code locks its address until delivery succeeds or fails', async ({ page, request }) => {
+  const email = `pending-code-${Date.now()}@test.local`;
+  const release = deferred();
+  await page.route('**/auth/request-code', async route => {
+    await release.promise;
+    await route.fulfill({ status: 500, json: { error: 'internal_error' } });
+  }, { times: 1 });
+  await page.goto('/');
+  const field = page.getByRole('textbox', { name: 'Email', exact: true });
+  await field.fill(email);
+  const sent = page.waitForRequest('**/auth/request-code');
+  await field.press('Enter');
+  try {
+    expect((await sent).postDataJSON()).toEqual({ email });
+    await expect(field).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Clear', exact: true })).toBeDisabled();
+  } finally {
+    release.resolve();
+  }
+  await expect(page.getByRole('alert')).toHaveText('Could not send code');
+  await expect(field).toBeEnabled();
+  await expect(field).toHaveValue(email);
+  await expect(page.getByRole('button', { name: 'Clear', exact: true })).toBeEnabled();
+  await field.press('Enter');
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
+  const code = await lastSignInCode(request, email);
+  await page.getByLabel('6-digit sign-in code').fill(code);
+  await expect(page.getByText('No food logged')).toBeVisible();
+});
+
+test('[J-588] resending cannot race verification or change the address in flight', async ({ page, request }) => {
+  await page.clock.install();
+  const email = `pending-resend-${Date.now()}@test.local`;
+  await startSignIn(page, email, 'tap');
+  await page.clock.runFor(31_000);
+  const code = page.getByLabel('6-digit sign-in code');
+  await code.fill('12');
+  const release = deferred();
+  await page.route('**/auth/request-code', async route => {
+    await release.promise;
+    await route.continue();
+  });
+  const sent = page.waitForRequest('**/auth/request-code');
+  await page.getByRole('button', { name: 'Resend code', exact: true }).tap();
+  try {
+    expect((await sent).postDataJSON()).toEqual({ email });
+    await expect(code).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Use a different email' })).toBeDisabled();
+  } finally {
+    release.resolve();
+  }
+  await expect(page.getByText('A new code was sent.')).toBeVisible();
+  await expect(code).toHaveValue('');
+  await expect(code).toBeFocused();
+  await code.fill(await lastSignInCode(request, email));
+  await expect(page.getByText('No food logged')).toBeVisible();
+});
+
+test('[J-589] delayed timers count elapsed time for resend and verification limits', async ({ page }) => {
+  await page.clock.install();
+  await startSignIn(page, `elapsed-${Date.now()}@test.local`, 'tap');
+  const input = page.getByLabel('6-digit sign-in code');
+  await expect(input).toBeFocused();
+  // Only one callback runs on wake, as in a suspended mobile browser.
+  await page.clock.fastForward(31_000);
+  await expect(page.getByRole('button', { name: 'Resend code', exact: true })).toBeEnabled();
+  await page.route('**/auth/verify-code', route => route.fulfill({
+    status: 429, headers: { 'Retry-After': '60' }, json: { error: 'too_many_requests' },
+  }));
+  await input.fill('123456');
+  await expect(page.getByText(/Too many attempts. Try again in/)).toBeVisible();
+  await page.clock.fastForward(40_000);
+  await expect(input).toBeDisabled();
+  await page.clock.fastForward(21_000);
+  await expect(input).toBeEnabled();
+  await expect(page.getByText('You can try again now.')).toBeVisible();
+});
+
+test('[J-595] a storage quota failure at sign-in leaves no partial session', async ({ page, request }) => {
+  const email = `storage-${Date.now()}@test.local`;
+  await startSignIn(page, email, 'tap');
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'kcal_user') throw new DOMException('Storage full', 'QuotaExceededError');
+      set.call(this, key, value);
+    };
+  });
+  const input = page.getByLabel('6-digit sign-in code');
+  await input.fill(await lastSignInCode(request, email));
+  await expect(input).toHaveValue('');
+  expect(await page.evaluate(() => ['kcal_session_token', 'kcal_user'].map(key => localStorage.getItem(key) === null)))
+    .toEqual([true, true]);
+  await expect(page.getByRole('alert')).toContainText('storage');
+  await expect(page.getByRole('button', { name: 'ADD FOOD' })).toHaveCount(0);
+});
+
+for (const step of ['request-code', 'verify-code'] as const) {
+  test(`[J-592] a stale sign-in form cannot send ${step} after another tab signs in`, async ({ page, request }) => {
+    const email = `first-${Date.now()}@test.local`;
+    const next = await signInViaApi(request, `replacement-${Date.now()}@test.local`);
+    let code = '';
+    if (step === 'verify-code') {
+      await startSignIn(page, email, 'tap');
+      code = await lastSignInCode(request, email);
+    } else {
+      await page.goto('/');
+      await page.getByLabel('Email', { exact: true }).fill(email);
+    }
+    const sent: string[] = [];
+    page.on('request', req => {
+      if (new URL(req.url()).pathname === `/auth/${step}`) sent.push(step);
+    });
+    // Another tab has updated storage but its event is still queued.
+    await page.evaluate(({ session_token, user }) => {
+      localStorage.setItem('kcal_session_token', session_token);
+      localStorage.setItem('kcal_user', JSON.stringify(user));
+    }, next);
+    if (step === 'verify-code') await page.getByLabel('6-digit sign-in code').fill(code);
+    else await page.getByRole('button', { name: 'Send sign-in code' }).tap();
+
+    await expect(page.getByText('No food logged')).toBeVisible();
+    expect(sent).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('kcal_session_token'))).toBe(next.session_token);
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+    await expect(page.locator('.sheet')).toContainText(next.user.email);
+  });
+}
+
+test('[J-592] queued sign-in and logout events invalidate an older pending verification', async ({ page, request }) => {
+  const email = `pending-verify-${Date.now()}@test.local`;
+  await startSignIn(page, email, 'tap');
+  const verified = deferred();
+  const release = deferred();
+  await page.route('**/auth/verify-code', async route => {
+    const response = await route.fetch();
+    verified.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  const response = page.waitForResponse('**/auth/verify-code');
+  try {
+    await page.getByLabel('6-digit sign-in code').fill(await lastSignInCode(request, email));
+    await verified.promise;
+    // The suspended page sees both changes when storage is already empty.
+    await signedInThenOut(page);
+  } finally { release.resolve(); }
+  await (await response).finished();
+  await frame(page);
+  await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('kcal_session_token'))).toBeNull();
+  await expect(page.getByRole('button', { name: 'ADD FOOD' })).toHaveCount(0);
 });

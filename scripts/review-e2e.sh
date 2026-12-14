@@ -15,7 +15,12 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 STATE_DIR="/tmp/kcal-e2e-review"
 
-if [[ "${1:-}" == "--reset" ]]; then
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--reset" ) ]]; then
+  echo "Usage: $0 [--reset]" >&2
+  exit 2
+fi
+
+if (( $# == 1 )); then
   rm -rf "$STATE_DIR"
   echo "State cleared. Run again without --reset to start fresh."
   exit 0
@@ -89,17 +94,23 @@ check_completion() {
   fi
 
   local total current
-  total=$(awk 'END { print NR }' "$STATE_DIR/manifest.txt")
+  # The state directory can outlive a checkout. Only resume a manifest
+  # of distinct specs for this repository, including planned new files.
+  if ! total=$(awk -v base="$REPO_ROOT/tests/e2e/" '
+    index($0, base) != 1 || substr($0, length(base) + 1) !~ /^[^/]+\.spec\.ts$/ || seen[$0]++ { exit 1 }
+    END { print NR }
+  ' "$STATE_DIR/manifest.txt") || (( total == 0 )); then
+    echo "Corrupt state: expected distinct absolute spec paths under $REPO_ROOT/tests/e2e/." >&2
+    exit 1
+  fi
   current=$(cat "$STATE_DIR/current.txt")
-  if [[ ! "$current" =~ ^[0-9]+$ ]]; then
-    echo "Corrupt state: current.txt is non-numeric: $(printf %q "$current")" >&2
+  # Check the decimal spelling and length before Bash arithmetic can
+  # interpret leading zeroes as octal or wrap an oversized index.
+  if [[ ! "$current" =~ ^(0|[1-9][0-9]*)$ ]] || (( ${#current} > ${#total} || current > total )); then
+    echo "Corrupt state: current.txt must contain a decimal index from 0 to $total." >&2
     exit 1
   fi
-  if [[ ! "$total" =~ ^[0-9]+$ ]] || (( total == 0 )); then
-    echo "Corrupt state: manifest must contain at least one spec path." >&2
-    exit 1
-  fi
-  if (( current >= total )); then
+  if (( current == total )); then
     print_summary "$total"
     exit 0
   fi

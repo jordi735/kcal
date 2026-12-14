@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { api, assertSessionCurrent, isSessionCurrent, notifySessionChanged, USER_KEY, type SessionScope } from '../api';
 import { createMutationQueue } from '../mutationQueue';
-import { readStoredUser, userWithGoals } from '../session';
+import { sameGoals } from '../../shared/goals';
+import { isStorageDenied, isStorageFull, readStoredUser, userToGoals, userWithGoals } from '../session';
 import type { Goals, SettingsSaveResult, SettingsSnapshot, User } from '../types';
 
 function localTimeZone(): string {
@@ -25,10 +26,15 @@ export function useSettings(
     assertSessionCurrent(session);
     setSnapshot(fresh);
     setLoadError(false);
-    const cached = readStoredUser();
-    if (cached?.id === user.id) {
+    try {
+      const cached = readStoredUser();
+      if (cached?.id !== user.id || sameGoals(userToGoals(cached), fresh)) return;
       localStorage.setItem(USER_KEY, JSON.stringify(userWithGoals(cached, fresh)));
       notifySessionChanged();
+    } catch (error) {
+      // The server snapshot is authoritative even when this device cannot
+      // cache it. The next successful refresh can repair the cached defaults.
+      if (!isStorageDenied(error) && !isStorageFull(error)) throw error;
     }
   }, [session, user.id]);
 

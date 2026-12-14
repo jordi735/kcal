@@ -101,13 +101,14 @@ function WeekGrid({
       {days.map((d, i) => {
         const isSelected = isSameDay(d, selectedDate);
         const isToday = isSameDay(d, today);
-        const totals = totalsByDate[toLocalDateString(d)];
-        const goal = goalHistory === undefined ? null : resolveGoals(goalHistory, toLocalDateString(d));
+        const key = toLocalDateString(d);
+        const totals = totalsByDate[key];
+        const goal = goalHistory === undefined ? null : resolveGoals(goalHistory, key);
         const progress = totals && goal !== null && goal.kcal > 0 ? Math.min(1, totals.kcal / goal.kcal) : 0;
         const dayLetter = DAY_LETTERS[i] ?? '';
         return (
           <DayPill
-            key={toLocalDateString(d)}
+            key={key}
             date={d}
             dayLetter={dayLetter}
             isSelected={isSelected}
@@ -221,7 +222,7 @@ export function WeekStrip({
   };
 
   const onPointerDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
-    if (animatingRef.current) return;
+    if (animatingRef.current || !e.isPrimary) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const viewportWidth = viewportRef.current?.clientWidth ?? 0;
     dragRef.current = {
@@ -241,7 +242,9 @@ export function WeekStrip({
 
   const onPointerMove = (e: TargetedPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (!drag.active) return;
+    if (!drag.active || e.pointerId !== drag.pointerId) return;
+    // A release outside the surface can precede pointer capture.
+    if (e.pointerType !== 'touch' && (e.buttons & 1) === 0) return onPointerEnd(e);
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
     if (drag.lock === null) {
@@ -262,13 +265,13 @@ export function WeekStrip({
 
   const onPointerEnd = (e: TargetedPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (!drag.active) return;
+    if (!drag.active || e.pointerId !== drag.pointerId) return;
     const dx = e.clientX - drag.startX;
     const lock = drag.lock;
     drag.active = false;
     drag.lock = null;
     if (lock !== 'x') return;
-    if (Math.abs(dx) >= COMMIT_THRESHOLD_PX) {
+    if (e.type === 'pointerup' && Math.abs(dx) >= COMMIT_THRESHOLD_PX) {
       // Finger went left → slide forward in time (next week).
       commitTrack(dx < 0 ? 1 : -1);
     } else {

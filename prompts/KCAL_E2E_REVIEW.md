@@ -16,8 +16,10 @@ and configuration unchanged. Record issues with these under `MISSING`.
 
 The launcher resumes from three files in `/tmp/kcal-e2e-review/`.
 
-- `manifest.txt` lists existing and planned spec paths, one absolute path per line.
-- `current.txt` holds the zero-based index of the next spec to handle.
+- `manifest.txt` lists existing and planned spec paths, one distinct
+  absolute path per line directly under this checkout's `tests/e2e/`.
+- `current.txt` holds the zero-based decimal index of the next spec to
+  handle, without leading zeroes. The manifest length means complete.
 - `log.txt` is the append-only review record.
 
 ## Initialize when the manifest is absent
@@ -130,10 +132,12 @@ length. In that case leave all state untouched. Otherwise read line
 ## Verify and record the result
 
 Run `npm run check:journeys` after changing tests or the catalog. It compares
-the catalog with executable titles discovered by Playwright. Run only
-`npx playwright test <spec-file>` for the spec under review. Run commands
-serially. Each test invocation builds the frontend and starts a fresh Express
-process on port 3001 after resetting the shared test database.
+the catalog with titles discovered by Playwright and requires at least one
+case per ID without a static skip or fixme. It cannot detect runtime skips.
+Run `npx playwright test <spec-file>` only for the spec under review.
+Run commands serially. Each test invocation builds the frontend and starts
+a fresh Express process on `127.0.0.1:3001` after resetting the shared test
+database.
 
 Investigate failures. Keep a test that correctly demonstrates a product bug.
 Record the violated journey or invariant and the conflicting source location

@@ -11,7 +11,7 @@ function runAuthCase<Case extends AuthSecurityCase>(scenario: Case): Extract<Aut
     POSTMARK_FROM: 'sender@example.test',
     LOG_LEVEL: 'error',
     AUTH_SECURITY_CASE: scenario,
-  }, { timeoutMs: 15_000, inheritEnv: false });
+  }, { timeoutMs: 15_000 });
   expect(child.status, child.stderr).toBe(0);
   return JSON.parse(child.stdout) as Extract<AuthSecurityResult, { scenario: Case }>;
 }

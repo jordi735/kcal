@@ -2,8 +2,9 @@
 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { EntryGroup, EntryWithMacros, Goals, GoalHistoryItem, Macros } from '../types';
-import { McpNotice } from '../components/McpNotice';
+import type { EntryGroup, EntryWithMacros, GoalHistoryItem, Macros } from '../types';
+import type { DayGoals } from '../goals';
+import type { DayLoad } from '../hooks/useFoodCache';
 import { WeekStrip } from '../components/WeekStrip';
 import { MacroSummary } from '../components/MacroSummary';
 import { FoodRow } from '../components/FoodRow';
@@ -21,22 +22,18 @@ type HomeProps = {
   weekStart: Date;
   onChangeWeek: (monday: Date) => void;
   entries: EntryWithMacros[];
-  loaded: boolean;
+  dayLoad: DayLoad;
   totalsByDate: Record<string, Macros>;
-  goals: Goals | null | undefined;
+  dayGoals: DayGoals;
   goalHistory: GoalHistoryItem[] | undefined;
-  noticeVersion: number | null;
-  onDismissNotice: (version: number) => Promise<void>;
   onAddEntry: () => void;
   onEditEntry: (entry: EntryWithMacros) => void;
   onDeleteEntries: (entries: EntryWithMacros[]) => void;
   onMarkTagged: (entries: EntryWithMacros[], tagged: boolean) => void;
-  onCreateGroup: (entries: EntryWithMacros[]) => void;
+  onCreateGroup: (entries: EntryWithMacros[], onCreated: () => void) => void;
   onMarkGroupTagged: (groupId: number, tagged: boolean) => void;
   onEditGroup: (group: EntryGroup) => void;
-  selectionResetVersion: number;
   onOpenSettings: () => void;
-  onOpenConnectionGuide: () => void;
   onOpenWeights: () => void;
 };
 
@@ -79,12 +76,10 @@ export function Home({
   weekStart,
   onChangeWeek,
   entries,
-  loaded,
+  dayLoad,
   totalsByDate,
-  goals,
+  dayGoals,
   goalHistory,
-  noticeVersion,
-  onDismissNotice,
   onAddEntry,
   onEditEntry,
   onDeleteEntries,
@@ -92,14 +87,12 @@ export function Home({
   onCreateGroup,
   onMarkGroupTagged,
   onEditGroup,
-  selectionResetVersion,
   onOpenSettings,
-  onOpenConnectionGuide,
   onOpenWeights,
 }: HomeProps) {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<number>>(() => new Set());
-  const { demo } = useTrackerServices();
+  const demo = useTrackerServices().account === null;
   const list = useRef<HTMLDivElement>(null);
   const previousDay = useRef({ date: selectedDate, count: entries.length });
   const opener = useRef<HTMLElement | null>(null);
@@ -123,12 +116,6 @@ export function Home({
     setSelectedIds(new Set());
     setExpandedGroupIds(new Set());
   }, [selectedDate]);
-
-  // Group creation owns its naming Sheet in App, while selection remains local
-  // to Home. App bumps this only after a successful create.
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [selectionResetVersion]);
 
   const selectedEntries = useMemo(
     () => entries.filter((e) => selectedIds.has(e.id)),
@@ -176,6 +163,14 @@ export function Home({
   const canGroup =
     selectedEntries.length >= 2 && selectedEntries.every((entry) => entry.group === null);
 
+  const groupSelection = () => {
+    // Saving may finish after dismissal or navigation. Only clear the
+    // selection that opened the group form, never a later one.
+    onCreateGroup(selectedEntries, () => {
+      setSelectedIds(current => current === selectedIds ? new Set() : current);
+    });
+  };
+
   const renderFoodRow = (entry: EntryWithMacros) => (
     <FoodRow
       key={entry.id}
@@ -190,7 +185,7 @@ export function Home({
 
   return (
     <div
-      className={`${styles.shell}${banner ? ` ${styles.withBanner}` : ''}`}
+      className={`${styles.shell}${demo ? ` ${styles.withBanner}` : ''}`}
       inert={covered}
       onClickCapture={event => {
         opener.current = event.detail === 0 && event.target instanceof Element
@@ -198,7 +193,6 @@ export function Home({
       }}
     >
       {banner}
-      <McpNotice version={noticeVersion} onDismiss={onDismissNotice} onOpenGuide={onOpenConnectionGuide} />
       <WeekStrip
         selectedDate={selectedDate}
         onSelectDate={onSelectDate}
@@ -209,9 +203,16 @@ export function Home({
       />
 
       <div ref={list} className={`no-scroll ${styles.list}`}>
-        {entries.length === 0 && !loaded ? (
+        {dayLoad.status === 'failed' && (
+          <div className={styles.loadError} role="alert">
+            Couldn't load the full day.
+            <button type="button" className="btn-secondary" onClick={dayLoad.retry}>Retry</button>
+          </div>
+        )}
+        {dayLoad.status === 'loading' && (
           <div className={`mono tiny caps ${styles.loading}`}>Loading...</div>
-        ) : entries.length === 0 ? (
+        )}
+        {entries.length === 0 && dayLoad.status === 'ready' && (
           <button type="button" onClick={onAddEntry} className={styles.emptyBtn}>
             <div className={styles.plusIcon}>
               <PlusIcon size={20} />
@@ -221,7 +222,8 @@ export function Home({
               Tap here to log your first item of the day.
             </div>
           </button>
-        ) : (
+        )}
+        {entries.length > 0 && (
           <div className={styles.dayRows}>
             {dayList.map((item) => {
               if (item.kind === 'entry') {
@@ -262,12 +264,12 @@ export function Home({
         onDelete={handleDelete}
         onToggleTagged={handleToggleTagged}
         canGroup={canGroup}
-        onGroup={() => onCreateGroup(selectedEntries)}
+        onGroup={groupSelection}
       />
 
       <MacroSummary
-        entries={entries}
-        goals={goals}
+        entries={dayLoad.status === 'ready' ? entries : null}
+        dayGoals={dayGoals}
         onSettings={onOpenSettings}
         onWeights={onOpenWeights}
         onAdd={onAddEntry}

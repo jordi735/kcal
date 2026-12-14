@@ -1,5 +1,5 @@
-import type { EntryWithMacros, Macros, Product } from '../types';
-import { computeMacros, sumMacros } from '../macros';
+import type { EntryGroupRef, EntryWithMacros, Macros, Product } from '../types';
+import { computeMacros, sumEntryMacros } from '../macros';
 
 export type EntryCache = {
   entriesByDate: Record<string, EntryWithMacros[]>;
@@ -12,14 +12,30 @@ export function insertEntry(entries: readonly EntryWithMacros[], created: EntryW
   return [...entries, created].sort((a, b) => a.id - b.id);
 }
 
+// Only id and name belong on the child, even when the API also returns
+// the group date. Both the demo and the account tracker keep a flat list.
+export function groupEntries(
+  entries: readonly EntryWithMacros[], entryIds: readonly number[], { id, name }: EntryGroupRef,
+): EntryWithMacros[] {
+  const members = new Set(entryIds);
+  const group = { id, name };
+  return entries.map(entry => members.has(entry.id) ? { ...entry, group } : entry);
+}
+
+export function changeGroup(
+  entries: readonly EntryWithMacros[], id: number, name: string | null,
+): EntryWithMacros[] {
+  const group = name === null ? null : { id, name };
+  return entries.map(entry => entry.group?.id === id ? { ...entry, group } : entry);
+}
+
 export function removeEntry(
   entries: readonly EntryWithMacros[],
   id: number,
   dissolvedGroupId: number | null,
 ): EntryWithMacros[] {
   const retained = entries.filter(entry => entry.id !== id);
-  if (dissolvedGroupId === null) return retained;
-  return retained.map(entry => entry.group?.id === dissolvedGroupId ? { ...entry, group: null } : entry);
+  return dissolvedGroupId === null ? retained : changeGroup(retained, dissolvedGroupId, null);
 }
 
 // Derivation eligibility comes from the calling mutation's loaded-date snapshot.
@@ -35,7 +51,7 @@ export function updateCachedDay(
     ...cache,
     entriesByDate: { ...cache.entriesByDate, [date]: entries },
     weekTotals: deriveTotals
-      ? { ...cache.weekTotals, [date]: sumMacros(entries) }
+      ? { ...cache.weekTotals, [date]: sumEntryMacros(entries) }
       : cache.weekTotals,
   };
 }
@@ -54,7 +70,7 @@ function projectCachedDays(
     changed = true;
     entriesByDate[date] = next;
     // A partial cache must never replace a server's complete day total.
-    if (cache.loadedDates.has(date) && totalDates.has(date)) weekTotals[date] = sumMacros(next);
+    if (cache.loadedDates.has(date) && totalDates.has(date)) weekTotals[date] = sumEntryMacros(next);
   }
   return changed ? { ...cache, entriesByDate, weekTotals } : cache;
 }

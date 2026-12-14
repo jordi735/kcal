@@ -6,7 +6,7 @@ import { resolveGoals, sameGoals } from '../shared/goals.js';
 import { isLocalDate } from '../shared/constraints.js';
 import type {
   GoalComparison, GoalHistoryItem, GoalHistoryRow, Macros,
-  SettingsSaveResult, SettingsSnapshot, WeekSumRow,
+  GoalsRow, SettingsSaveResult, SettingsSnapshot, UserRow, WeekSumRow,
 } from './types.js';
 
 function rowGoals(row: GoalHistoryRow): Macros {
@@ -19,23 +19,22 @@ export function readGoalHistory(userId: number): GoalHistoryItem[] {
 }
 
 // Undated defaults only apply to accounts without any dated goal history.
-function readLegacyGoals(userId: number): Macros | null {
-  const row = statements.users.selectGoalsById.get(userId);
-  return row === undefined ? null : {
+function legacyGoals(row: GoalsRow): Macros {
+  return {
     kcal: row.goal_kcal, protein: row.goal_protein, carbs: row.goal_carbs, fat: row.goal_fat,
   };
 }
 
-export function readCurrentGoals(userId: number): Macros | null {
-  const latest = statements.goalHistory.latest.get(userId);
-  return latest === undefined ? readLegacyGoals(userId) : rowGoals(latest);
+export function readCurrentGoals(user: UserRow): Macros {
+  const latest = statements.goalHistory.latest.get(user.id);
+  return latest === undefined ? legacyGoals(user) : rowGoals(latest);
 }
 
 export function readSettings(userId: number): SettingsSnapshot {
+  const user = statements.users.settings.get(userId);
+  if (user === undefined) throw new WriteError(404, 'not_found');
   const history = readGoalHistory(userId);
-  const goals = history.at(-1)?.goals ?? readLegacyGoals(userId);
-  const user = statements.users.notice.get(userId);
-  if (goals === null || user === undefined) throw new WriteError(404, 'not_found');
+  const goals = history.at(-1)?.goals ?? legacyGoals(user);
   return { ...goals, goal_history: history, mcp_notice_version: user.mcp_notice_version };
 }
 
@@ -92,9 +91,9 @@ export function saveGoals(userId: number, goals: Macros, timeZone: unknown): Set
 export function dismissMcpNotice(userId: number, version: number): { mcp_notice_version: number | null } {
   return db.transaction(() => {
     statements.users.dismissNotice.run(userId, version);
-    const user = statements.users.notice.get(userId);
+    const user = statements.users.settings.get(userId);
     if (user === undefined) throw new WriteError(404, 'not_found');
-    return user;
+    return { mcp_notice_version: user.mcp_notice_version };
   })();
 }
 

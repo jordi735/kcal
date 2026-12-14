@@ -8,6 +8,7 @@
 
 .headline {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   margin-bottom: 14px;
@@ -25,6 +26,7 @@
 
 .kcalRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 4px;
 }
@@ -48,6 +50,7 @@
 
 .consumedCol {
   display: flex;
+  margin-left: auto;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
@@ -88,7 +91,8 @@
 
 .macroGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
   gap: 18px;
   margin-bottom: 20px;
 }

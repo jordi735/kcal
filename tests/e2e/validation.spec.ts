@@ -14,18 +14,7 @@ import { fillNutField } from './helpers';
 test('[J-011] server rejects product kcal > 2000 cap — form stays open, no row added', async ({
   page,
 }) => {
-  // products.ts isPer100 caps kcal at 2000. NewProductForm's `valid`
-  // only checks fields-are-filled, so the request goes through and the
-  // server returns 400 invalid_product. App.tsx catches the error, leaves
-  // the sheet mounted for retry, and the entry is never created.
-  //
-  // Mutation cases this catches:
-  //   - cap removed entirely (kcal flowed through, row appears) — fails
-  //     `food-row count == 0` and the AmountPicker negative-path.
-  //   - error swallowed in App.tsx (sheet auto-closes despite 400) — fails
-  //     `New Product` visibility.
-  //   - response status code wrong — fails the explicit response.status() check.
-
+  // A complete form can still exceed the server's per-100 limit.
   await page.goto('/');
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
   await page.getByRole('button', { name: 'Add New' }).tap();
@@ -50,12 +39,8 @@ test('[J-011] server rejects product kcal > 2000 cap — form stays open, no row
   expect(response.status()).toBe(400);
   expect(await response.json()).toEqual({ error: 'invalid_product' });
 
-  // Form still mounted (positive — error UX leaves it open for retry).
   await expect(page.getByText('New Product', { exact: true })).toBeVisible();
-  // AmountPicker never opened (negative — successful flow short-circuited
-  // before reaching App.tsx's setModal('amount-picker')).
   await expect(page.getByText('How much?')).toHaveCount(0);
-  // No row inserted on the home list — proves the entry was never created.
   await expect(
     page.locator('.food-row').filter({ hasText: 'E2E Over Cap' }),
   ).toHaveCount(0);
@@ -146,7 +131,7 @@ test('[J-012] XSS in product name renders as literal text everywhere', async ({ 
     throw new Error(`unexpected dialog: ${dialog.message()}`);
   });
 
-  const XSS_NAME = '<img src=x onerror=alert(1)><b>e2e-xss-name</b>';
+  const XSS_NAME = `<img src=x onerror=alert(1)><b>e2e-xss-name</b> ${Date.now()}`;
 
   await page.goto('/');
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
@@ -202,13 +187,14 @@ test('[J-157] XSS in brand field renders as literal text — no dialog fires', a
     throw new Error(`unexpected dialog: ${dialog.message()}`);
   });
 
+  const name = `E2E XSS Brand ${Date.now()}`;
   const RAW_BRAND = '<img src=x onerror=alert(2)>';
   const NORMALIZED_BRAND = '<img Src=x Onerror=alert(2)>';
 
   await page.goto('/');
   await page.getByRole('button', { name: 'ADD FOOD' }).tap();
   await page.getByRole('button', { name: 'Add New' }).tap();
-  await page.getByPlaceholder('e.g. Peanut Butter').fill('E2E XSS Brand');
+  await page.getByPlaceholder('e.g. Peanut Butter').fill(name);
   await page.locator('.sheet').getByRole('textbox', { name: 'Brand', exact: true }).fill(RAW_BRAND);
   await fillNutField(page, 'Kcal', '100');
   await fillNutField(page, 'Protein', '5');
@@ -224,7 +210,7 @@ test('[J-157] XSS in brand field renders as literal text — no dialog fires', a
   // includes the literal `<` and `>` only because Preact escaped them.
   // (If brand were innerHTML'd, the img would parse and the dialog
   // tripwire would fire instead of reaching this assertion.)
-  const row = page.locator('.food-row').filter({ hasText: 'E2E XSS Brand' });
+  const row = page.locator('.food-row').filter({ hasText: name });
   await expect(row).toContainText(NORMALIZED_BRAND);
 });
 

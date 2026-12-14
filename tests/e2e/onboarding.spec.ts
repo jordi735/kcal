@@ -1,26 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { fillNutField, seedProductAndLog, signInFresh } from './helpers';
 
-// Onboarding is the chain of state transitions a brand-new account walks
-// through on its first session — empty Home, idleEmpty AddPicker, migration-
-// default goals, then the cascade triggered by the first log: Recent surfaces
-// in AddPicker, addedProductIds checkmark appears, MacroSummary recomputes.
-// Each one of those transitions is fragile in its own way, so each gets
-// dedicated proof. Shared storageState carries 20+ products from Tier 1
-// tests, so a per-test fresh sign-in is mandatory.
+// These flows depend on an empty library and a new account's default goals.
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test('[J-104] full first-time onboarding: signup → empty → first product → first log → updated home', async ({
   page,
   request,
 }) => {
-  // The end-to-end happy path that NO existing test asserts in one go. Each
-  // hop along the chain is individually covered (empty state, AddPicker
-  // idleEmpty, NewProductForm validation, AmountPicker default 100, MacroSummary
-  // computed totals), but the integration between them is not — a regression
-  // that broke the new-product → amount-picker modal transition, dropped the
-  // optimistic addEntry update, or stale-cached entriesByDate would slip past
-  // every per-component test. This spec ties them together.
   await signInFresh(page, request, 'onb');
 
   // Sanity: brand-new user lands on the empty home with default kcal goal.
@@ -46,10 +33,7 @@ test('[J-104] full first-time onboarding: signup → empty → first product →
   await fillNutField(page, 'Fat', '5');
   await page.getByRole('button', { name: /Save & Continue/ }).tap();
 
-  // App.tsx onProductSave transitions modal to amount-picker after
-  // the POST /products resolves. AddPicker's search input is gone; "How much?"
-  // (AmountPicker.tsx) is mounted. Catches a regression that re-opened
-  // AddPicker instead of AmountPicker after save.
+  // Saving the first product takes the user directly to its portion.
   await expect(page.getByText('How much?')).toBeVisible();
   await expect(page.getByPlaceholder('Search products...')).toHaveCount(0);
   await page.getByRole('spinbutton').fill('100');
@@ -65,9 +49,6 @@ test('[J-104] full first-time onboarding: signup → empty → first product →
   await expect(row.getByText('400', { exact: true })).toBeVisible();
   await expect(row).toContainText('100g');
 
-  // MacroSummary refresh: 2400 - 400 = 2000 remaining; "400 kcal" consumed.
-  // useMemo on `entries` in MacroSummary.tsx must re-fire — a stale dep
-  // array would leave both numbers at 2400/0.
   await expect(page.getByText('Kcal remaining')).toBeVisible();
   await expect(page.getByText('Over budget')).toHaveCount(0);
   await expect(page.getByText('2000', { exact: true })).toBeVisible();
@@ -79,11 +60,6 @@ test('[J-105] first log replaces idleEmpty with Recent section in AddPicker', as
   page,
   request,
 }) => {
-  // AddPicker.tsx sets idleEmpty when BOTH /products/recent and
-  // /products/all return []. After the first log, /products/recent returns
-  // exactly one product, so the branch flips to Recent + recents.map(renderRow).
-  // Mutation: dropping `recents.length > 0` from the conditional would still
-  // render the empty list but skip the Recent header — this catches that.
   await signInFresh(page, request, 'onb');
   await seedProductAndLog(
     page,
@@ -112,12 +88,7 @@ test('[J-106] addedProductIds check icon appears next to today logged products i
   page,
   request,
 }) => {
-  // AddPicker.tsx — `{added && <CheckIcon size={12} ...}`. App.tsx addedProductIds
-  // builds `addedProductIds` from `todayEntries.map((e) => e.product.id)`.
-  // Any mutation that drops the Set construction, swaps `todayEntries` for a
-  // different list, or breaks the `addedProductIds.has(p.id)` check would
-  // hide the affordance. Compare a logged product (icon expected) against an
-  // unlogged-but-owned product (no icon) for full mutation resistance.
+  // Give the same user one logged food and one saved but unlogged food.
   await signInFresh(page, request, 'onb');
 
   // Fresh user's bearer token — read after sign-in completes so we can seed
@@ -132,9 +103,6 @@ test('[J-106] addedProductIds check icon appears next to today logged products i
     '100',
   );
 
-  // API-only: same user, no log. /products/all and /products/recent are user-
-  // scoped so this row appears in AddPicker but not in addedProductIds (the
-  // user hasn't logged it on `selectedKey`).
   const seed = await request.post('/products', {
     headers: { Authorization: `Bearer ${token}` },
     data: {
@@ -170,35 +138,19 @@ test('[J-107] brand-new user has migration default goals visible in Settings', a
   page,
   request,
 }) => {
-  // server/migrations/001_init.sql — kcal=2400, protein=180, carbs=240, fat=80.
-  // After signin, App.tsx onVerifyCode maps the returned user to goals
-  // state from the User row the server just minted. Settings then reads those
-  // goals from props (AppModals.tsx). Mutation surface: server returning a User
-  // without goal_* fields → undefined → Number(undefined) = NaN; or App reading
-  // fallback goals instead of user goals (the fallback coincidentally matches in this
-  // codebase, so the comparison is value-by-value to exercise the four
-  // independent props rather than rely on a structural diff).
-  //
-  // Settings spinbutton order is positional per AGENTS.md: 0=Protein, 1=Carbs,
-  // 2=Fat, 3=Kcal (MACRO_KEYS first, kcal last). A label-based query would be
-  // ambiguous — "Kcal" appears in the daily-goals row AND in the "kcal from
-  // macros" subheading.
   await signInFresh(page, request, 'onb');
 
   await page.getByRole('button', { name: 'Settings' }).tap();
   await expect(page.getByText('Daily goals')).toBeVisible();
 
-  const inputs = page.getByRole('spinbutton');
-  await expect(inputs.nth(0)).toHaveValue('180');
-  await expect(inputs.nth(1)).toHaveValue('240');
-  await expect(inputs.nth(2)).toHaveValue('80');
-  await expect(inputs.nth(3)).toHaveValue('2400');
-
-  // Macro split readout in Settings derives total kcal from 4*p + 4*c + 9*f.
-  // 4*180 + 4*240 + 9*80 = 720 + 960 + 720 = 2400 — equal to kcal goal,
-  // so |2400-2400| = 0 ≤ 50 → mismatch banner stays hidden. This is the
-  // "defaults are internally consistent" invariant; if a future migration
-  // bumps any one default into mismatch territory, this surfaces it.
+  const sheet = page.locator('.sheet');
+  const defaults = { Protein: '180', Carbs: '240', Fat: '80', Kcal: '2400' };
+  for (const [name, value] of Object.entries(defaults)) {
+    const field = sheet.getByRole('spinbutton', { name, exact: true });
+    await expect(field).toBeEnabled();
+    await expect(field).toHaveValue(value);
+  }
+  await expect(sheet.getByText('2400 kcal from macros', { exact: true })).toBeVisible();
   await expect(page.getByText(/Heads up — your macros add up to/)).toHaveCount(0);
 });
 
@@ -221,24 +173,16 @@ test('[J-108] first log persists across page reload (server actually received PO
   const row = page.locator('.food-row').filter({ hasText: 'E2E Onb Persist' });
   await expect(row.getByText('450', { exact: true })).toBeVisible();
 
-  // The session token in localStorage survives reload, so the user stays
-  // signed in. App's day-loading effect re-fetches entries for today.
   await page.reload();
 
   // Home shell must come back signed-in (session token persisted) — sanity.
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
 
-  // The food row reappears with identical macros. A bug that dropped the
-  // POST would surface here as `.food-row` count 0 plus "No food logged".
-  const reloadedRow = page.locator('.food-row').filter({ hasText: 'E2E Onb Persist' });
-  await expect(reloadedRow).toHaveCount(1);
-  await expect(reloadedRow.getByText('450', { exact: true })).toBeVisible();
-  await expect(reloadedRow).toContainText('150g');
+  await expect(row).toHaveCount(1);
+  await expect(row.getByText('450', { exact: true })).toBeVisible();
+  await expect(row).toContainText('150g');
   await expect(page.getByText('No food logged')).toHaveCount(0);
 
-  // MacroSummary computed-from-entries totals also survive — proves the
-  // sumMacros chain re-runs against the server-fetched list, not a stale
-  // cache. 2400 - 450 = 1950 remaining.
   await expect(page.getByText('1950', { exact: true })).toBeVisible();
   await expect(page.getByText('450 kcal')).toBeVisible();
 });

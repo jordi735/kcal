@@ -12,9 +12,9 @@ import { env } from './env.js';
 import { statements } from './statements.js';
 import type { OAuthApproval, OAuthGrantRow, OAuthRequestRow } from './types.js';
 
-export const MCP_SCOPE = 'kcal:read';
+const MCP_READ_SCOPE = 'kcal:read';
 export const MCP_WRITE_SCOPE = 'kcal:write';
-export const MCP_SCOPES = [MCP_SCOPE, MCP_WRITE_SCOPE];
+export const MCP_SCOPES = [MCP_READ_SCOPE, MCP_WRITE_SCOPE];
 export const MCP_RESOURCE = `${env.PUBLIC_ORIGIN}/mcp`;
 const REQUEST_MS = 10 * 60_000;
 const CODE_MS = 5 * 60_000;
@@ -42,11 +42,11 @@ function safeRedirect(value: string): boolean {
 }
 
 function normalizeScopes(scopes: string[] | undefined): string {
-  const requested = scopes ?? [MCP_SCOPE];
-  if (!requested.includes(MCP_SCOPE) || requested.some((scope) => !MCP_SCOPES.includes(scope))) {
+  const requested = scopes ?? [MCP_READ_SCOPE];
+  if (!requested.includes(MCP_READ_SCOPE) || requested.some((scope) => !MCP_SCOPES.includes(scope))) {
     throw new InvalidScopeError('Request kcal:read, optionally with kcal:write');
   }
-  return requested.includes(MCP_WRITE_SCOPE) ? MCP_SCOPES.join(' ') : MCP_SCOPE;
+  return requested.includes(MCP_WRITE_SCOPE) ? MCP_SCOPES.join(' ') : MCP_READ_SCOPE;
 }
 
 function checkResource(resource: URL | undefined): void {
@@ -202,7 +202,7 @@ export const oauthProvider: OAuthServerProvider = {
       throw new InvalidTokenError('Invalid or expired access token');
     }
     const scopes = row.token_scopes.split(' ');
-    if (!scopes.includes(MCP_SCOPE) || scopes.some((scope) => !row.scopes.split(' ').includes(scope))) {
+    if (!scopes.includes(MCP_READ_SCOPE) || scopes.some((scope) => !row.scopes.split(' ').includes(scope))) {
       throw new InvalidTokenError('Invalid or expired access token');
     }
     return {
@@ -235,7 +235,7 @@ export function decideConsent(req: Request, id: string, allow: OAuthApproval): s
       const code = nonce();
       // Every valid request includes read. Bind the approved subset to the
       // code so the grant and both token kinds inherit the same ceiling.
-      const scopes = allow === 'read' ? MCP_SCOPE : request.scopes;
+      const scopes = allow === 'read' ? MCP_READ_SCOPE : request.scopes;
       sql.approveRequest.run(req.userId!, hash(code), Date.now() + CODE_MS, scopes, request.id_hash);
       callback.searchParams.set('code', code);
     } else {

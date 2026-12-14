@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { EntryWithMacros, Goals, SettingsSnapshot, User } from '../../src/types';
-import { deferred, frame, resume } from './app-refresh-helpers';
+import { deferred, frame, readCycle, resume } from './app-refresh-helpers';
 
 test.use({ storageState: { cookies: [], origins: [] }, timezoneId: 'UTC' });
 const today = '2026-10-22';
@@ -185,11 +185,13 @@ test('[J-304] a delayed write reconciles instead of replacing a newer refreshed 
     await page.getByRole('button', { name: 'Mark as eaten', exact: true }).tap();
     await held.promise;
     state.rows = [{ ...food('Account A food', 200), tagged: true }];
-    await resume(page);
+    await readCycle(page, () => resume(page));
     await expect(page.locator('.food-row')).toContainText('200g');
-    await finishHeld(page, release, '/entries/1', 'PATCH');
-    await expect(page.locator('.food-row')).toContainText('200g');
-    await expect(page.locator('[class*="consumedValue"]')).toContainText('200');
+    // A third value distinguishes reconciliation from ignoring the stale response.
+    state.rows = [{ ...food('Account A food', 300), tagged: true }];
+    await readCycle(page, () => finishHeld(page, release, '/entries/1', 'PATCH'), 1);
+    await expect(page.locator('.food-row')).toContainText('300g');
+    await expect(page.locator('[class*="consumedValue"]')).toContainText('300');
   } finally { release.resolve(); }
 });
 
@@ -203,12 +205,14 @@ test('[J-305] the ChatGPT reminder dismisses persistently and goal cache updates
   await expect(page.getByRole('complementary', { name: 'ChatGPT connection reminder' })).toBeVisible();
   await page.getByRole('button', { name: 'Dismiss reminder' }).tap();
   await expect(page.getByRole('complementary', { name: 'ChatGPT connection reminder' })).toHaveCount(0);
-  await resume(page);
-  await expect.poll(() => state.settingsReads).toBe(2);
-  await frame(page);
-  expect(state.settingsReads).toBe(2);
-  await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  const fresh = { ...goals, kcal: 3210 };
+  state.settings = { ...state.settings, ...fresh, goal_history: [{ effective_date: today, goals: fresh }] };
+  await readCycle(page, () => resume(page));
+  await expect(page.getByText('/ 3210', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kcal_user') ?? '{}') as User))
+    .toMatchObject({ id: 1, goal_kcal: 3210 });
   await expect(page.getByRole('complementary', { name: 'ChatGPT connection reminder' })).toHaveCount(0);
+  expect(state.settingsReads).toBe(2);
 });
 
 test('[J-306] sign-in respects Retry-After and permits retry when the countdown expires', async ({ page }) => {
@@ -298,7 +302,7 @@ test('[J-310] a delayed product save refreshes data without closing a newer moda
     await page.getByRole('button', { name: 'ADD FOOD' }).tap();
     await page.getByRole('button', { name: 'Add New', exact: true }).tap();
     await page.getByPlaceholder('e.g. Peanut Butter').fill('Keep this draft');
-    release.resolve();
+    await readCycle(page, () => finishHeld(page, release, '/products/1', 'PUT'), 4);
     await expect(page.locator('.food-row')).toContainText('Updated food');
     await expect(page.getByPlaceholder('e.g. Peanut Butter')).toHaveValue('Keep this draft');
   } finally { release.resolve(); }
@@ -445,4 +449,63 @@ test('[J-315] Settings edits the latest goals while the home view resolves the l
   for (const [index, value] of [latest.protein, latest.carbs, latest.fat, latest.kcal].entries()) {
     await expect(page.locator('.sheet').getByRole('spinbutton').nth(index)).toHaveValue(String(value));
   }
+});
+
+// Another tab has already replaced storage, but this tab has yet to handle
+// its storage event. A queued interaction still belongs to the previous UI.
+async function replaceBeforeNotification(page: Page) {
+  await page.evaluate((next) => {
+    localStorage.setItem('kcal_session_token', 'token-B');
+    localStorage.setItem('kcal_user', JSON.stringify(next));
+  }, user(2));
+}
+
+test('[J-592] a stale picker cannot send a private search using the next account', async ({ page }) => {
+  await mockApp(page);
+  await page.getByRole('button', { name: 'ADD FOOD' }).tap();
+  const search = page.getByLabel('Search products');
+  await expect(search).toBeVisible();
+  await expect(page.locator('.sheet').getByText(/Your library is empty/)).toBeVisible();
+  const searches: string[] = [];
+  await page.route('**/products/search?*', route => {
+    searches.push(route.request().url());
+    return route.fulfill({ json: [food('Account B product').product] });
+  });
+  await replaceBeforeNotification(page);
+  await search.fill('Private query');
+  await expect(page.locator('.food-row')).toContainText('Account B food');
+  expect(searches).toEqual([]);
+  await expect(page.locator('.sheet')).toHaveCount(0);
+});
+
+test('[J-592] stale Sign out cannot erase a newly signed in account', async ({ page }) => {
+  await mockApp(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  const logout = page.getByRole('button', { name: 'Sign out', exact: true });
+  await expect(logout).toBeVisible();
+  let requests = 0;
+  await page.route('**/auth/logout', route => {
+    requests++;
+    return route.fallback();
+  });
+  await replaceBeforeNotification(page);
+  await logout.tap();
+  await expect(page.locator('.food-row')).toContainText('Account B food');
+  expect(await page.evaluate(() => localStorage.getItem('kcal_session_token'))).toBe('token-B');
+  expect(requests).toBe(0);
+  await expect(page.locator('.sheet')).toHaveCount(0);
+});
+
+test('[J-603] returning from the reminder guide keeps keyboard navigation inside Settings', async ({ page }) => {
+  await mockApp(page, { ...snapshot(), mcp_notice_version: 5 });
+  const guide = page.getByRole('button', { name: 'Connection guide', exact: true });
+  await guide.press('Enter');
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: 'Back', exact: true }).press('Enter');
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await expect(sheet.getByRole('complementary', { name: 'ChatGPT connection reminder' })).toHaveCount(0);
+  expect(await sheet.evaluate(element => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(guide).toBeFocused();
 });

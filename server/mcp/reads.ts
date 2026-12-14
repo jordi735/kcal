@@ -1,6 +1,6 @@
 // Read-only MCP tools. Their account comes from verified OAuth credentials.
 
-import { sumMacros } from '../../shared/macros.js';
+import { sumEntryMacros, sumMacros } from '../../shared/macros.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_PRODUCT_BARCODE_LENGTH, MAX_PRODUCT_SEARCH_QUERY_LENGTH } from '../../shared/constraints.js';
@@ -38,7 +38,7 @@ export function registerReadTools(server: McpServer, user_id: number): void {
     const entries = readDayEntries(user_id, date).map(toMcpEntry);
     return {
       user_id, date, entries,
-      totals: sumMacros(entries.map((entry) => entry.macros)),
+      totals: sumEntryMacros(entries),
       daily_goals: resolveGoals(readGoalHistory(user_id), date),
     };
   }));
@@ -63,7 +63,7 @@ export function registerReadTools(server: McpServer, user_id: number): void {
     const byDate = readEntriesByDate(user_id, dates);
     const days = Object.fromEntries(Array.from(byDate, ([date, dayEntries]) => {
       const entries = dayEntries.map(toMcpEntry);
-      return [date, { entries, totals: sumMacros(entries.map((entry) => entry.macros)), daily_goals: resolveGoals(history, date) }];
+      return [date, { entries, totals: sumEntryMacros(entries), daily_goals: resolveGoals(history, date) }];
     }));
     return { user_id, start_date, end_date, days };
   }));

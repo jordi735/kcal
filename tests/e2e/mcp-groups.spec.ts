@@ -1,3 +1,4 @@
+import { browserTimeZone, localDate } from './helpers';
 import { E2E_DATABASE_PATH } from './test-config';
 import { expect } from '@playwright/test';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -82,14 +83,11 @@ test('[J-218] MCP group tools declare write schemas and read-only tokens cannot 
 });
 
 test('[J-219] MCP group edits preserve app flags while REST tagging leaves MCP results unchanged', async ({ page, request, mcp, account }) => {
-  const date = await page.evaluate(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  });
+  const date = await localDate(page);
   // The later app visit initializes dated goals. Establish that same baseline
   // before comparing whole MCP snapshots across app visits and tag changes.
   await rest(request, account.token, 'post', '/settings/goal-history/initialize', {
-    time_zone: await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+    time_zone: await browserTimeZone(page),
   });
   const product = await createProduct(mcp, `MCP visible group ${account.user.id}`);
   const first = await createEntry(mcp, product.id, date, 62.5, '08:15');

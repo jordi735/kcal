@@ -26,7 +26,7 @@ export function createDemoSeed(today: Date) {
     is_temp: true, high_quality_protein: true,
   });
   const berries = food('Blueberries', { kcal: 57, protein: 0.5, carbs: 14.5, fat: 0 });
-  const yogurt = food('Greek yogurt', { kcal: 73, protein: 10, carbs: 4, fat: 2 }, { high_quality_protein: true });
+  const yogurt = food('Greek yogurt', { kcal: 73, protein: 10, carbs: 3.8, fat: 2 }, { high_quality_protein: true });
   const curry = food('Chicken curry & rice', { kcal: 140, protein: 10, carbs: 16, fat: 4 }, { high_quality_protein: true });
   const wrap = food('Chicken wrap', { kcal: 188, protein: 12, carbs: 17, fat: 8 }, { high_quality_protein: true });
   const pizza = food('Margherita pizza', { kcal: 250, protein: 10, carbs: 30, fat: 10 });

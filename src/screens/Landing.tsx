@@ -135,10 +135,17 @@ export function Landing({ children, Demo }: {
   const guideId = useId();
   const signIn = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const guideOpen = guide !== null;
+
+  // Focus the newly revealed section at commit. A later animation frame
+  // could steal focus from a visitor who already moved on to sign-in.
+  useLayoutEffect(() => {
+    if (guideOpen) jumpTo(setup.current);
+  }, [guideOpen]);
 
   function showGuide(app: ChatApp) {
     setGuide(app);
-    requestAnimationFrame(() => jumpTo(setup.current));
+    if (guideOpen) jumpTo(setup.current);
   }
 
   function start() {
@@ -222,11 +229,11 @@ export function Landing({ children, Demo }: {
               <p>Connect KCAL to ChatGPT or Claude. You weigh the portions. Your chat app does the math and updates your log.</p>
             </div>
             <ChatExamples />
-            <button className={styles.setup} aria-controls={guideId} aria-expanded={guide !== null}
-              onClick={() => guide === null ? showGuide('chatgpt') : setGuide(null)}>
-              {guide === null ? 'How to connect KCAL' : 'Hide connection guide'} <ArrowRightIcon />
+            <button className={styles.setup} aria-controls={guideId} aria-expanded={guideOpen}
+              onClick={() => setGuide(guideOpen ? null : 'chatgpt')}>
+              {guideOpen ? 'Hide connection guide' : 'How to connect KCAL'} <ArrowRightIcon />
             </button>
-            <div id={guideId} ref={setup} hidden={guide === null} tabIndex={-1}
+            <div id={guideId} ref={setup} hidden={!guideOpen} tabIndex={-1}
               className={styles.guide} role="region" aria-label="Connection guide">
               {!demoOpen && guide !== null && <ConnectionSteps placement="inline" app={guide} onChange={setGuide} />}
             </div>

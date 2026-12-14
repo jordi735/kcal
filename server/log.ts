@@ -69,9 +69,9 @@ function emailHash(email: string): string {
 // just like query strings. Capture before mounted routers alter req.path.
 const requestLogger: RequestHandler = (req, res, next) => {
   const start = Date.now();
-  const pathname = req.path.toLowerCase();
+  const pathname = req.path;
   const family = apiPathPrefix(pathname)
-    ?? (pathname.startsWith('/assets/') ? '/assets' : 'page');
+    ?? (/^\/assets\//i.test(pathname) ? '/assets' : 'page');
   res.on('finish', () => {
     const ms = Date.now() - start;
     const level: LogLevel =

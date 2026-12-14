@@ -1,6 +1,7 @@
 // Shared saved-food discovery and adoption. Callers authenticate users; every
 // owned-library statement binds the authenticated user at the SQL boundary.
 import { productSearchTerms } from '../shared/normalize.js';
+import { db } from './db.js';
 import { WriteError } from './errors.js';
 import { statements } from './statements.js';
 import type { Product, ProductAdoptionResult, ProductRow, ProductSearchRow, ProductTemplate } from './types.js';
@@ -85,36 +86,38 @@ export function lookupBarcode(userId: number, barcode: string): {
 }
 
 export function adoptProduct(userId: number, sourceId: number): ProductAdoptionResult {
-  const source = statements.products.byIdAnyUser.get(sourceId);
-  if (source === undefined) throw new WriteError(404, 'not_found');
-  // Privacy guard: arbitrary IDs must never expose private or temporary products.
-  if (source.barcode === null || source.is_temp !== 0) {
-    throw new WriteError(400, 'not_adoptable');
-  }
-  if (source.created_by === userId) {
-    return { product: rowToProduct(source), created: false };
-  }
-  // Preserve the existing sequential reuse check; this is not a concurrent
-  // uniqueness guarantee. Adoption copies stored values without normalization.
-  const existing = statements.products.byBarcode.get(userId, source.barcode);
-  if (existing !== undefined) {
-    return { product: rowToProduct(existing), created: false };
-  }
-  const result = statements.products.insert.run(
-    source.name,
-    source.brand,
-    source.unit,
-    source.barcode,
-    source.kcal_per100,
-    source.protein_per100,
-    source.carbs_per100,
-    source.fat_per100,
-    source.high_quality_protein,
-    0,
-    userId,
-    Date.now(),
-  );
-  const row = statements.products.selectById.get(userId, Number(result.lastInsertRowid));
-  if (row === undefined) throw new WriteError(500, 'insert_failed');
-  return { product: rowToProduct(row), created: true };
+  return db.transaction(() => {
+    const source = statements.products.byIdAnyUser.get(sourceId);
+    if (source === undefined) throw new WriteError(404, 'not_found');
+    // Privacy guard: arbitrary IDs must never expose private or temporary products.
+    if (source.barcode === null || source.is_temp !== 0) {
+      throw new WriteError(400, 'not_adoptable');
+    }
+    if (source.created_by === userId) {
+      return { product: rowToProduct(source), created: false };
+    }
+    // Preserve the existing sequential reuse check; this is not a concurrent
+    // uniqueness guarantee. Adoption copies stored values without normalization.
+    const existing = statements.products.byBarcode.get(userId, source.barcode);
+    if (existing !== undefined) {
+      return { product: rowToProduct(existing), created: false };
+    }
+    const result = statements.products.insert.run(
+      source.name,
+      source.brand,
+      source.unit,
+      source.barcode,
+      source.kcal_per100,
+      source.protein_per100,
+      source.carbs_per100,
+      source.fat_per100,
+      source.high_quality_protein,
+      0,
+      userId,
+      Date.now(),
+    );
+    const row = statements.products.selectById.get(userId, Number(result.lastInsertRowid));
+    if (row === undefined) throw new WriteError(500, 'insert_failed');
+    return { product: rowToProduct(row), created: true };
+  })();
 }

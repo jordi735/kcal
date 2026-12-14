@@ -1,7 +1,7 @@
 .wrap {
   padding: 0 20px;
   padding-top: 8px;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 
 .caption {

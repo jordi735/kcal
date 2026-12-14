@@ -8,34 +8,12 @@ import { fillNutField, seedProductAndLog } from './helpers';
 // UI. For the cross-user isolation test (J-081) we also need user B's token —
 // that's user2.json (auth.setup2.ts).
 test('[J-010] create new product, save & continue, log to day', async ({ page }) => {
+  const name = `E2E Oats ${Date.now()}`;
   await page.goto('/');
+  await seedProductAndLog(page, name, { kcal: '400', protein: '15', carbs: '60', fat: '8' }, '150');
 
-  // Add flow: home → AddPicker → NewProductForm.
-  // NOTE: buttons inside Sheet modals respond to touch events, not mouse.
-  // Use tap() on mobile device profiles, not click().
-  await page.getByRole('button', { name: 'ADD FOOD' }).tap();
-  await page.getByRole('button', { name: 'Add New' }).tap();
-
-  await page.getByPlaceholder('e.g. Peanut Butter').fill('E2E Oats');
-  await fillNutField(page, 'Kcal', '400');
-  await fillNutField(page, 'Protein', '15');
-  await fillNutField(page, 'Carbs', '60');
-  await fillNutField(page, 'Fat', '8');
-  await page.getByRole('button', { name: /Save & Continue/ }).tap();
-
-  // AmountPicker opens (Save & Continue flows into it). Fill 150g and log.
-  // We fill the input directly rather than tapping the quick-value button,
-  // because once a recent-amounts history exists, the quick list shrinks and
-  // the 50/100/150/200/250 DEFAULT buttons get replaced — causing detach flake.
-  await expect(page.getByText('How much?')).toBeVisible();
-  await page.getByRole('spinbutton').fill('150');
-  await page.getByRole('button', { name: /Add to day/ }).tap();
-
-  // 150g × 400 kcal/100g = 600 kcal — proves macros computed from the new
-  // product. Exact-match scoped inside the row catches a mutation flipping
-  // the divisor (e.g. /100 → /1000 would produce 60 and pass `toContainText('600')`
-  // since 60 is a substring of 600 in the row's serialized text).
-  const row = page.locator('.food-row').filter({ hasText: 'E2E Oats' });
+  // Verify the exact portion total independently of any other food logged today.
+  const row = page.locator('.food-row').filter({ hasText: name });
   await expect(row.getByText('600', { exact: true })).toBeVisible();
   // Amount string also rendered — proves the entry's `amount` field round-tripped
   // through the POST /entries response (FoodRow.tsx renders {amount}{unit}).

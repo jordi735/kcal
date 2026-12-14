@@ -1,6 +1,7 @@
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ChartBarIcon, GroupIcon, PauseIcon, PlayIcon, PlusIcon } from './Icon';
+import { observeDemo } from './demoVisibility';
 import logVideo from '../assets/log-food.mp4';
 import logPoster from '../assets/log-food.webp';
 import selectVideo from '../assets/select-foods.mp4';
@@ -80,29 +81,30 @@ function Player({ demo, video, pausedByUser }: {
     const playWhenStill = () => {
       const top = clip.getBoundingClientRect().top;
       pendingPlay = window.setTimeout(() => {
-        if (!clip.isConnected || !clip.paused || reduced.matches || pausedByUser.current) return;
+        if (!clip.isConnected || document.hidden || !clip.paused || reduced.matches || pausedByUser.current) return;
         if (clip.getBoundingClientRect().top !== top) return playWhenStill();
         void clip.play().catch(() => { /* Some browsers require a tap. */ });
       }, 80);
     };
-    const observer = new IntersectionObserver(entries => {
-      const entry = entries.at(-1);
+    const stopObserving = observeDemo(clip, view => {
       clearTimeout(pendingPlay);
-      if (!entry || entry.intersectionRatio < .5) {
+      // preload="none" only defers the video. Attach its poster on first entry.
+      if (view !== 'hidden' && !clip.poster) clip.poster = demo.poster;
+      if (view !== 'visible') {
         clip.pause();
-      } else if (!reduced.matches && !pausedByUser.current) {
+      } else if (clip.paused && !reduced.matches && !pausedByUser.current) {
         playWhenStill();
       }
-    }, { threshold: .5 });
-    observer.observe(clip);
+    });
     const stopMotion = () => { if (reduced.matches) clip.pause(); };
     reduced.addEventListener('change', stopMotion);
     return () => {
       clearTimeout(pendingPlay);
-      observer.disconnect();
+      stopObserving();
       reduced.removeEventListener('change', stopMotion);
+      clip.pause();
     };
-  }, [video, pausedByUser]);
+  }, [demo, video, pausedByUser]);
 
   function toggle() {
     const clip = video.current;
@@ -115,7 +117,7 @@ function Player({ demo, video, pausedByUser }: {
   return (
     <>
       <div className={styles.phone}>
-        <video ref={video} muted playsInline loop preload="none" poster={demo.poster} src={demo.recording}
+        <video ref={video} muted playsInline loop preload="none" src={demo.recording}
           width="720" height="1440"
           aria-label={demo.description}
           onPlaying={() => { pausedByUser.current = false; setPlaying(true); }}

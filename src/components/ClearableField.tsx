@@ -11,6 +11,7 @@ type ClearableFieldProps = {
   inputMode?: InputHTMLAttributes<HTMLInputElement>['inputMode'];
   autoComplete?: string | undefined;
   autoFocus?: boolean | undefined;
+  disabled?: boolean;
   'aria-label'?: string | undefined;
   maxLength?: number | undefined;
   className?: string | undefined;
@@ -39,6 +40,7 @@ export function ClearableField({
       />
       <button
         type="button"
+        disabled={rest.disabled}
         onClick={() => {
           onChange('');
           ref.current?.focus();

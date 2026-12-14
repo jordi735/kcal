@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page, type Request } from '@playwright/test';
 import type { Goals, User } from '../../src/types';
 import { frame, readCycle, resume } from './app-refresh-helpers';
-import { signInFresh } from './helpers';
+import { browserTimeZone, signInFresh } from './helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -78,7 +78,7 @@ test('[J-246] foreground goal refresh preserves drafts and an old read cannot un
   }
 
   const remote: Goals = { kcal: 2046, protein: 104, carbs: 204, fat: 64 };
-  const updated = await request.put('/settings', { headers, data: { ...remote, time_zone: 'UTC' } });
+  const updated = await request.put('/settings', { headers, data: { ...remote, time_zone: await browserTimeZone(page) } });
   expect(updated.ok(), await updated.text()).toBeTruthy();
   await resume(page);
   await expectGoals(page, remote);
@@ -126,7 +126,7 @@ test('[J-247] an older foreground goal response cannot overwrite a newer refresh
     await resume(page);
     expect(await held.captured).toMatchObject(oldGoals);
     const fresh: Goals = { kcal: 1947, protein: 147, carbs: 247, fat: 47 };
-    const updated = await request.put('/settings', { headers, data: { ...fresh, time_zone: 'UTC' } });
+    const updated = await request.put('/settings', { headers, data: { ...fresh, time_zone: await browserTimeZone(page) } });
     expect(updated.ok(), await updated.text()).toBeTruthy();
 
     await resume(page);

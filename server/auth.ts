@@ -129,8 +129,7 @@ export function createVerifiedSession(email: string): VerifyCodeResponse {
     statements.users.upsert.run(email, Date.now());
     const user = statements.users.selectByEmail.get(email);
     if (user === undefined) throw new Error('Could not create session');
-    const goals = readCurrentGoals(user.id);
-    if (goals === null) throw new Error('Could not create session');
+    const goals = readCurrentGoals(user);
     const session = insertSession(user.id);
     return {
       session_token: session.token,

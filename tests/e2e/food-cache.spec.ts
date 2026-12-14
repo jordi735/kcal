@@ -429,3 +429,59 @@ test('[J-504] committed product refresh failures preserve drafts release queued 
     expect(state.unexpected).toEqual([]);
   } finally { await finishFood(state); }
 });
+
+test('[J-609] a failed first day read offers a targeted retry and cached days survive refresh failures', async ({ page }) => {
+  const state = await bootFood(page);
+  try {
+    const tuesday = offsetDate(TODAY, 1);
+    state.rows.set(tuesday, [food(tuesday, OTHER)]);
+    state.failEntryReads = true;
+    await readCycle(page, () => page.getByRole('button', { name: 'T 8', exact: true }).tap(), 2);
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await expect(retry).toBeVisible();
+    await expect(page.getByText('No food logged', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Loading...', { exact: true })).toHaveCount(0);
+    await readCycle(page, () => retry.tap(), 1);
+    await expect(retry).toBeEnabled();
+    await expect(page.getByText('Kcal remaining', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Consumed', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'ADD FOOD' }).tap();
+    const sheet = page.locator('.sheet');
+    await sheet.getByRole('button').filter({ hasText: ORIGINAL.name }).first().tap();
+    await expect(sheet.getByRole('region', { name: 'This portion' })).toContainText('100');
+    await expect(sheet.getByRole('group', { name: 'Daily totals' })).toHaveCount(0);
+    await expect(sheet.getByText('Daily totals unavailable')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+
+    state.failEntryReads = false;
+    const start = state.requests.length;
+    await readCycle(page, () => retry.tap(), 1);
+    expect(state.requests.slice(start).map(record => record.path)).toEqual([`/entries?date=${tuesday}`]);
+    await expect(page.locator('.food-row')).toContainText(OTHER.name);
+    await expect(consumed(page)).toContainText('50 kcal');
+    await expect(retry).toHaveCount(0);
+
+    state.failEntryReads = true;
+    await readCycle(page, () => resume(page), 6);
+    await expect(page.locator('.food-row')).toContainText(OTHER.name);
+    await expect(consumed(page)).toContainText('50 kcal');
+    await expect(retry).toHaveCount(0);
+  } finally { await finishFood(state); }
+});
+
+test('[J-609] an older day failure cannot show a retry over a newer successful read', async ({ page }) => {
+  const state = await bootFood(page);
+  const tuesday = offsetDate(TODAY, 1);
+  const stale = holdRead(state, 'day', tuesday, 1, 503);
+  try {
+    state.rows.set(tuesday, [food(tuesday, OTHER)]);
+    await readAction(state, () => page.getByRole('button', { name: 'T 8', exact: true }).tap(), 2);
+    await readCycle(page, () => resume(page), 6);
+    await expect(page.locator('.food-row')).toContainText(OTHER.name);
+    await releaseHold(page, stale);
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+    await expect(page.getByText("Couldn't refresh data. Check your connection.")).toHaveCount(0);
+    await expect(page.locator('.food-row')).toContainText(OTHER.name);
+  } finally { await finishFood(state); }
+});

@@ -18,15 +18,16 @@ visit starts with a [fresh sample log](../src/demo/seed.ts) dated relative to
 the device's local day. Today's four foods match the **Log food** recording,
 with the oats and latte grouped as **Breakfast** (490 kcal).
 The sample also includes the previous three days, saved foods, daily targets
-and eight weekly weigh-ins.
+and eight weekly weigh-ins. To reproduce the selection and grouping clips,
+ungroup Breakfast first. That keeps both entries and the day's totals intact.
 
 The [demo data hook](../src/demo/useDemoData.ts) keeps sample data in memory.
 The food picker and weight editor use [tracker services](../src/trackerServices.ts)
 bound to that visit. Global search and scanning require sign-in. Choosing
-a theme saves it in this browser immediately. **Exit** returns to the
-landing page. **Create account** returns to the email or code field.
-Both discard the demo, as
-does a sign-in in another tab. No demo data carries over to the account.
+a theme saves it in this browser immediately. The high-quality protein
+toggle stays local to the demo. **Exit** returns to the launcher.
+**Create account** resumes the email or code field. Both discard the demo,
+as does a sign-in in another tab. No demo data carries over to the account.
 
 Run `npx playwright test tests/e2e/demo.spec.ts tests/e2e/demo-isolation.spec.ts`
 to check the interactive flows and isolation from accounts.
@@ -40,16 +41,19 @@ The WebP posters show the key state even when reduced motion prevents autoplay.
 Keep the captions and accessible descriptions in [TrackerDemo](../src/components/TrackerDemo.tsx)
 in sync with the recordings.
 
-The player mounts one clip at a time with `preload="none"`. Autoplay waits
-until scrolling settles with at least half the video visible. A section
-link that scrolls past the demo should leave it on the poster. A manual
-pause applies across clips, and reduced motion disables autoplay.
-**Watch app demo** starts the selected clip from the beginning. Scrolling
-it out of view pauses it.
+The player mounts one clip at a time with `preload="none"` and attaches
+its poster when the clip first enters view. Autoplay waits for scrolling
+to settle with at least half the video visible. A jump past the demo should
+leave it on the poster. A manual pause applies across clips, and reduced
+motion disables autoplay. **Watch app demo** starts the selected clip from
+the beginning. Scrolling away or hiding the tab pauses playback, including
+the illustrated setup demos.
 
 - [Log food](../src/assets/log-food.mp4) starts on the [day view](../src/assets/log-food.webp).
   Open Add Food, choose Greek yogurt, change 100 g to 200 g and save.
-  The daily total changes from 1,167 to 1,313 kcal.
+  At 200 g the portion provides 146 kcal, 20 g protein, 7.6 g carbs and 4 g fat.
+  The daily total changes from 1,167 to 1,313 kcal, with 78.7 g protein,
+  160.4 g carbs and 40.3 g fat after the addition.
 - [Combined macros](../src/assets/select-foods.mp4) starts on the same day.
   Press and hold Overnight oats (250 g) and tap Oat latte (250 ml).
   Hold on the [selection subtotal](../src/assets/select-foods.webp) of 490 kcal,

@@ -29,7 +29,7 @@ async function withCspServer(overrides: Record<string, string>, run: (origin: st
       cwd: process.cwd(), stdio: ['ignore', 'pipe', 'pipe'],
       env: serverFixtureEnvironment(':memory:', {
         APP_ENV: 'production', TEST_MODE: 'false', LOG_LEVEL: 'error', ...overrides,
-      }, { inheritEnv: false }),
+      }),
     });
   let stdout = '';
   let stderr = '';
@@ -216,7 +216,7 @@ test('[J-532] CSP mode defaults enforce outside development and production canno
     const overrides: Record<string, string> = { APP_ENV: mode.app, TEST_MODE: 'false' };
     if (mode.requested !== undefined) overrides.CSP_MODE = mode.requested;
     const child = runServerFixture(new URL('./fixtures/security-csp-mode.ts', import.meta.url), ':memory:', overrides,
-      { inheritEnv: false, timeoutMs: 8000 });
+      { timeoutMs: 8000 });
     expect(child.status, child.stderr).toBe(0);
     const line = child.stdout.split('\n').find(value => value.startsWith('CSP_MODE_RESULT '));
     expect(line, child.stdout).toBeDefined();
@@ -228,7 +228,7 @@ test('[J-532] CSP mode defaults enforce outside development and production canno
     const database = join(directory, 'not-created', 'app.db');
     try {
       const child = runServerFixture(new URL('./fixtures/security-csp-mode.ts', import.meta.url), database,
-        { APP_ENV: 'production', TEST_MODE: 'false', CSP_MODE: mode }, { inheritEnv: false, timeoutMs: 8000 });
+        { APP_ENV: 'production', TEST_MODE: 'false', CSP_MODE: mode }, { timeoutMs: 8000 });
       expect(child.status, child.stdout + child.stderr).toBe(1);
       expect(child.stderr).toContain('CSP_MODE');
       expect(existsSync(join(directory, 'not-created'))).toBe(false);

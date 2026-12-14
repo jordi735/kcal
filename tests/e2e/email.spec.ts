@@ -9,7 +9,7 @@ test('[J-254] Login email transport renders both bodies and propagates delivery 
     TEST_MODE: 'false',
     POSTMARK_SERVER_TOKEN: 'email-transport-test-token', POSTMARK_FROM: 'sender@example.test',
     LOGIN_CODE_EXPIRY_MINUTES: '13', LOG_LEVEL: 'warn',
-  }, { timeoutMs: 15_000, inheritEnv: false });
+  }, { timeoutMs: 15_000 });
   expect(child.status, child.stderr).toBe(0);
 
   const result = JSON.parse(child.stdout);

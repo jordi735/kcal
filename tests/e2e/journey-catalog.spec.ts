@@ -4,7 +4,9 @@ import { validateJourneyCatalog } from '../../scripts/check-journeys';
 function report(...titles: string[]) {
   return {
     errors: [],
-    suites: [{ specs: titles.map((title, index) => ({ title, file: 'example.spec.ts', line: index + 1 })) }],
+    suites: [{ specs: titles.map((title, index) => ({
+      title, file: 'example.spec.ts', line: index + 1, tests: [{ expectedStatus: 'passed' }],
+    })) }],
   };
 }
 
@@ -16,6 +18,12 @@ test('[J-496] journey catalog checks discovered titles and rejects missing dupli
     suites: [{ specs: [], suites: [...discovered.suites, ...report('[J-002] expanded parameter').suites] }],
   };
   expect(validateJourneyCatalog(catalog, nested)).toEqual([]);
+  const skipped = { title: '[J-002] not run', file: 'example.spec.ts', line: 4, tests: [{ expectedStatus: 'skipped' }] };
+  const partial = { errors: [], suites: [...discovered.suites, { specs: [skipped] }] };
+  expect(validateJourneyCatalog(catalog, partial))
+    .toContain('tests/JOURNEYS.md:2: J-002 has no executable test title.');
+  skipped.tests.push({ expectedStatus: 'passed' });
+  expect(validateJourneyCatalog(catalog, partial)).toEqual([]);
 
   const examples = `${catalog}\nProse mentions J-900.\n<!--\n- J-901 · Comment only\n-->\n\`\`\`text\n- J-902 · Example only\n\`\`\``;
   expect(validateJourneyCatalog(examples, nested)).toEqual([]);
@@ -24,7 +32,7 @@ test('[J-496] journey catalog checks discovered titles and rejects missing dupli
   expect(validateJourneyCatalog(`${catalog}\n- J-001 · Duplicate`, nested))
     .toContain('tests/JOURNEYS.md:3: duplicate J-001 (first declared on line 1).');
   expect(validateJourneyCatalog(catalog, report('[J-001] mentions J-002 only in prose')))
-    .toContain('tests/JOURNEYS.md:2: J-002 has no discovered test title.');
+    .toContain('tests/JOURNEYS.md:2: J-002 has no executable test title.');
   expect(validateJourneyCatalog('- J-001 · Sign in', report('[J-002] unknown journey')))
     .toContain('example.spec.ts:1: J-002 has no catalog entry.');
   for (const title of ['Missing prefix [J-001]', '[J-001]', '[J-001]   ', '[J-01] short ID']) {

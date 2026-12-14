@@ -77,8 +77,10 @@ for current setup instructions and availability.
    This [install link](https://claude.com/docs/connectors/building/directory-vs-custom#custom-connector-install-link)
    fills in KCAL’s name and server address. Check the details, select **Continue**
    if shown and choose **Add**. Use **OAuth → Automatic registration (DCR)** if asked.
+   Some dialogs label those options **Sign in now** and **Register automatically**.
 2. Choose **Connect** if shown. Sign in to KCAL and review the permissions.
-3. In a conversation, enable KCAL under **+ → Connectors** and ask for today’s totals.
+3. In a conversation, open **+** and enable KCAL under **Connectors** or
+   **Plugins**. Ask for today’s totals.
 
 If the setup form does not open, go to [Claude Connectors](https://claude.ai/customize/connectors),
 select **+ Add → Add custom connector** and enter `https://usekcal.com/mcp`.
@@ -149,7 +151,8 @@ includes its local time, amount in the product's `g` or `ml` unit, product
 details, calories and macros, and a group reference when grouped. Sort by
 `local_time` for time-of-day order. Entry nutrition uses the current product
 values and scales each calorie or macro value as `amount * per100 / 100`.
-Daily totals count each entry once, including group members.
+Daily totals count each entry once, including group members. Keep the
+unrounded values when combining entries and round only for display.
 
 Use `get_meals` to inspect food recorded across several days. Both dates are
 required, and the range includes both dates. Its response contains `user_id`,

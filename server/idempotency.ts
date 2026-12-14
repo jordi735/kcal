@@ -6,10 +6,13 @@ import type { z } from 'zod';
 import { db } from './db.js';
 import { statements } from './statements.js';
 import { WriteError } from './errors.js';
-import type { McpCreationReceipt } from './types.js';
+import type {
+  McpCreationReceipt, McpEntriesCreateResult, McpEntryGroupCreateResult, McpProductCreateResult,
+} from './types.js';
 import { decodeV4Receipt, projectLegacyProductQuality, v4FingerprintInput } from './mcp/legacyReceipts.js';
 
 const RECEIPT_SCHEMA_VERSION = 5;
+export type CreateResult = McpEntriesCreateResult | McpEntryGroupCreateResult | McpProductCreateResult;
 
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -28,7 +31,7 @@ function fingerprint(tool: string, input: unknown): string {
   return createHash('sha256').update(request).digest('hex');
 }
 
-export function createWithReceipt<T extends { receipt: McpCreationReceipt }>(
+export function createWithReceipt<T extends CreateResult>(
   userId: number, toolName: string, key: string, normalizedInput: unknown,
   schema: z.ZodType<T>, create: (receipt: McpCreationReceipt) => T,
 ): T {
@@ -50,7 +53,8 @@ export function createWithReceipt<T extends { receipt: McpCreationReceipt }>(
         const snapshot: unknown = JSON.parse(saved.result_json);
         const decoded = saved.schema_version === 4 ? decodeV4Receipt(toolName, snapshot) : snapshot;
         const result = schema.parse(projectLegacyProductQuality(toolName, decoded, normalizedInput));
-        if (result.receipt.idempotency_key !== key
+        if (result.user_id !== userId || result.receipt.replayed
+          || result.receipt.idempotency_key !== key
           || result.receipt.applied_at !== new Date(saved.applied_at).toISOString()) {
           throw new Error('Invalid saved receipt metadata');
         }

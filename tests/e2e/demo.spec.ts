@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { isApiPath } from '../../shared/apiPrefixes';
 import { resume } from './app-refresh-helpers';
+import { signedInThenOut } from './auth-helpers';
 import { fillNutField, longPress, seedProductAndLog, swipe } from './helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -57,10 +58,10 @@ test('[J-570] a visitor can try the recorded yogurt example on a small phone and
   await shortcut.tap();
   await expect(totals).toContainText('1313/ 2100');
   await expect(totals).toContainText('78.7/ 130g');
-  await expect(totals).toContainText('160.8/ 242g');
+  await expect(totals).toContainText('160.4/ 242g');
   await expect(totals).toContainText('40.3/ 68g');
   await expect(sheet.getByRole('region', { name: 'This portion' }).locator('dd'))
-    .toHaveText(['146', '20.0 g', '8.0 g', '4.0 g']);
+    .toHaveText(['146', '20.0 g', '7.6 g', '4.0 g']);
   await expect(consumed).toContainText('1167 kcal');
   await sheet.getByRole('button', { name: 'Add to day' }).tap();
   await expect(sheet).toHaveCount(0);
@@ -519,5 +520,16 @@ test('[J-587] the first food prompt fits a short phone and logs only on the chos
   await expect(consumed).toContainText('1167 kcal');
   await tomorrow.tap();
   await expect(page.locator('.food-row')).toContainText('101.55g');
+  await expectLocalOnly();
+});
+
+test('[J-573] a suspended tab discards its demo even if the other tab already signed out', async ({ page }) => {
+  const { start, sheet, expectLocalOnly } = await openDemo(page);
+  await page.locator('.food-row').getByRole('button', { name: /Salmon bowl/ }).tap();
+  await sheet.getByLabel('Amount', { exact: true }).fill('333');
+  await signedInThenOut(page);
+  await expect(start).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue('');
   await expectLocalOnly();
 });

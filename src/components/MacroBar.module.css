@@ -6,11 +6,13 @@
 
 .header {
   display: flex;
+  column-gap: 4px;
   justify-content: space-between;
   align-items: baseline;
 }
 
 .label {
+  flex-shrink: 0;
   color: var(--fg-dim);
   text-decoration: var(--macro-label-decoration, none);
   text-underline-offset: 3px;
@@ -18,11 +20,15 @@
 
 .valueBox {
   display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: baseline;
-  gap: 4px;
+  column-gap: 4px;
 }
 
 .current {
+  overflow-wrap: anywhere;
   font-size: 16px;
   color: var(--fg);
   transition: color 0.3s ease;
@@ -33,6 +39,8 @@
 }
 
 .goal {
+  display: inline-flex;
+  gap: 4px;
   font-size: 12px;
   color: var(--fg-dimmer);
 }

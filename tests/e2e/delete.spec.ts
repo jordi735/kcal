@@ -93,11 +93,7 @@ test('[J-058] product delete: first tap arms; second tap deletes', async ({
 test('[J-059] product delete arm state does not persist across close-and-reopen', async ({
   page,
 }) => {
-  // The arm state is local Preact useState inside NewProductFormInner.
-  // Closing the form unmounts that component; reopening must
-  // start FRESH (unarmed). A bug that hoisted the state into App.tsx or
-  // localStorage would let the second tap fire instantly on the next open
-  // — this test would catch that immediately.
+  // An old confirmation must never let a single tap delete a product.
   const name = `E2E Del Disarm ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
@@ -108,8 +104,7 @@ test('[J-059] product delete arm state does not persist across close-and-reopen'
   await page.getByRole('button', { name: 'Edit product', exact: true }).tap();
   await page.getByRole('button', { name: 'Save changes' }).waitFor({ state: 'visible' });
 
-  // Arm it, then bail without confirming. The Cancel button on
-  // NewProductForm.tsx routes us back to AmountPicker via App.tsx onEditProductClose.
+  // Arm deletion, then return to the portion editor without confirming.
   await page.getByRole('button', { name: 'Delete product', exact: true }).tap();
   await expect(
     page.getByRole('button', { name: 'Confirm delete', exact: true }),

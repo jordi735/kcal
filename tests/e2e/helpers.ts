@@ -1,6 +1,23 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { startSignIn, submitSignInCode } from './auth-helpers';
 
+// A side-channel goal save must use the same local day as the browser's
+// authenticated history initialization, even on hosts far ahead of UTC.
+export function browserTimeZone(page: Page) {
+  return page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+}
+
+export async function localDate(page: Page, dayOffset = 0): Promise<string> {
+  return page.evaluate((offset) => {
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }, dayOffset);
+}
+
 // Use with blank storageState. A unique account keeps absolute day totals
 // and history isolated from fixtures shared by the rest of the suite.
 export async function signInFresh(
@@ -34,7 +51,9 @@ export async function tapBackdrop(page: Page) {
   await page.locator('.overlay').tap({ position: { x: 8, y: 8 } });
 }
 
-export async function swipe(page: Page, target: Locator, deltaY: number) {
+export async function swipe(
+  page: Page, target: Locator, deltaY: number, end: 'touchEnd' | 'touchCancel' = 'touchEnd',
+) {
   // Use real touch input so the browser handles native overflow scrolling.
   const box = await target.boundingBox();
   if (box === null) throw new Error('Swipe target has no bounding box');
@@ -50,7 +69,7 @@ export async function swipe(page: Page, target: Locator, deltaY: number) {
       });
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
     }
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await session.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] });
   } finally {
     await session.detach();
   }

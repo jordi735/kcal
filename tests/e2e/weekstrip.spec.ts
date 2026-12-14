@@ -309,3 +309,55 @@ test.describe('animation lock', () => {
     await expect(caption).toHaveText(before ?? '');
   });
 });
+
+test('[J-601] a cancelled swipe keeps the current week and accepts a subsequent swipe', async ({ page }) => {
+  await page.goto('/');
+  const caption = captionLocator(page);
+  const before = await caption.innerText();
+  const track = trackLocator(page);
+  const initial = await track.evaluate(el => getComputedStyle(el).transform);
+  const box = await page.locator('[class*="days"]').first().boundingBox();
+  if (!box) throw new Error('Week strip missing');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 90, y, { steps: 5 });
+  await expect(track).not.toHaveCSS('transform', initial);
+  await track.dispatchEvent('pointercancel', { pointerType: 'mouse', pointerId: 1, clientX: x - 90, clientY: y });
+  await page.mouse.up();
+  await expect(track).not.toHaveClass(snapClassRe);
+  await expect(track).toHaveCSS('transform', initial);
+  await expect(caption).toHaveText(before, { useInnerText: true });
+  await swipeTrack(page, -75);
+  await expect(caption).not.toHaveText(before, { useInnerText: true });
+});
+
+test('[J-602] the mobile viewport and week strip permit pinch zoom', async ({ page }) => {
+  await page.goto('/');
+  const viewport = await page.locator('meta[name="viewport"]').getAttribute('content');
+  expect(viewport).toContain('width=device-width');
+  expect(viewport).not.toMatch(/user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*1\b/i);
+  const week = captionLocator(page).locator('..');
+  await expect(week).toHaveCSS('touch-action', /pinch-zoom/);
+});
+
+test('[J-601] returning after a mouse release outside the week strip cannot move it on hover', async ({ page }) => {
+  await page.goto('/');
+  const caption = captionLocator(page);
+  const before = await caption.innerText();
+  const track = trackLocator(page);
+  const initial = await track.evaluate(el => getComputedStyle(el).transform);
+  const box = await page.locator('[class*="days"]').first().boundingBox();
+  if (!box) throw new Error('Week strip missing');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 120);
+  await page.mouse.up();
+  await page.mouse.move(x - 90, y);
+  await expect(track).toHaveCSS('transform', initial);
+  await swipeTrack(page, -75);
+  await expect(caption).not.toHaveText(before, { useInnerText: true });
+});

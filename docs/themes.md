@@ -114,6 +114,11 @@ Keep the remaining global styles imported after the application components in
 the bootstrap and palette stylesheet in the head so the selected palette can
 paint before the app bundle loads.
 
+The landing page and tracker share the bundled Latin Geist font. The head
+preloads the Google Fonts stylesheet for JetBrains Mono and additional Geist
+glyphs. `main.tsx` activates it after rendering. Keep the remote request out
+of the initial CSS import chain so a slow font provider cannot block sign-in.
+
 The initial HTML declares Carbon's theme color and native scheme. At startup and
 on theme changes, the app controller updates `theme-color` from the active CSS
 `--bg` and `color-scheme` from the computed scheme. Browsers decide where to use

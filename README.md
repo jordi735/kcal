@@ -5,9 +5,9 @@ and SQLite. Set your own targets and log weighed portions from your food
 library. KCAL is free forever.
 
 An optional [MCP connection](docs/mcp.md) lets ChatGPT, Claude or Codex work
-with your log. Ask for a chart of your weigh-ins and calorie intake, adjust
-your usual shake to fit today's goals, or log several days of meal prep
-in one message.
+with your log. Read access is enough to chart your weigh-ins and calorie intake
+or plan a shake around today's goals. Allow read and write access to log several
+days of meal prep in one message. Edit goals and weigh-ins in KCAL.
 
 ## Local development
 
@@ -43,12 +43,14 @@ Choose **Try demo** to open a fictional food log. Expand **Breakfast** to
 see the overnight oats and oat latte. Tap **Add Food**, pick
 **Greek yogurt**, then tap **200**. The preview shows 146 kcal for the
 portion and 1,313 kcal for the day. Tap **Add to day** to update the log.
-You can also edit meals, try different goals or open Weights. Leaving the
-demo or reloading the page resets the sample data. A theme chosen in
+You can also edit meals, try different goals or open Weights. The demo
+works without an account or API. Leaving it, reloading or signing in from
+another tab discards the sample data. A theme chosen in
 **Settings → Themes** stays on this device.
 
 **Create account** in the demo, **Get started** and **Sign in** take you to
-the same email-code form. Real sign-in requires Express and working email
+the same email-code form. Your email or partial code survives a trip into
+the demo. Real sign-in requires Express and working email
 delivery. Signed-in visitors go straight to the tracker.
 Open `/connect/chatgpt` or `/connect/claude` to
 view the setup guide with or without a session. A pending OAuth request
@@ -68,9 +70,10 @@ npm test
 
 `check` runs the frontend, backend, and test TypeScript checks and validates the
 journey catalogue against discovered Playwright test titles. It does not execute
-the tests. `npm test` builds the production app and starts a fresh test backend.
+the tests. `npm test` builds the production app and starts a fresh test backend
+on `127.0.0.1:3001` with email delivery disabled.
 To run one spec, use `npx playwright test tests/e2e/sheet.spec.ts`. Run
-Playwright commands sequentially because they share port 3001 and
+Playwright commands sequentially because they share the server and
 `/tmp/kcal-e2e.db`, which is reset before each run.
 
 ## Project guidance

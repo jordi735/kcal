@@ -45,10 +45,8 @@ test('[J-017] delete button in edit sheet removes the entry', async ({ page }) =
 });
 
 test('[J-013] editing a product retroactively updates the row on the same day', async ({ page }) => {
-  // The crown jewel: per AGENTS.md, "Macros are computed, never stored."
-  // entries only store amount + product_id; macro totals join products on every
-  // read. After a product edit, App.tsx onProductEditSave refetches the day + week,
-  // re-deriving macros via the sumMacros useMemo without a page reload.
+  // The log references the product. A successful edit also changes the
+  // nutrition of existing portions without a page reload.
   const name = `E2E Edit Product ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
@@ -152,11 +150,7 @@ test('[J-066] Atwater mismatch warning appears when kcal disagrees with macros b
 });
 
 test('[J-067] edit-mode kcal>2000 cap is rejected; form stays open', async ({ page }) => {
-  // products.ts — PUT /products/:id runs the same isProductBaseBody
-  // check as POST. App.tsx onProductEditSave leaves the modal open on error so the
-  // user can correct without losing their changes. Mutation: dropping the
-  // `if (!isProductBaseBody...) return 400` would let kcal=2001 through and
-  // close the sheet (test fails on the still-visible Save-changes assertion).
+  // Edits enforce the same cap as creation and preserve the rejected draft.
   const name = `E2E Edit Cap ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
@@ -279,10 +273,8 @@ test('[J-073] PATCH /entries/:id rejects non-positive amount with 400 invalid_en
 });
 
 test('[J-074] cancel in product-edit form returns to AmountPicker without issuing a PUT', async ({ page }) => {
-  // App.tsx onEditProductClose: edit-product onClose flips back to amount-picker (NOT
-  // home). The Cancel button (NewProductForm.tsx) calls useSheetClose
-  // → onClose. A regression that wired Cancel to onDismiss instead would land
-  // the user on the home screen and silently lose the edit context.
+  // Explicit Cancel returns to the portion being edited. Gesture dismissal
+  // would discard that context and return to Home.
   const name = `E2E Edit Cancel ${Date.now()}`;
   await page.goto('/');
   await seedProductAndLog(page, name, MACROS, '100');
