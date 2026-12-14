@@ -7,8 +7,8 @@ type IconProps = { size?: number; className?: string | undefined };
 const BASE = {
   viewBox: '0 0 16 16',
   fill: 'currentColor',
-  fillRule: 'evenodd' as const,
-  clipRule: 'evenodd' as const,
+  'fill-rule': 'evenodd' as const,
+  'clip-rule': 'evenodd' as const,
   'aria-hidden': true,
 };
 

@@ -370,6 +370,7 @@ test('[J-613] a stalled font stylesheet cannot block sign-in or the interactive 
     await signIn.tap();
     await expect(page.getByLabel('Email', { exact: true })).toBeFocused();
     await page.getByRole('button', { name: 'Try demo' }).tap();
+    await chooseInitialTheme(page);
     await expect(page.getByRole('heading', { name: 'KCAL demo' })).toBeVisible();
   } finally {
     fonts.resolve();

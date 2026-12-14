@@ -44,15 +44,16 @@ while retaining each palette's canvas and character.
 ## First visit and saved choices
 
 The app stores `kcal_theme` in local storage for its origin in the current browser
-profile. When the signed-in tracker opens without a valid preference, it shows
+profile. Without a valid preference, the demo and signed-in tracker show
 [Choose your theme](../src/screens/ChooseTheme.tsx) before Home. Carbon paints
 the initial canvas. All options start unchecked. A selection previews the colors
-on this screen until **Continue** saves the choice. Reloading before Continue
-discards the preview. The public pages, demo and OAuth flow skip this step.
+on this screen until **Continue** saves the choice for both trackers.
+Choosing Carbon explicitly counts as a saved preference.
+Reloading or choosing **Exit demo** before Continue discards the preview.
+The landing page, connection guides and OAuth flow skip this step.
 
 In **Settings → Themes**, a selection applies immediately, independently of
-goal Save/Cancel, and survives logout. Choosing a theme in the demo also counts,
-including an explicit tap on Carbon. Both pickers share the
+goal Save/Cancel, and survives logout. Both pickers share the
 [same options](../src/components/ThemeOptions.tsx).
 
 Other tabs follow saved choices, including tabs waiting on the first visit.
@@ -140,7 +141,7 @@ and branding defaults.
 
 ## Validation
 
-Run `npx playwright test tests/e2e/themes.spec.ts tests/e2e/demo-isolation.spec.ts tests/e2e/security-csp.spec.ts`
+Run `npx playwright test tests/e2e/themes.spec.ts tests/e2e/demo.spec.ts tests/e2e/demo-isolation.spec.ts tests/e2e/security-csp.spec.ts`
 from the repository root. The theme tests cover the picker and its live
 previews. The CSP tests exercise first paint with the production policy.
 

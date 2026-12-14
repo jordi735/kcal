@@ -55,7 +55,7 @@ export async function submitSignInCode(
   await page.getByLabel('6-digit sign-in code').fill(code);
 }
 
-// Only the tracker asks for a theme. OAuth sign-in goes straight to consent.
+// Both trackers ask on first entry. OAuth sign-in goes straight to consent.
 export async function chooseInitialTheme(page: Page, interaction: 'click' | 'tap' = 'tap'): Promise<void> {
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'Choose your theme', exact: true })).toBeVisible();

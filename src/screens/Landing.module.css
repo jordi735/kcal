@@ -159,7 +159,6 @@
 
 .lead { max-width: min(23.5em, 90%); }
 .lead strong { display: block; color: var(--ink); font-weight: 610; }
-.page svg { fill-rule: evenodd; }
 
 @media (prefers-reduced-motion: no-preference) {
   .intro h1 svg { animation: underline 380ms 60ms var(--ease-out) backwards; }

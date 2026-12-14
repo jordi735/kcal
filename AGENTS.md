@@ -110,6 +110,11 @@ allow dependency scripts or silently discard the lockfile.
   account calls, adoption, scanning or sign-out are available. Only an explicit
   theme choice persists. Keep the hidden sign-in form mounted while exploring
   the demo. Discard sample data on exit, reload or account change.
+- Both trackers share one browser theme. Without a valid choice, preview
+  locally until Continue. Explicit Carbon counts. Settings applies choices
+  immediately. Never interrupt an open tracker when another tab removes the
+  preference. Keep account reads active during setup and seed demo data
+  only when entering Home.
 - Treat `GET /settings` as the authoritative settings snapshot: editable goals,
   sparse `goal_history`, and the MCP reminder. Cached user goals are undated
   editable defaults, never historical targets. Boot/foreground revalidation,
@@ -436,6 +441,8 @@ allow dependency scripts or silently discard the lockfile.
   and defaults to `tests/e2e/.auth/user.json`. Use `user2.json` for user B.
 - Tests needing a pristine user, logout isolation, or absolute totals must use
   blank `storageState` and `signInFresh` from `tests/e2e/helpers.ts`.
+  It confirms Carbon for a first visit. Pass `'saved'` if the browser already
+  has a theme, including one confirmed in the demo.
 - Weight tests that reuse a user must avoid `local_date` collisions or deliberately
   assert the one-record-per-date conflict; use `signInFresh` when isolated history
   is required.

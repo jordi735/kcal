@@ -145,7 +145,10 @@ test('[J-615] first visit previews the full catalog and requires an explicit cho
   await options.getByText('Midnight', { exact: true }).tap();
   await expect(screen).toHaveCSS('color-scheme', 'dark');
   await options.getByText('Paper', { exact: true }).tap();
-  await expect(options.getByRole('radio', { name: 'Paper' })).toBeChecked();
+  const paper = options.getByRole('radio', { name: 'Paper' });
+  await expect(paper).toBeChecked();
+  // The checkmark is a cutout. The SVG default fills it in as a solid disc.
+  await expect(paper.locator('..').locator('svg path')).toHaveCSS('fill-rule', 'evenodd');
   await expect(settings).toHaveCount(0);
   expect(await storedTheme(page)).toBeNull();
   await next.tap();
@@ -193,10 +196,20 @@ test('[J-617] keyboard users can preview the last theme and continue into Home o
   await expect(carbon).not.toBeChecked();
   await page.keyboard.press('Space');
   await expect(carbon).toBeChecked();
-  await page.setViewportSize({ width: 568, height: 320 });
   await page.keyboard.press('ArrowUp');
   const last = page.getByRole('radio').last();
   await expect(last).toBeFocused();
+  await expect(last).toBeChecked();
+  await expect(last.locator('..')).toBeInViewport({ ratio: .95 });
+  await page.setViewportSize({ width: 568, height: 320 });
+  // The dynamic viewport can settle after resize. Check before another
+  // arrow key has a chance to scroll the row back into view.
+  await expect(page.getByRole('main')).toHaveCSS('height', '320px');
+  await expect(last).toBeFocused();
+  await expect(last.locator('..')).toBeInViewport({ ratio: .95 });
+  await page.keyboard.press('ArrowDown');
+  await expect(carbon.locator('..')).toBeInViewport({ ratio: .95 });
+  await page.keyboard.press('ArrowUp');
   await expect(last).toBeChecked();
   await expect(last.locator('..')).toBeInViewport({ ratio: .95 });
   expect(await storedTheme(page)).toBeNull();
@@ -212,6 +225,29 @@ test('[J-617] keyboard users can preview the last theme and continue into Home o
   await page.keyboard.press('Tab');
   await expect(home.getByRole('button', { name: 'Previous week', exact: true })).toBeFocused();
 });
+
+for (const mode of ['demo', 'account']) {
+  test(`[J-621] ${mode} opens on the new day when theme selection spans a week boundary`, async ({ page, context }) => {
+    await page.clock.setFixedTime(new Date('2030-01-06T23:59:00Z'));
+    if (mode === 'account') {
+      await mockApp(context);
+      await preparePage(page);
+    }
+    await page.goto('/');
+    if (mode === 'demo') await page.getByRole('button', { name: 'Try demo', exact: true }).tap();
+    await expect(page.getByRole('heading', { name: 'Choose your theme' })).toBeFocused();
+
+    await page.clock.setFixedTime(new Date('2030-01-07T00:01:00Z'));
+    await chooseInitialTheme(page);
+    await expect(page.getByRole('button', { name: 'M 7', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    if (mode === 'demo') {
+      await expect(page.getByRole('button', { name: 'Expand Breakfast' })).toBeVisible();
+      await expect(page.getByText('Consumed', { exact: true }).locator('..')).toContainText('1167 kcal');
+    } else {
+      await expect(page.getByText('No food logged')).toBeVisible();
+    }
+  });
+}
 
 test('[J-619] an expired session leaves the picker without saving its preview', async ({ page, context }) => {
   await mockApp(context);
@@ -287,6 +323,9 @@ test('[J-489] another tab changes the active theme and removal or storage clear 
     await other.evaluate((key) => localStorage.removeItem(key), THEME_STORAGE_KEY);
     await expect(page.locator('html')).toHaveAttribute('data-theme', DEFAULT_THEME);
     await expect(themeRadio(page, DEFAULT_THEME)).toBeChecked();
+    expect(await storedTheme(page)).toBeNull();
+    await selectTheme(page, DEFAULT_THEME);
+    expect(await storedTheme(page)).toBe(DEFAULT_THEME);
 
     await selectTheme(other, 'paper');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper');
@@ -424,7 +463,11 @@ test.describe('desktop theme keyboard', () => {
     if (last === undefined) throw new Error('A final theme is required');
     await expect(themeRadio(page, last.id)).toBeFocused();
     await expect(themeRadio(page, last.id)).toBeChecked();
-    await expect(themeRadio(page, last.id).locator('..')).toBeInViewport();
+    const lastRow = themeRadio(page, last.id).locator('..');
+    await expect(lastRow).toBeInViewport({ ratio: .95 });
+    await page.setViewportSize({ width: 800, height: 360 });
+    await expect(themeRadio(page, last.id)).toBeFocused();
+    await expect(lastRow).toBeInViewport({ ratio: .95 });
     await expect(page.locator('html')).toHaveAttribute('data-theme', last.id);
     expect(await storedTheme(page)).toBe(last.id);
 

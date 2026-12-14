@@ -520,16 +520,19 @@ matches catalog IDs with discovered test titles.
 
 # 22. Device themes
 
-- J-615 · Without a saved theme, the signed-in tracker requires a choice from the full catalog. Previews last until reload and Continue saves the choice
+- J-615 · Without a saved theme, the signed-in tracker requires a choice from the full catalog. Previews show the selected checkmark, reload discards them and Continue saves the choice
 - J-616 · Confirming Carbon moves focus to Home in both waiting tabs while previews stay local to the current tab
-- J-617 · Keyboard users can reach the last theme after rotating a narrow phone, continue to Home and Tab into the week controls
-- J-618 · An explicit tap on Carbon in the demo saves the default and avoids asking again after sign-in
+- J-617 · Keyboard users can see each focused theme on a short screen and through rotation, exit a demo preview or continue to Home and Tab into the week controls
+- J-618 · Confirming Carbon on first demo entry saves the default and avoids asking again after sign-in
 - J-619 · Session expiry during a preview returns to sign-in without saving the draft theme
+- J-620 · Try demo requires a theme before the sample log opens. Exit demo discards previews and preserves the sign-in draft. A confirmed theme skips setup on return
+- J-621 · When theme setup spans midnight into a new week, the account and demo open on the new day with sample foods dated to match
+- J-622 · Sign-in from another tab discards an unconfirmed demo preview and starts account setup with no theme selected
 - J-488 · Theme selection applies immediately without a goals write and survives Settings cancellation, reload, and sign-out
-- J-489 · Cross-tab selection updates the active palette and checked option. Stale events retain the latest choice. Removing the theme restores Carbon, preserves a Settings draft and prompts again on reload. Clearing storage signs out
+- J-489 · Cross-tab selection updates the active palette and checked option. Stale events retain the latest choice. Removal preserves a Settings draft and prompts again on reload unless the user explicitly selects the Carbon fallback. Clearing storage signs out
 - J-490 · Unknown, removed, empty, and malformed theme IDs paint Carbon and require a new choice before Home
 - J-491 · Saved Paper paints the actual document and app canvas before the production app module executes
-- J-492 · Keyboard theme selection reaches the final option below the fold, preserves the mounted goal draft, restores launcher focus on Back, and remains applied after dismissal
+- J-492 · Keyboard theme selection keeps the final option in view when the window shrinks, preserves the mounted goal draft, restores launcher focus on Back, and remains applied after dismissal
 - J-493 · Every theme declares exactly the complete palette and colors its visible Sheet/scanner overlays; Carbon preserves its colors and effective 60% overlays, and Paper updates metadata and native date/checkbox controls
 - J-494 · Denied theme-key reads fall back to Carbon without breaking authentication, goal editing, or live theme selection
 - J-495 · Blocked writes allow entry with the chosen theme. Reload restores the previous preference or asks again if none was saved

@@ -55,7 +55,7 @@ export function App() {
   if (session.user === null) {
     return (
       <SignedOutGuide.Provider value={guide}>
-        <Landing key={session.scope.generation} Demo={DemoTracker}>
+        <Landing key={session.scope.generation} Demo={DemoEntry}>
           <LoginForm {...login} />
         </Landing>
       </SignedOutGuide.Provider>
@@ -64,13 +64,20 @@ export function App() {
   return <AccountTracker key={session.scope.generation} session={session} />;
 }
 
-function useTrackerView() {
+function useTrackerView(choosingTheme = false) {
   const { transientError, errorExiting, reportError } = useTransientError();
   const { refreshVersion, onRefreshError } = useAppRefresh(reportError);
   const navigation = useModalNavigation(reportError);
-  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
-  const [weekStart, setWeekStart] = useState<Date>(() => getMonday(new Date()));
-  const todayKey = toLocalDateString(new Date());
+  const today = new Date();
+  const todayKey = toLocalDateString(today);
+  // Preload today's log while choosing. Pin the day and week only when
+  // Home opens, so crossing midnight never moves an active tracker.
+  const openedOn = useRef<Date | null>(null);
+  if (!choosingTheme && openedOn.current === null) openedOn.current = today;
+  const firstDay = openedOn.current ?? today;
+  const firstWeek = useMemo(() => getMonday(firstDay), [toLocalDateString(firstDay)]);
+  const [selectedDate = firstDay, setSelectedDate] = useState<Date>();
+  const [weekStart = firstWeek, setWeekStart] = useState<Date>();
   const selectedKey = toLocalDateString(selectedDate);
   return {
     transientError, errorExiting, reportError, refreshVersion, onRefreshError, navigation,
@@ -80,7 +87,8 @@ function useTrackerView() {
 
 function AccountTracker({ session }: { session: AuthenticatedSession }) {
   const scope = useRef(session.scope).current;
-  const view = useTrackerView();
+  const themeChoice = useInitialThemeChoice();
+  const view = useTrackerView(themeChoice === 'choosing');
   const { selectedKey, todayKey, weekStart, refreshVersion, onRefreshError } = view;
   const { food, adoptProduct } = useFoodData(
     scope, { selectedDate: selectedKey, today: todayKey, weekStart }, refreshVersion, onRefreshError,
@@ -91,7 +99,6 @@ function AccountTracker({ session }: { session: AuthenticatedSession }) {
     scope, session.user, refreshVersion, onRefreshError,
   );
   // Keep the normal session checks and initial reads running while choosing.
-  const themeChoice = useInitialThemeChoice();
   if (themeChoice === 'choosing') return <>
     <TransientErrorToast message={view.transientError} exiting={view.errorExiting} />
     <ChooseTheme />
@@ -119,6 +126,12 @@ function AccountTracker({ session }: { session: AuthenticatedSession }) {
       )}
     />
   );
+}
+
+function DemoEntry(actions: DemoActions) {
+  return useInitialThemeChoice() === 'choosing'
+    ? <ChooseTheme onExitDemo={actions.onExit} />
+    : <DemoTracker {...actions} />;
 }
 
 function DemoTracker(actions: DemoActions) {

@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { isApiPath } from '../../shared/apiPrefixes';
 import { resume } from './app-refresh-helpers';
-import { signedInThenOut } from './auth-helpers';
+import { chooseInitialTheme, signedInThenOut } from './auth-helpers';
+import { THEMES } from '../../src/themes';
 import { fillNutField, longPress, seedProductAndLog, swipe } from './helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-async function openDemo(page: Page) {
+async function openDemo(page: Page, theme: 'choose' | 'saved' = 'choose') {
   const requests: string[] = [];
   page.on('request', request => {
     const { pathname } = new URL(request.url());
@@ -17,6 +18,7 @@ async function openDemo(page: Page) {
   const start = page.getByRole('button', { name: 'Try demo', exact: true });
   await expect(start).toBeInViewport({ ratio: 1 });
   await start.tap();
+  if (theme === 'choose') await chooseInitialTheme(page);
   const title = page.getByRole('heading', { name: 'KCAL demo' });
   await expect(title).toBeFocused();
   await expect(title).toHaveAccessibleDescription('Log resets on exit.');
@@ -27,7 +29,7 @@ async function openDemo(page: Page) {
   return {
     start, consumed, requests, sheet: page.locator('.sheet'),
     async expectLocalOnly() {
-      expect(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)])).toEqual([[], []]);
+      expect(await page.evaluate(() => [{ ...localStorage }, { ...sessionStorage }])).toEqual([{ kcal_theme: 'carbon' }, {}]);
       expect(requests).toEqual([]);
     },
   };
@@ -36,6 +38,71 @@ async function openDemo(page: Page) {
 async function expandBreakfast(page: Page) {
   await page.getByRole('button', { name: 'Expand Breakfast', exact: true }).tap();
 }
+
+test('[J-620] demo previews stay local until Continue and a confirmed theme skips setup on return', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  const start = page.getByRole('button', { name: 'Try demo', exact: true });
+  const title = page.getByRole('heading', { name: 'Choose your theme' });
+  const next = page.getByRole('button', { name: 'Continue', exact: true });
+  const exit = page.getByRole('button', { name: 'Exit demo' });
+  const demo = page.getByRole('heading', { name: 'KCAL demo' });
+  const paper = page.getByRole('group', { name: 'Themes' }).getByText('Paper', { exact: true });
+  const email = page.getByRole('textbox', { name: 'Email', exact: true });
+
+  await expect(title).toHaveCount(0);
+  await email.fill('demo-draft@test.local');
+  await start.tap();
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAccessibleDescription('You can change this anytime in Settings → Themes.');
+  await expect(page.getByRole('radio')).toHaveCount(THEMES.length);
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(email).toHaveCount(0);
+  await expect(next).toBeDisabled();
+  await expect(demo).toHaveCount(0);
+  await paper.tap();
+  await expect(page.getByRole('main')).toHaveCSS('color-scheme', 'light');
+  await expect(exit).toBeInViewport({ ratio: .99 });
+  await exit.tap();
+  await expect(start).toBeFocused();
+  await expect(email).toHaveValue('demo-draft@test.local');
+  expect(await page.evaluate(() => localStorage.getItem('kcal_theme'))).toBeNull();
+
+  await start.tap();
+  await expect(next).toBeDisabled();
+  await paper.tap();
+  await next.tap();
+  await expect(demo).toBeFocused();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper');
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ kcal_theme: 'paper' });
+  await page.reload();
+  await start.tap();
+  await expect(demo).toBeFocused();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper');
+});
+
+test('[J-617] keyboard focus reveals the entire theme option and Exit demo discards the preview', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto('/');
+  const start = page.getByRole('button', { name: 'Try demo', exact: true });
+  await start.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Choose your theme' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  for (let i = 1; i < THEMES.length; i++) {
+    await page.keyboard.press('ArrowDown');
+    const option = page.getByRole('radio').nth(i);
+    await expect(option).toBeFocused();
+    await expect(option.locator('..')).toBeInViewport({ ratio: .95 });
+  }
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Exit demo' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(start).toBeFocused();
+  expect(await page.evaluate(() => localStorage.getItem('kcal_theme'))).toBeNull();
+});
 
 test('[J-570] a visitor can try the recorded yogurt example on a small phone and start over', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -393,7 +460,7 @@ test('[J-583] resuming a demo preserves edits without changing existing browser 
     localStorage.setItem('kcal_protein_display', 'high_quality');
   });
   await page.clock.install();
-  const { sheet, consumed, requests } = await openDemo(page);
+  const { sheet, consumed, requests } = await openDemo(page, 'saved');
   const display = page.getByRole('button', { name: 'High-quality protein', exact: true });
   await expect(display).toHaveAttribute('aria-pressed', 'false');
   await display.tap();

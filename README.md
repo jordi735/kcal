@@ -39,21 +39,23 @@ Run `npm run dev` and open [localhost:5173](http://localhost:5173/) in a private
 window to keep your regular session open. Vite alone serves the sample
 conversations, recordings and interactive demo.
 
-Choose **Try demo** to open a fictional food log. Expand **Breakfast** to
-see the overnight oats and oat latte. Tap **Add Food**, pick
+Choose **Try demo** to open a fictional food log. If this browser has no
+saved theme, preview the choices and press **Continue** to save one.
+You can change it anytime in **Settings → Themes**.
+
+Expand **Breakfast** to see the overnight oats and oat latte. Tap **Add Food**, pick
 **Greek yogurt**, then tap **200**. The preview shows 146 kcal for the
 portion and 1,313 kcal for the day. Tap **Add to day** to update the log.
 You can also edit meals, try different goals or open Weights. The demo
 works without an account or API. Leaving it, reloading or signing in from
-another tab discards the sample data. A theme chosen in
-**Settings → Themes** stays on this device.
+another tab discards the sample data.
 
 **Create account** in the demo, **Get started** and **Sign in** take you to
 the same email-code form. Your email or partial code survives a trip into
-the demo. Real sign-in requires Express and working email
-delivery. If this browser has no saved theme, the tracker asks you to
-preview a theme and press **Continue** before opening Home. A theme you
-chose in the demo counts. Change it anytime in **Settings → Themes**.
+the demo. Real sign-in requires Express and working email delivery.
+The signed-in tracker asks for a theme only if this browser has no saved
+choice. A theme you confirmed in the demo carries over.
+
 Open `/connect/chatgpt` or `/connect/claude` to
 view the setup guide with or without a session. A pending OAuth request
 opens sign-in or consent directly so the connection flow can continue.

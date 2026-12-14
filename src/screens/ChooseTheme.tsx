@@ -5,7 +5,7 @@ import { selectTheme } from '../theme';
 import type { ThemeId } from '../themes';
 import styles from './ChooseTheme.module.css';
 
-export function ChooseTheme() {
+export function ChooseTheme({ onExitDemo }: { onExitDemo?: () => void }) {
   const [preview, setPreview] = useState<ThemeId | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const hint = useId();
@@ -26,6 +26,9 @@ export function ChooseTheme() {
             onClick={() => { if (preview !== null) selectTheme(preview); }}>
             Continue <ArrowRightIcon />
           </button>
+          {onExitDemo && (
+            <button type="button" className={styles.exit} onClick={onExitDemo}>Exit demo</button>
+          )}
         </div>
       </div>
     </main>

@@ -13,7 +13,9 @@ poster for every clip with reduced motion enabled.
 
 ## Interactive demo
 
-**Try demo** opens the same tracker screens as a signed-in session. Each
+**Try demo** first asks for a theme if the browser has no valid saved choice.
+Press **Continue** to save the theme and enter the demo, or **Exit demo**
+to return without saving. The signed-in tracker uses the same choice. Each
 visit starts with a [fresh sample log](../src/demo/seed.ts) dated relative to
 the device's local day. Today's four foods match the **Log food** recording,
 with the oats and latte grouped as **Breakfast** (490 kcal).
@@ -24,7 +26,7 @@ ungroup Breakfast first. That keeps both entries and the day's totals intact.
 The [demo data hook](../src/demo/useDemoData.ts) keeps sample data in memory.
 The food picker and weight editor use [tracker services](../src/trackerServices.ts)
 bound to that visit. Global search and scanning require sign-in. Choosing
-a theme saves it in this browser immediately. The high-quality protein
+a new theme in Settings saves it immediately. The high-quality protein
 toggle stays local to the demo. **Exit** returns to the launcher.
 **Create account** resumes the email or code field. Both discard the demo,
 as does a sign-in in another tab. No demo data carries over to the account.

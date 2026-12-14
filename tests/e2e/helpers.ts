@@ -24,11 +24,12 @@ export async function signInFresh(
   page: Page,
   request: APIRequestContext,
   emailPrefix: string,
+  theme: 'choose' | 'saved' = 'choose',
 ): Promise<void> {
   const email = `${emailPrefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
   await startSignIn(page, email, 'tap');
   await submitSignInCode(page, request, email);
-  await chooseInitialTheme(page);
+  if (theme === 'choose') await chooseInitialTheme(page);
   await expect(page.getByRole('button', { name: 'ADD FOOD' })).toBeVisible();
 }
 

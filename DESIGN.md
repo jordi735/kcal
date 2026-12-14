@@ -37,7 +37,9 @@ login or consent screen directly. Keep one email-code form mounted on
 Landing. **Get started** and **Sign in** focus the current field, including
 a partially entered code when someone returns from another section.
 
-**Try demo** opens a sample day in one tap. Keep the demo label, reset
+**Try demo** opens the theme picker if this browser has no saved choice.
+**Exit demo** on the picker returns to the launcher without saving.
+With a confirmed theme, open the sample day. Keep the demo label, reset
 message, **Exit** and **Create account** together above the week. Hide the
 landing page while the demo is open so its sign-in form keeps the current
 draft. Return focus to the launcher on exit or to the current sign-in field
@@ -136,11 +138,11 @@ use `--kcal` even in Poolside, where they match. Convey state with text or
 a symbol too. Use `--overlay` behind Sheets and `--scanner-overlay` for the
 camera. Native controls inherit `color-scheme`.
 
-When a signed-in visitor has no valid theme in this browser, show the
-[first theme screen](src/screens/ChooseTheme.tsx) before Home. Start with
-no radio selected, even though Carbon paints the canvas. Preview each
-choice locally and enable **Continue** after a selection. Keep the hint
-about **Settings → Themes** above the choices. A saved demo choice counts.
+If this browser has no valid saved theme, both the demo and the signed-in
+tracker show the [first theme screen](src/screens/ChooseTheme.tsx) before
+Home. Start with no radio selected, even though Carbon paints the canvas.
+Preview each choice locally and enable **Continue** after a selection.
+Keep the hint about **Settings → Themes** above the choices.
 
 The [theme choice](src/theme.ts) applies across tabs on Continue or
 immediately in Settings, and survives Cancel and sign-out. Keep the
