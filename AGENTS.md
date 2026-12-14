@@ -316,14 +316,15 @@ allow dependency scripts or silently discard the lockfile.
 - `/mcp` exposes `get_day`, `get_meals`, `get_week`, `get_weighins`, `get_summary`,
   and `search_products` with user ownership resolved from separate OAuth tokens.
   Never accept app sessions, admin tokens, or caller-selected user IDs. Reuse app
-  calculations. Read-only connections expose only these six tools. Connections
-  granted both `kcal:read` and `kcal:write` additionally expose `create_entries`,
+  calculations. Legacy read-only tokens expose only these six tools. Tokens
+  with both `kcal:read` and `kcal:write` also expose `create_entries`,
   `update_entry`, `delete_entry`, `create_product`, `update_product`,
   `delete_product`, `create_entry_group`, `update_entry_group`,
-  `ungroup_entries`, and `delete_entry_group`. Check write scope before mutation
-  and reuse `server/writes.ts` from REST and MCP. Each `create_entries` item
-  supplies `amount` and exactly one of an owned saved `product_id` or an inline
-  `temp_product` with the same nutrition and metadata rules as saved food creation.
+  `ungroup_entries`, and `delete_entry_group`. Check the token's write scope
+  before mutation or receipt replay. Reuse `server/writes.ts` from REST and MCP.
+  Each `create_entries` item supplies `amount` and exactly one of an owned
+  saved `product_id` or an inline `temp_product` with the same nutrition and
+  metadata rules as saved food creation.
   Create a distinct caller-owned temporary product per inline item in the batch
   transaction. Reject existing temporary IDs for new entries and replacements.
   Use saved foods by default. Use TEMP only on explicit user request, never as
@@ -386,13 +387,17 @@ allow dependency scripts or silently discard the lockfile.
   dismissible; it never revokes credentials, alters scopes, or gates access.
   `PUBLIC_ORIGIN` enables OAuth/MCP; unset disables them. SDK OAuth routes own
   discovery/DCR/PKCE; `server/oauth.ts` persists clients, browser-bound consent,
-  single-use codes, rotating tokens, scopes, and revocation in SQLite. Only
-  read-only or read-and-write scope sets are valid; omitted authorization scopes
-  default to read-only. Legacy credentials stay read-only; gaining write access
-  requires fresh consent. Persist per-token scopes so refresh narrowing cannot
-  regain write access; reject escalation before consuming a refresh token.
-  Enforce resource
-  binding in the provider and the SDK's additional expected-resource check.
+  single-use codes, rotating tokens, scopes, and revocation in SQLite. Advertise
+  both scopes in discovery. Default omitted registration and authorization
+  scopes to the pair. Reject empty, single-scope and unknown requests. Accept
+  only boolean consent decisions and require fresh approval of both scopes.
+  Reject stale read-only requests and authorization codes. Existing read-only
+  tokens, including those narrowed from a full grant, keep their permissions
+  until revocation or the original expiry. Refresh must preserve the presented
+  token's scopes within the grant, even when scope is omitted. Reject changes
+  before consuming an unused refresh token. See `docs/mcp.md` before retiring
+  compatibility. Enforce resource binding in the provider and the SDK's
+  additional expected-resource check.
   Keep OAuth's standard error responses; reject Origin headers at `/mcp` and
   require same-origin authenticated consent. Preserve the pending OAuth request
   through app-session expiry without allowing arbitrary return URLs.
@@ -450,8 +455,9 @@ allow dependency scripts or silently discard the lockfile.
   `.tap()` for touch-oriented Sheet interactions; use `.click()` only when a test
   deliberately exercises mouse behavior.
   Reuse `auth-helpers.ts` for login primitives and stored tokens, and
-  `mcp-helpers.ts` for scoped MCP fixtures/result helpers. Preserve fresh-user
-  versus shared-user lifetimes and explicit read/read-write scope selection.
+  `mcp-helpers.ts` for MCP fixtures and result helpers. Preserve fresh-user
+  versus shared-user lifetimes. Request both scopes for ordinary connections.
+  Seed legacy credentials explicitly for compatibility tests.
 - Scope transient locators to the active `.sheet` or `.food-row`, use `exact: true`
   for collision-prone aria labels, and wait for modal visibility/unmount rather
   than racing animations.

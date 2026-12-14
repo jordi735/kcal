@@ -9,16 +9,20 @@ import Database from 'better-sqlite3';
 import { requestSignInCode, submitSignInCode } from './auth-helpers';
 import { signInFresh, swipe } from './helpers';
 import { runServerFixture } from './server-fixture';
-import { beginOAuth, approveOAuth, consentCode, connectMcp, BrowserOAuth, clientForm, ORIGIN, RESOURCE, CALLBACK } from './oauth-helpers';
+import { freshUser } from './mcp-helpers';
+import { withTestDb } from './test-db';
+import {
+  beginOAuth, approveOAuth, consentCode, connectMcp, BrowserOAuth, clientForm, legacyOAuth,
+  ORIGIN, RESOURCE, CALLBACK, FULL_SCOPE,
+} from './oauth-helpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
-const WRITE_SCOPE = 'kcal:read kcal:write';
 
 async function loginHere(page: Page, request: APIRequestContext, email: string) {
   await requestSignInCode(page, email, 'tap');
   await submitSignInCode(page, request, email);
-  await expect(page.getByRole('button', { name: 'Allow access', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Allow read and write', exact: true })).toBeVisible();
 }
 
 async function accessStatus(request: APIRequestContext, token: string) {
@@ -63,10 +67,9 @@ test('[J-194] OAuth connects public and confidential clients through email login
       await expect(page.getByText(oauth.clientMetadata.client_name!, { exact: true })).toBeVisible();
       await expect(page.locator('img')).toHaveCount(0);
       await expect(page.getByText('Read', { exact: true })).toBeVisible();
-      await expect(page.getByText('Write', { exact: true })).toHaveCount(0);
-      await expect(page.getByText('Your data cannot be changed through this connection.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Write', { exact: true })).toBeVisible();
       await approveOAuth(page, oauth);
-      expect(oauth.savedTokens?.scope).toBe('kcal:read');
+      expect(oauth.savedTokens?.scope).toBe(FULL_SCOPE);
       expect(oauth.savedTokens?.refresh_token).toBeTruthy();
       expect(oauth.info?.client_secret_expires_at).toBe(method === 'none' ? undefined : 0);
       expect(await accessStatus(request, oauth.savedTokens!.access_token)).toBe(200);
@@ -90,7 +93,7 @@ test('[J-195] OAuth consent binds the browser, supports denial and preserves log
   await signInFresh(page, request, 'oauth-consent');
   const session = await page.evaluate(() => localStorage.getItem('kcal_session_token')!);
   const oauth = await beginOAuth(page);
-  await expect(page.getByRole('button', { name: 'Allow access', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Allow read and write', exact: true })).toBeVisible();
   const id = new URL(page.url()).searchParams.get('oauth_request')!;
   const headers = { Authorization: `Bearer ${session}`, Origin: ORIGIN };
   // API fixture has no browser-binding cookie, even with the correct app session.
@@ -101,14 +104,21 @@ test('[J-195] OAuth consent binds the browser, supports denial and preserves log
   expect((await page.request.post('/oauth/consent', {
     headers, data: { request: id, allow: 'yes' },
   })).status()).toBe(400);
-  await page.getByRole('button', { name: 'Deny', exact: true }).tap();
+  const deny = page.getByRole('button', { name: 'Deny', exact: true });
+  await page.route('**/oauth/consent', route => route.fulfill({
+    status: 503, json: { error: 'Temporarily unavailable. Try again.' },
+  }), { times: 1 });
+  await deny.tap();
+  await expect(page.getByRole('alert')).toContainText('Try again');
+  await expect(page.getByRole('button', { name: 'Allow read and write', exact: true })).toBeEnabled();
+  await deny.tap();
   await page.waitForURL((url) => url.pathname === '/oauth-callback');
   expect(new URL(page.url()).searchParams.get('error')).toBe('access_denied');
   expect(new URL(page.url()).searchParams.get('state')).toBe(oauth.stateValue);
   expect((await page.request.post('/oauth/consent', { headers, data: { request: id, allow: true } })).status()).toBe(400);
 
   const next = await beginOAuth(page);
-  await expect(page.getByRole('button', { name: 'Allow access', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Allow read and write', exact: true })).toBeVisible();
   const pendingUrl = page.url();
   await page.evaluate(() => localStorage.setItem('kcal_session_token', 'expired-session'));
   await page.reload();
@@ -119,14 +129,14 @@ test('[J-195] OAuth consent binds the browser, supports denial and preserves log
   expect(await accessStatus(request, next.savedTokens!.access_token)).toBe(200);
 
   await beginOAuth(page);
-  await expect(page.getByRole('button', { name: 'Allow access', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Allow read and write', exact: true })).toBeVisible();
   const expiredId = new URL(page.url()).searchParams.get('oauth_request')!;
   const db = new Database(E2E_DATABASE_PATH);
   try { db.prepare('UPDATE oauth_requests SET expires_at = 0 WHERE id_hash = ?').run(digest(expiredId)); }
   finally { db.close(); }
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('expired');
-  await expect(page.getByRole('button', { name: 'Allow access', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Allow read and write', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Back to KCAL' })).toHaveAttribute('href', '/');
 });
 
@@ -138,8 +148,6 @@ test('[J-196] OAuth rejects unsafe registrations, mismatched PKCE, callbacks and
     { token_endpoint_auth_method: undefined },
     { redirect_uris: ['https://example.com/callback#fragment'] },
     { redirect_uris: ['http://example.com/callback'] },
-    { scope: 'kcal:write' },
-    { scope: 'kcal:read unsupported' },
     { grant_types: ['client_credentials'] },
   ]) {
     const response = await request.post('/register', { data: { ...oauth.clientMetadata, ...changes } });
@@ -148,8 +156,6 @@ test('[J-196] OAuth rejects unsafe registrations, mismatched PKCE, callbacks and
   for (const [key, value] of [
     ['redirect_uri', 'https://untrusted.example/callback'],
     ['resource', 'https://untrusted.example/mcp'],
-    ['scope', 'kcal:write'],
-    ['scope', 'kcal:read unsupported'],
     ['code_challenge_method', 'plain'],
     ['code_challenge', ''],
   ]) {
@@ -199,13 +205,49 @@ test('[J-196] OAuth rejects unsafe registrations, mismatched PKCE, callbacks and
   } })).status()).toBe(400);
 });
 
+test('[J-623] registration and authorization require both scopes and omission prompts for both', async ({ page, request }) => {
+  await signInFresh(page, request, 'oauth-scope');
+  const oauth = await beginOAuth(page);
+  const register = (scope?: string) => request.post('/register', { data: { ...oauth.clientMetadata, scope } });
+  const authorization = new URL(oauth.authorizationUrl!);
+  for (const scope of ['', 'kcal:read', 'kcal:write', 'kcal:read unsupported', FULL_SCOPE + ' extra']) {
+    const registration = await register(scope);
+    expect(registration.status()).toBe(400);
+    expect((await registration.json()).error).toBe('invalid_client_metadata');
+    authorization.searchParams.set('scope', scope);
+    const response = await request.get(authorization.href, { maxRedirects: 0 });
+    expect(response.status()).toBe(302);
+    const callback = new URL(response.headers()['location']!);
+    expect(callback.origin + callback.pathname).toBe(CALLBACK);
+    expect(callback.searchParams.get('state')).toBe(oauth.stateValue);
+    expect(callback.searchParams.get('error')).toBe('invalid_scope');
+    expect(callback.searchParams.has('code')).toBe(false);
+  }
+
+  for (const scope of [undefined, 'kcal:write kcal:read kcal:write']) {
+    const registration = await register(scope);
+    expect(registration.status()).toBe(201);
+    oauth.info = await registration.json();
+    expect(oauth.info).toMatchObject({ scope: FULL_SCOPE });
+    authorization.searchParams.set('client_id', oauth.info!.client_id);
+    if (scope === undefined) authorization.searchParams.delete('scope');
+    else authorization.searchParams.set('scope', scope);
+    await page.goto(authorization.href);
+    await expect(page.getByText('requires read and write access.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Write', { exact: true })).toBeVisible();
+    await approveOAuth(page, oauth);
+    expect(oauth.savedTokens!.scope).toBe(FULL_SCOPE);
+    expect(await writeToolsVisible(request, oauth.savedTokens!.access_token)).toBe(true);
+  }
+});
+
 test('[J-197] OAuth rotates refresh tokens, revokes replayed grants and rejects expired credentials', async ({ page, request }) => {
   await signInFresh(page, request, 'oauth-refresh');
   const oauth = await beginOAuth(page, new BrowserOAuth('client_secret_post'));
   await approveOAuth(page, oauth);
   const original = oauth.savedTokens!;
   const form = { ...clientForm(oauth), grant_type: 'refresh_token', refresh_token: original.refresh_token! };
-  for (const changes of [{ scope: 'kcal:write' }, { scope: WRITE_SCOPE }, { resource: 'https://untrusted.example/mcp' }, { client_secret: 'wrong' }]) {
+  for (const changes of [{ scope: 'kcal:write' }, { scope: 'kcal:read' }, { resource: 'https://untrusted.example/mcp' }, { client_secret: 'wrong' }]) {
     expect((await request.post('/token', { form: { ...form, ...changes } })).status()).toBe(400);
   }
   const response = await request.post('/token', { form });
@@ -246,7 +288,7 @@ test('[J-197] OAuth rotates refresh tokens, revokes replayed grants and rejects 
 
 test('[J-198] OAuth clients and hashed credentials survive a backend restart', async ({ page, request }) => {
   await signInFresh(page, request, 'oauth-restart');
-  const connection = await connectMcp(page, new BrowserOAuth('client_secret_post', WRITE_SCOPE));
+  const connection = await connectMcp(page, new BrowserOAuth('client_secret_post'));
   await connection.mcp.close();
   const tokens = connection.oauth.savedTokens!;
   const directory = await mkdtemp(path.join(tmpdir(), 'kcal-oauth-restart-'));
@@ -282,14 +324,17 @@ test('[J-211] OAuth advertises both scopes and requires explicit read and write 
   expect(metadata.scopes_supported).toEqual(['kcal:read', 'kcal:write']);
   expect(resource.scopes_supported).toEqual(['kcal:read', 'kcal:write']);
   for (const method of ['none', 'client_secret_post'] as const) {
-    const oauth = await beginOAuth(page, new BrowserOAuth(method), params);
-    expect(oauth.authorizationUrl?.searchParams.get('scope')).toBe(WRITE_SCOPE);
-    await expect(page.getByText('wants read and write access to your KCAL account.', { exact: false })).toBeVisible();
+    // Discovery must override an older client's read-only fallback for DCR and authorization.
+    const oauth = await beginOAuth(page, new BrowserOAuth(method, 'kcal:read'), params);
+    expect(oauth.info).toMatchObject({ scope: FULL_SCOPE });
+    expect(oauth.authorizationUrl?.searchParams.get('scope')).toBe(FULL_SCOPE);
+    await expect(page.getByText('to KCAL requires read and write access.', { exact: false })).toBeVisible();
     await expect(page.getByText('Read', { exact: true })).toBeVisible();
     await expect(page.getByText('Write', { exact: true })).toBeVisible();
     await expect(page.getByText(new URL(CALLBACK).host, { exact: true })).toBeVisible();
-    await expect(page.getByText('Add, edit, and delete food logs and saved foods.', { exact: true })).toBeVisible();
-    await expect(page.getByText('Editing saved food nutrition updates past totals. Deleting a saved food also deletes its food logs.', { exact: true })).toBeVisible();
+    await expect(page.getByText('weigh-ins, including notes and bathroom details.')).toBeVisible();
+    await expect(page.getByText('Add, edit, and delete food entries, groups, and saved or temporary foods.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Changing a food’s nutrition updates past totals. Deleting a food or group also deletes its linked entries.', { exact: true })).toBeVisible();
     await expect(page.getByText('Your data cannot be changed through this connection.', { exact: true })).toHaveCount(0);
     const id = new URL(page.url()).searchParams.get('oauth_request')!;
     const session = await page.evaluate(() => localStorage.getItem('kcal_session_token')!);
@@ -298,7 +343,7 @@ test('[J-211] OAuth advertises both scopes and requires explicit read and write 
     });
     expect((await consent.json()).scopes).toEqual(['kcal:read', 'kcal:write']);
     await approveOAuth(page, oauth);
-    expect(oauth.savedTokens!.scope).toBe(WRITE_SCOPE);
+    expect(oauth.savedTokens!.scope).toBe(FULL_SCOPE);
     expect(await writeToolsVisible(request, oauth.savedTokens!.access_token)).toBe(true);
     // Even write-enabled connector credentials remain separate from app sessions.
     expect((await request.post('/products', {
@@ -314,12 +359,12 @@ test('[J-556] short screens can scroll to both OAuth decisions for read and writ
   const deny = page.getByRole('button', { name: 'Deny', exact: true });
 
   for (const decision of ['deny', 'allow']) {
-    const oauth = await beginOAuth(page, new BrowserOAuth('none', WRITE_SCOPE));
+    const oauth = await beginOAuth(page);
     await expect(deny).toBeVisible();
     // A locator tap would scroll even an overflow-hidden ancestor into position.
     await swipe(page, page.locator('body'), -360);
     await expect(deny).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('button', { name: 'Allow read access only', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button')).toHaveCount(2);
     await expect(allow).toBeInViewport({ ratio: 1 });
 
     if (decision === 'deny') {
@@ -328,30 +373,38 @@ test('[J-556] short screens can scroll to both OAuth decisions for read and writ
       expect(new URL(page.url()).searchParams.get('error')).toBe('access_denied');
     } else {
       await approveOAuth(page, oauth);
-      expect(oauth.savedTokens?.scope).toBe(WRITE_SCOPE);
+      expect(oauth.savedTokens?.scope).toBe(FULL_SCOPE);
     }
   }
 });
 
-test('[J-212] OAuth reconnects legacy clients for write without upgrading old or omitted-scope grants', async ({ page, request }) => {
-  await signInFresh(page, request, 'oauth-reconnect');
-  const original = await beginOAuth(page);
-  await approveOAuth(page, original);
+test('[J-212] OAuth reconnects legacy clients without upgrading or extending existing credentials', async ({ page, request }) => {
+  const { user } = await freshUser(page, request, 'oauth-reconnect');
+  const { oauth: original, expiresAt } = legacyOAuth(user.id);
   const originalTokens = original.savedTokens!;
   expect(original.info).toMatchObject({ scope: 'kcal:read' });
 
-  const reconnect = new BrowserOAuth('none', WRITE_SCOPE);
+  const reconnect = new BrowserOAuth();
   reconnect.info = original.info;
   await beginOAuth(page, reconnect);
-  await expect(page.getByText('Add, edit, and delete food logs and saved foods.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Add, edit, and delete food entries, groups, and saved or temporary foods.', { exact: true })).toBeVisible();
   await approveOAuth(page, reconnect);
   expect(reconnect.info!.client_id).toBe(original.info!.client_id);
-  expect(reconnect.savedTokens!.scope).toBe(WRITE_SCOPE);
+  expect(reconnect.savedTokens!.scope).toBe(FULL_SCOPE);
   expect(await writeToolsVisible(request, reconnect.savedTokens!.access_token)).toBe(true);
   expect(await writeToolsVisible(request, originalTokens.access_token)).toBe(false);
 
+  // An old registration's scope must not serve as the default for a fresh request.
+  const omitted = new URL(reconnect.authorizationUrl!);
+  omitted.searchParams.delete('scope');
+  await page.goto(omitted.href);
+  await expect(page.getByText('requires read and write access.')).toBeVisible();
+  await page.getByRole('button', { name: 'Deny', exact: true }).tap();
+  await page.waitForURL(url => url.pathname === '/oauth-callback');
+  expect(new URL(page.url()).searchParams.get('error')).toBe('access_denied');
+
   const oldRefresh = { ...clientForm(original), grant_type: 'refresh_token', refresh_token: originalTokens.refresh_token! };
-  const escalation = await request.post('/token', { form: { ...oldRefresh, scope: WRITE_SCOPE } });
+  const escalation = await request.post('/token', { form: { ...oldRefresh, scope: FULL_SCOPE } });
   expect(escalation.status()).toBe(400);
   expect((await escalation.json()).error).toBe('invalid_scope');
   const refreshed = await request.post('/token', { form: oldRefresh });
@@ -360,22 +413,19 @@ test('[J-212] OAuth reconnects legacy clients for write without upgrading old or
   expect(readTokens.scope).toBe('kcal:read');
   expect(await writeToolsVisible(request, readTokens.access_token)).toBe(false);
 
-  // A write-registered client's omitted authorization scope still means read.
-  const omitted = await beginOAuth(page, new BrowserOAuth('none', WRITE_SCOPE));
-  expect(omitted.info).toMatchObject({ scope: WRITE_SCOPE });
-  const authorization = new URL(omitted.authorizationUrl!);
-  authorization.searchParams.delete('scope');
-  await page.goto(authorization.href);
-  await expect(page.getByText('Your data cannot be changed through this connection.', { exact: true })).toBeVisible();
-  await expect(page.getByText('Add, edit, and delete food logs and saved foods.', { exact: true })).toHaveCount(0);
-  await approveOAuth(page, omitted);
-  expect(omitted.savedTokens!.scope).toBe('kcal:read');
-  expect(await writeToolsVisible(request, omitted.savedTokens!.access_token)).toBe(false);
+  expect(withTestDb(db => db.prepare('SELECT expires_at FROM oauth_tokens WHERE hash = ?')
+    .get(digest(readTokens.refresh_token)))).toEqual({ expires_at: expiresAt });
+  const explicit = await request.post('/token', { form: {
+    ...oldRefresh, refresh_token: readTokens.refresh_token, scope: 'kcal:read',
+  } });
+  expect(explicit.status()).toBe(200);
+  expect((await explicit.json()).scope).toBe('kcal:read');
+  expect(await writeToolsVisible(request, reconnect.savedTokens!.access_token)).toBe(true);
 });
 
-test('[J-213] OAuth refresh preserves or narrows scope without restoring write permissions', async ({ page, request }) => {
+test('[J-213] OAuth refresh blocks narrowing and preserves previously narrowed tokens on full grants', async ({ page, request }) => {
   await signInFresh(page, request, 'oauth-narrow-scope');
-  const oauth = await beginOAuth(page, new BrowserOAuth('client_secret_post', WRITE_SCOPE));
+  const oauth = await beginOAuth(page, new BrowserOAuth('client_secret_post'));
   await approveOAuth(page, oauth);
   const original = oauth.savedTokens!;
   const form = { ...clientForm(oauth), grant_type: 'refresh_token' };
@@ -386,22 +436,25 @@ test('[J-213] OAuth refresh preserves or narrows scope without restoring write p
   const unchanged = await refresh(original.refresh_token!);
   expect(unchanged.status()).toBe(200);
   const both = await unchanged.json();
-  expect(both.scope).toBe(WRITE_SCOPE);
+  expect(both.scope).toBe(FULL_SCOPE);
   expect(await writeToolsVisible(request, both.access_token)).toBe(true);
-  for (const scope of ['kcal:write', 'kcal:read unsupported']) {
+  for (const scope of ['', 'kcal:read', 'kcal:write', 'kcal:read unsupported']) {
     const invalid = await refresh(both.refresh_token, scope);
     expect(invalid.status()).toBe(400);
     expect((await invalid.json()).error).toBe('invalid_scope');
   }
-  const narrowed = await refresh(both.refresh_token, 'kcal:read');
-  expect(narrowed.status()).toBe(200);
-  const read = await narrowed.json();
-  expect(read.scope).toBe('kcal:read');
+  const rotated = await refresh(both.refresh_token, 'kcal:write kcal:read');
+  expect(rotated.status()).toBe(200);
+  const read = await rotated.json();
+  expect(read.scope).toBe(FULL_SCOPE);
+  // Simulate a rotation that narrowed only these two tokens before deployment.
+  expect(withTestDb(db => db.prepare("UPDATE oauth_tokens SET scopes = 'kcal:read' WHERE hash IN (?, ?)")
+    .run(digest(read.access_token), digest(read.refresh_token)).changes)).toBe(2);
   expect(await writeToolsVisible(request, read.access_token)).toBe(false);
   expect(await writeToolsVisible(request, original.access_token)).toBe(true);
   expect(await writeToolsVisible(request, both.access_token)).toBe(true);
 
-  const escalation = await refresh(read.refresh_token, WRITE_SCOPE);
+  const escalation = await refresh(read.refresh_token, FULL_SCOPE);
   expect(escalation.status()).toBe(400);
   expect((await escalation.json()).error).toBe('invalid_scope');
   const descendant = await refresh(read.refresh_token);
@@ -409,7 +462,7 @@ test('[J-213] OAuth refresh preserves or narrows scope without restoring write p
   const next = await descendant.json();
   expect(next.scope).toBe('kcal:read');
   expect(await writeToolsVisible(request, next.access_token)).toBe(false);
-  const restored = await refresh(next.refresh_token, WRITE_SCOPE);
+  const restored = await refresh(next.refresh_token, FULL_SCOPE);
   expect(restored.status()).toBe(400);
   expect((await restored.json()).error).toBe('invalid_scope');
 
@@ -420,7 +473,26 @@ test('[J-213] OAuth refresh preserves or narrows scope without restoring write p
   }
 });
 
-test('[J-214] OAuth scope migration preserves legacy requests grants and tokens as read-only', async () => {
+test('[J-625] tokens with more permissions than their grant fail access and refresh', async ({ page, request }) => {
+  const { user } = await freshUser(page, request, 'oauth-grant-limit');
+  const { oauth } = legacyOAuth(user.id);
+  const { access_token, refresh_token } = oauth.savedTokens!;
+  const refreshHash = digest(refresh_token!);
+  // The schema constrains the two scope columns independently.
+  const setScopes = (scopes: string) => withTestDb(db => db.prepare('UPDATE oauth_tokens SET scopes = ? WHERE hash IN (?, ?)')
+    .run(scopes, digest(access_token), refreshHash).changes);
+  const form = { ...clientForm(oauth), grant_type: 'refresh_token', refresh_token: refresh_token! };
+  expect(setScopes(FULL_SCOPE)).toBe(2);
+  expect(await accessStatus(request, access_token)).toBe(401);
+  const response = await request.post('/token', { form });
+  expect(response.status()).toBe(400);
+  expect((await response.json()).error).toBe('invalid_scope');
+  expect(setScopes('kcal:read')).toBe(2);
+  expect(await writeToolsVisible(request, access_token)).toBe(false);
+  expect((await request.post('/token', { form })).status()).toBe(200);
+});
+
+test('[J-214] OAuth migration preserves legacy scopes and the server rejects preexisting read-only codes', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'kcal-oauth-scope-migration-'));
   const dbPath = path.join(directory, 'legacy.db');
   const migration = '006_add_oauth_scopes.sql';
@@ -440,7 +512,7 @@ test('[J-214] OAuth scope migration preserves legacy requests grants and tokens 
       }
       const user = Number(legacy.prepare('INSERT INTO users (email, created_at) VALUES (?, ?)')
         .run('legacy-scope@test.local', Date.now()).lastInsertRowid);
-      const client = { ...new BrowserOAuth().clientMetadata, client_id: clientId, client_id_issued_at: Math.floor(Date.now() / 1000) };
+      const client = { ...new BrowserOAuth('none', 'kcal:read').clientMetadata, client_id: clientId, client_id_issued_at: Math.floor(Date.now() / 1000) };
       legacy.prepare('INSERT INTO oauth_clients (id, metadata) VALUES (?, ?)').run(clientId, JSON.stringify(client));
       const expiry = Date.now() + 86_400_000;
       const insertRequest = legacy.prepare(`INSERT INTO oauth_requests
@@ -462,7 +534,7 @@ test('[J-214] OAuth scope migration preserves legacy requests grants and tokens 
     });
     expect(child.status, child.stderr).toBe(0);
     expect(JSON.parse(child.stdout)).toEqual({
-      clientScope: 'kcal:read', before: ['kcal:read'], after: ['kcal:read'], approved: ['kcal:read'],
+      clientScope: 'kcal:read', before: ['kcal:read'], after: ['kcal:read'], approved: 'kcal:read',
       pending: 'kcal:read', applied: true, sameUser: true, tokenScopes: ['kcal:read'], grantScopes: ['kcal:read'],
     });
   } finally { await rm(directory, { recursive: true, force: true }); }

@@ -48,7 +48,7 @@ export function ConnectionDemo({ provider, serverUrl }: Props) {
         <span><CheckCircleIcon /> Write</span>
         <span className={styles.target}>Allow read and write</span>
       </>,
-      caption: 'Sign in and review access. To log meals, look for both Read and Write.',
+      caption: 'Sign in, review both permissions and choose Allow read and write.',
     },
     {
       preview: <>

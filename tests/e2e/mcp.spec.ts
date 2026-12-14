@@ -12,24 +12,22 @@ import type {
   EntryGroup, EntryWithMacros, McpDayResult, McpMealsResult, McpProductSearchResult,
   McpSummaryResult, McpWeekResult, McpWeighinsResult, Product,
 } from '../../shared/types';
-import { connectMcp } from './oauth-helpers';
+import { connectLegacyMcp, connectMcp } from './oauth-helpers';
 import { call, createMcpTest, freshUser, MCP_HEADERS, mcpEntry, rest as write } from './mcp-helpers';
 import { serverFixtureEnvironment } from './server-fixture';
 
 const ZERO = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
 
-const test = createMcpTest({ emailPrefix: 'mcp', scope: 'kcal:read' });
+const test = createMcpTest({ emailPrefix: 'mcp', scope: 'kcal:read kcal:write' });
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test('[J-188] MCP discovers six account-scoped read-only tools with output schemas', async ({ mcp }) => {
+test('[J-188] MCP exposes the same six annotated read tools on full and legacy connections', async ({ mcp, account }) => {
   expect(mcp.getServerVersion()).toEqual({ name: 'kcal', version: '5.1.0' });
   expect(mcp.getInstructions()).not.toMatch(/tagged|\btags\b|\beaten\b/);
   const { tools } = await mcp.listTools();
-  expect(tools.map((tool) => tool.name).sort()).toEqual([
-    'get_day', 'get_meals', 'get_summary', 'get_week', 'get_weighins', 'search_products',
-  ]);
-  expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
+  expect(tools).toHaveLength(16);
+  const reads = tools.filter((tool) => tool.annotations?.readOnlyHint === true);
   expect(tools.every((tool) => !('user_id' in (tool.inputSchema.properties ?? {})))).toBe(true);
   const outputFields: Record<string, string[]> = {
     get_day: ['user_id', 'date', 'entries', 'totals', 'daily_goals'],
@@ -40,7 +38,8 @@ test('[J-188] MCP discovers six account-scoped read-only tools with output schem
       'totals', 'average_on_logged_days', 'goal_periods', 'goal_comparison', 'weight'],
     search_products: ['user_id', 'products', 'template', 'next_offset'],
   };
-  for (const tool of tools) {
+  expect(reads.map((tool) => tool.name).sort()).toEqual(Object.keys(outputFields).sort());
+  for (const tool of reads) {
     expect(JSON.stringify(tool)).not.toMatch(/tagged|\btags\b|\beaten\b/);
     expect(tool.outputSchema, tool.name).toMatchObject({
       type: 'object', properties: { user_id: { type: 'integer' } },
@@ -48,7 +47,7 @@ test('[J-188] MCP discovers six account-scoped read-only tools with output schem
     expect(Object.keys(tool.outputSchema!.properties ?? {}).sort()).toEqual(outputFields[tool.name]!.sort());
     expect(tool.outputSchema!.required).toEqual(expect.arrayContaining(outputFields[tool.name]!));
   }
-  expect(tools.find((tool) => tool.name === 'get_weighins')!.outputSchema).toMatchObject({
+  expect(reads.find((tool) => tool.name === 'get_weighins')!.outputSchema).toMatchObject({
     properties: {
       weighins: {
         items: {
@@ -59,6 +58,16 @@ test('[J-188] MCP discovers six account-scoped read-only tools with output schem
     },
   });
   expect((await mcp.callTool({ name: 'list_users', arguments: {} })).isError).toBe(true);
+  const legacy = await connectLegacyMcp(account.user.id);
+  try {
+    expect(legacy.mcp.getInstructions()).toMatch(/^Read-only access/);
+    expect(legacy.mcp.getInstructions()).not.toMatch(/Write tools|create_product|tagged|\btags\b|\beaten\b/);
+    const { tools: legacyTools } = await legacy.mcp.listTools();
+    expect(legacyTools).toHaveLength(reads.length);
+    expect(legacyTools).toEqual(expect.arrayContaining(reads));
+  } finally {
+    await legacy.mcp.close();
+  }
 });
 
 test('[J-189] MCP food reads and summaries match app totals across users, groups, and product edits', async ({ page, request, browser, mcp, account: a }) => {
@@ -449,8 +458,8 @@ test('[J-191] MCP rejects invalid inputs without changing any stored records', a
   // Stop SPA revalidation requests before comparing session records.
   await page.close();
   const args = { date: '2024-02-29' };
-  // Snapshot all test DB tables, including sessions. MCP must not slide app
-  // sessions or otherwise write, even when processing rejected tool calls.
+  // Reads and rejected calls must leave all tables unchanged, including
+  // session activity, even when the connection has permission to write.
   const db = new Database(E2E_DATABASE_PATH, { readonly: true });
   const snapshot = () => ['users', 'sessions', 'products', 'entries', 'entry_groups', 'weights', 'goal_history', 'mcp_creation_receipts', 'oauth_clients', 'oauth_requests', 'oauth_grants', 'oauth_tokens']
     .map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());

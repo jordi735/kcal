@@ -114,9 +114,6 @@ export type OAuthConsent = {
   scopes: string[];
 };
 
-// true approves the requested scopes, false denies. A distinct value for
-// narrower approval makes older, boolean-only servers reject it safely.
-export type OAuthApproval = boolean | 'read';
 export type OAuthDecision = { redirect_url: string };
 
 // Goals resolve for each recorded date; null means history is unknown.

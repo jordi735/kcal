@@ -6,7 +6,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import Database from 'better-sqlite3';
 import type { EntryWithMacros, McpEntry } from '../../shared/types';
 import { signInFresh } from './helpers';
-import { BrowserOAuth, connectMcp } from './oauth-helpers';
+import { BrowserOAuth, connectMcp, type FULL_SCOPE } from './oauth-helpers';
 
 type Account = { token: string; user: { id: number; email: string } };
 type Connection = Awaited<ReturnType<typeof connectMcp>>;
@@ -21,7 +21,7 @@ export const MCP_HEADERS = { Accept: 'application/json, text/event-stream' };
 
 export function createMcpTest(options: {
   emailPrefix: string;
-  scope: 'kcal:read' | 'kcal:read kcal:write';
+  scope: typeof FULL_SCOPE;
 }) {
   return base.extend<McpFixtures>({
     account: async ({ page, request }, use) => {
@@ -84,8 +84,8 @@ export async function rest<T>(
   return response.json() as Promise<T>;
 }
 
-// Write checks compare application records. The read-only protocol test keeps
-// its broader OAuth-inclusive snapshot local to that journey.
+// Write checks compare application records. J-191 also snapshots OAuth state
+// to verify that reads and rejected calls leave all records unchanged.
 export function storedRecords(options: { ignoreSessionActivity?: boolean } = {}) {
   const db = new Database(E2E_DATABASE_PATH, { readonly: true });
   try {

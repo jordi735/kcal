@@ -69,9 +69,9 @@ export const statements = {
       `SELECT * FROM oauth_requests
       WHERE id_hash = ? AND browser_hash = ? AND expires_at > ? AND code_hash IS NULL`,
     ),
-    // (user_id, code_hash, expires_at, approved scopes, id_hash)
-    approveRequest: db.prepare<[userId: number, codeHash: string, expiresAt: number, scopes: string, idHash: string]>(
-      `UPDATE oauth_requests SET user_id = ?, code_hash = ?, expires_at = ?, scopes = ? WHERE id_hash = ?`,
+    // (user_id, code_hash, expires_at, id_hash)
+    approveRequest: db.prepare<[userId: number, codeHash: string, expiresAt: number, idHash: string]>(
+      `UPDATE oauth_requests SET user_id = ?, code_hash = ?, expires_at = ? WHERE id_hash = ?`,
     ),
     deleteRequest: db.prepare<[idHash: string]>('DELETE FROM oauth_requests WHERE id_hash = ?'),
     // (client_id, code_hash, now)

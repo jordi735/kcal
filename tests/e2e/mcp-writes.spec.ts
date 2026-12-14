@@ -5,10 +5,10 @@ import Database from 'better-sqlite3';
 import type {
   EntryGroup, EntryWithMacros, McpDayResult, McpEntry, McpProductSearchResult, Product,
   McpEntriesCreateResult, McpEntryWriteResult as EntryResult, McpEntryDeleteResult as DeleteEntryResult,
-  McpProductWriteResult as ProductResult, McpProductDeleteResult as DeleteProductResult,
+  McpProductCreateResult, McpProductWriteResult as ProductResult, McpProductDeleteResult as DeleteProductResult,
 } from '../../shared/types';
 import { browserTimeZone, fillNutField } from './helpers';
-import { connectMcp } from './oauth-helpers';
+import { connectLegacyMcp } from './oauth-helpers';
 import { call, createMcpTest, freshUser, mcpEntry, reject, rest, storedRecords } from './mcp-helpers';
 
 const READ_TOOLS = ['get_day', 'get_meals', 'get_summary', 'get_week', 'get_weighins', 'search_products'];
@@ -32,7 +32,7 @@ async function createEntry(mcp: Client, product_id: number, local_date: string, 
   return (await call<McpEntriesCreateResult>(mcp, 'create_entries', { entries: [{ product_id, amount }], local_date, local_time: '12:30' })).entries[0]!;
 }
 
-test('[J-205] MCP write scopes advertise mutation schemas and deny writes to read-only tokens', async ({ page, request, mcp, connection, account }) => {
+test('[J-205] MCP advertises mutation schemas and denies writes and receipt replays to legacy read-only tokens', async ({ page, request, mcp, connection, account }) => {
   expect(connection.oauth.savedTokens!.scope!.split(' ').sort()).toEqual(['kcal:read', 'kcal:write']);
   const { tools } = await mcp.listTools();
   expect(tools.map((tool) => tool.name).sort()).toEqual([...READ_TOOLS, ...WRITE_TOOLS].sort());
@@ -81,14 +81,24 @@ test('[J-205] MCP write scopes advertise mutation schemas and deny writes to rea
     ] },
   });
 
-  const product = await createProduct(mcp, `MCP scope ${account.user.id}`);
-  const entry = await createEntry(mcp, product.id, '2024-02-29');
+  const productArgs = {
+    idempotency_key: 'scope-product', name: `MCP scope ${account.user.id}`, unit: 'g', per100: NUTRITION,
+  };
+  const { product, receipt } = await call<McpProductCreateResult>(mcp, 'create_product', productArgs);
+  expect(receipt.idempotency_key).toBe(productArgs.idempotency_key);
+  const entryArgs = {
+    idempotency_key: 'scope-entries', entries: [{ product_id: product.id, amount: 100 }],
+    local_date: '2024-02-29', local_time: '12:30',
+  };
+  const created = await call<McpEntriesCreateResult>(mcp, 'create_entries', entryArgs);
+  expect(created.receipt.idempotency_key).toBe(entryArgs.idempotency_key);
+  const entry = created.entries[0]!;
   const ungrouped = [await createEntry(mcp, product.id, '2024-03-01'), await createEntry(mcp, product.id, '2024-03-01')];
   const grouped = [await createEntry(mcp, product.id, '2024-03-02'), await createEntry(mcp, product.id, '2024-03-02')];
   const group = await rest<EntryGroup>(request, account.token, 'post', '/entries/groups', {
     name: `MCP scoped group ${account.user.id}`, entry_ids: grouped.map((item) => item.id),
   });
-  const readOnly = await connectMcp(page);
+  const readOnly = await connectLegacyMcp(account.user.id);
   try {
     expect((await readOnly.mcp.listTools()).tools.map((tool) => tool.name).sort()).toEqual(READ_TOOLS);
     expect((await call<McpDayResult>(readOnly.mcp, 'get_day', { date: entry.local_date })).entries).toEqual([entry]);
@@ -96,6 +106,9 @@ test('[J-205] MCP write scopes advertise mutation schemas and deny writes to rea
     await page.close();
     const before = storedRecords();
     for (const [name, args] of [
+      // Replaying the same account's committed creates also requires write access.
+      ['create_product', productArgs],
+      ['create_entries', entryArgs],
       ['create_entries', { entries: [{ product_id: product.id, amount: 50 }], local_date: entry.local_date, local_time: '09:00' }],
       ['create_entries', { entries: [{ temp_product: { name: 'One-off', unit: 'g', per100: NUTRITION }, amount: 50 }],
         local_date: entry.local_date, local_time: '09:00' }],

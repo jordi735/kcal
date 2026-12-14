@@ -15,7 +15,7 @@ matches catalog IDs with discovered test titles.
 - J-559 · Signed-out visitors can explore weighed meal prep, a shake tailored to remaining macros, weight and calorie trends, pizza night, product lookup and connection details on a narrow phone
 - J-560 · The app demo plays in view on desktop, respects reduced motion and manual pause, and fits the mobile viewport
 - J-561 · Visitors can switch between logging food, checking combined macros and grouping foods in the app demo
-- J-562 · FAQ answers expand and collapse smoothly and keyboard navigation skips hidden controls
+- J-562 · FAQ answers describe what the chat app can change, expand and collapse smoothly, and hide collapsed controls from keyboard navigation
 - J-563 · Reduced motion shows the full chat and FAQ immediately and cancels an answer transition already in progress
 - J-564 · Navigating directly to the FAQ skips loading the demo as it scrolls past
 - J-565 · Changing examples during a chat transition resizes the card from its current height
@@ -317,16 +317,17 @@ matches catalog IDs with discovered test titles.
 
 # 16. MCP and OAuth
 
-- J-188 · MCP discovers six account-scoped read-only tools with output schemas, requires boolean weigh-in flags, and rejects user discovery
+- J-188 · Full connections expose all 16 tools. Legacy connections expose only the same six annotated read tools with matching schemas. Weigh-in flags require booleans and user discovery is rejected
 - J-189 · Food reads and summaries isolate connected accounts and match app totals across groups, year boundaries, product edits, and date-effective goals
 - J-190 · Weigh-in tools match REST checkbox combinations and edits, preserve notes, and support inclusive date filters and newest-first pagination
 - J-191 · MCP validates dates and pagination, preserves text-only errors, rejects user selection and arbitrary queries, and never changes stored records
 - J-192 · MCP requires OAuth tokens, rejects app sessions and browser origins, and advertises discovery when unauthenticated
 - J-193 · Missing or blank public origins disable MCP; unsafe configured origins prevent startup
-- J-194 · OAuth discovery and DCR connect public/confidential clients directly through email login, skip the landing page, escape client names, and separate app/connector tokens
-- J-195 · Consent binds the browser, protects decisions, supports denial, and preserves login context after session expiry
-- J-196 · OAuth rejects unsafe client metadata, mismatched PKCE/callbacks/resources, and expired or reused codes
-- J-197 · OAuth rotates refresh tokens, revokes replayed grants, enforces client-bound revocation, and rejects expired credentials
+- J-194 · OAuth discovery and DCR connect public and confidential clients through email login and combined consent, skip the landing page, escape client names, and separate app and connector tokens
+- J-195 · Consent binds the browser, protects decisions, lets users retry denial after a temporary failure, and preserves login context after session expiry
+- J-196 · OAuth rejects unsafe client metadata, mismatched PKCE, callbacks and resources, and expired or reused codes
+- J-623 · Registration and authorization reject empty, single or unknown scopes, accept the pair in any order, and default omission to both with explicit consent
+- J-197 · OAuth rotates refresh tokens without changing permissions, revokes replayed grants, enforces client-bound revocation, and rejects expired credentials
 - J-198 · OAuth registrations, hashed credentials, and write scopes survive backend restart and allow continued refresh
 - J-199 · Meal reads include every date in an inclusive range, preserve empty days, and support single-day, leap-day, and 31-day ranges
 - J-200 · Summaries distinguish missing days from zero-calorie logged days, average over logged days, and exclude impossible stored dates
@@ -334,19 +335,21 @@ matches catalog IDs with discovered test titles.
 - J-202 · Summaries support calendar boundaries and 366-day periods without truncating weight history to a page
 - J-203 · MCP product search matches owned saved foods by name and brand, preserves nutrition and units, and excludes temporary and cross-user products
 - J-204 · MCP product search defaults to 50 alphabetically ordered results with a continuation offset and supports narrowing the query
-- J-205 · MCP tool discovery advertises saved and one-off entry inputs and protein classification. Read-only tokens cannot write
+- J-205 · MCP advertises saved and one-off entry inputs and protein classification. Legacy read-only tokens cannot write or replay entry and product receipts
 - J-206 · MCP product creates and partial edits match REST, preserve omitted protein classification, support explicit true and false, and recalculate logged nutrition
 - J-207 · One-item MCP batch creation and entry update/delete match REST, hide and preserve app checkmarks, and preserve or dissolve groups
 - J-208 · MCP writes reject foreign and missing products and entries without mutation
 - J-209 · MCP write validation rejects malformed and unsupported inputs without mutation
 - J-210 · MCP product deletion cascades through owned history and cleans groups while preserving adopted copies
-- J-211 · OAuth clients discover both scopes from the initial challenge and resource metadata, then request explicit read and write consent
-- J-566 · Choosing read-only access limits a broader request through approval, code exchange and refresh
-- J-556 · On short screens, a touch scroll brings the OAuth actions into full view for read and write access, and approval and denial work
-- J-212 · OAuth reconnects legacy clients for write without upgrading old or omitted-scope grants
-- J-213 · OAuth refresh preserves or narrows scope without restoring write permissions
-- J-214 · OAuth scope migration preserves legacy requests grants and tokens as read-only
-- J-218 · MCP group tools declare write schemas, exclude group tagging, and read-only tokens cannot mutate groups
+- J-211 · OAuth discovery overrides stale defaults for registration and authorization. Consent discloses both permissions and the effects of changing saved foods
+- J-566 · Consent rejects stale non-boolean choices without consuming the request and binds both permissions to the code, grant and tokens
+- J-624 · A stale server response, pending read-only request or previously approved read-only code requires a fresh connection after deployment
+- J-556 · At 320 × 568, a touch scroll brings both OAuth actions into full view and users can approve combined access or deny it
+- J-212 · An older registration prompts for both permissions even when scope is omitted. Its original credentials retain read-only access and their original deadline
+- J-213 · Refresh rejects new narrowing and escalation before consumption, preserves previously narrowed tokens on full grants, and revokes mixed-scope grants on replay
+- J-625 · Access and refresh fail when a token has more permissions than its grant. The rejected refresh token remains unused
+- J-214 · OAuth migration preserves legacy read-only scopes on requests, grants and tokens. Old codes cannot start new grants
+- J-218 · MCP group tools declare write schemas and exclude group tagging. Legacy read-only tokens cannot mutate groups or replay creation receipts
 - J-219 · MCP group creation, renaming, and ungrouping preserve app checkmarks and totals after UI reload; REST tagging leaves MCP results unchanged
 - J-220 · MCP groups reject invalid membership, impossible legacy dates, unsupported edits, and invalid output without partial changes
 - J-221 · MCP group operations reject missing and foreign resources and isolate connected accounts
@@ -383,15 +386,15 @@ matches catalog IDs with discovered test titles.
 - J-262 · Opening and returning from the guide preserves a new product's raw metadata, unit, incomplete nutrition and protein checkbox. Completed values save correctly
 - J-263 · Opening and returning from the guide preserves a temporary product's raw metadata, unit, incomplete nutrition and protein checkbox. The saved product remains temporary
 - J-264 · Settings goals survive guide navigation, persist on Save and remain unchanged on Cancel
-- J-265 · The guide copies the production MCP URL and opens ChatGPT Plugins, help and prefilled Claude setup in new tabs
+- J-265 · The guide copies the production MCP URL, opens ChatGPT Plugins, help and prefilled Claude setup, and distinguishes refreshing tools from reconnecting for access
 - J-266 · Clipboard denial shows a manual-copy fallback and leaves the server URL available
 - J-267 · The guide scrolls on mobile, a downward touch while scrolled does not dismiss, and a downward touch at the top closes the whole sheet
 - J-268 · Backdrop dismissal closes the guide and its underlying product form together
 - J-269 · Keyboard navigation opens the guide, reaches its visible controls, and returns focus to the originating button on desktop
 - J-603 · Back from the reminder guide keeps focus inside Settings and Escape returns to the reminder
-- J-567 · Visitors can open a provider from the FAQ and share a public guide, copy scopes and try a first message
+- J-567 · Visitors can open and share either guide, review the approval step, copy the required scope pair and try a first message
 - J-568 · The selected guide stays available across OAuth sign-in in another tab and opens directly for signed-in users
-- J-569 · Illustrated demos advance automatically, respect changes to reduced motion, allow stepping and replay, and reset on provider switches
+- J-569 · Both illustrated demos show the combined approval step, advance automatically, respect reduced motion, allow stepping and replay, and reset on provider switches
 - J-604 · Setup and tracker demos pause in the background and respect manual pauses, including just before a setup step ends
 - J-605 · Off-screen recordings defer downloads and a failed recording leaves other choices playable
 - J-606 · Opening an inline guide cannot steal focus from a subsequent sign-in action

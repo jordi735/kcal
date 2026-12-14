@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, type SessionScope } from '../api';
-import type { OAuthApproval, OAuthConsent, OAuthDecision } from '../types';
+import { api, ApiError, type SessionScope } from '../api';
+import type { OAuthConsent, OAuthDecision } from '../types';
 import { AccountCard } from '../components/AccountCard';
 import { ConnectionIntro } from '../components/ConnectionIntro';
 import { ArrowLeftIcon, ArrowRightIcon } from '../components/Icon';
@@ -10,20 +10,26 @@ export function OAuthConnect({ request, session }: { request: string; session: S
   const scope = useRef(session).current;
   const [consent, setConsent] = useState<OAuthConsent | null>(null);
   const [error, setError] = useState('');
-  const [pending, setPending] = useState<OAuthApproval | null>(null);
-  const canWrite = consent?.scopes.includes('kcal:write') === true;
+  const [pending, setPending] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     void api<OAuthConsent>(`/oauth/consent?request=${request}`, { session: scope }).then((data) => {
-      if (!cancelled) setConsent(data);
+      if (cancelled) return;
+      // An older server may still return a read-only request during deployment.
+      if (!Array.isArray(data.scopes) || data.scopes.length !== 2
+        || !data.scopes.includes('kcal:read') || !data.scopes.includes('kcal:write')) {
+        setError('This connection requires read and write access. Start again from your chat app.');
+        return;
+      }
+      setConsent(data);
     }).catch((err: unknown) => {
       if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load this connection.');
     });
     return () => { cancelled = true; };
   }, [request, scope]);
 
-  const decide = async (allow: OAuthApproval) => {
+  const decide = async (allow: boolean) => {
     if (pending !== null) return;
     setPending(allow);
     setError('');
@@ -33,6 +39,8 @@ export function OAuthConnect({ request, session }: { request: string; session: S
       });
       window.location.assign(result.redirect_url);
     } catch (err) {
+      // The request may have expired or been decided in another tab.
+      if (err instanceof ApiError && err.status === 400) setConsent(null);
       setError(err instanceof Error ? err.message : 'Could not finish connecting.');
       setPending(null);
     }
@@ -45,7 +53,7 @@ export function OAuthConnect({ request, session }: { request: string; session: S
           <h1>Connect to KCAL</h1>
           {consent ? (
             <p>
-              <strong><bdi>{consent.client_name}</bdi></strong> wants <strong>{canWrite ? 'read and write' : 'read'} access</strong> to your KCAL account.
+              Connecting <strong><bdi>{consent.client_name}</bdi></strong> to KCAL requires <strong>read and write access</strong>.
             </p>
           ) : !error && <p role="status">Loading connection…</p>}
         </ConnectionIntro>
@@ -56,16 +64,12 @@ export function OAuthConnect({ request, session }: { request: string; session: S
             <h2 className={`mono tiny caps ${styles.label}`}>Requested permissions</h2>
             <dl className={styles.permissions}>
               <dt className="mono tiny caps">Read</dt>
-              <dd>View your food logs, saved foods, calorie and macro totals, goals, and weigh-ins.</dd>
-              {canWrite && <>
-                <dt className="mono tiny caps">Write</dt>
-                <dd>Add, edit, and delete food logs and saved foods.</dd>
-              </>}
+              <dd>View your food log, saved foods, calorie and macro totals, goals, and weigh-ins, including notes and bathroom details.</dd>
+              <dt className="mono tiny caps">Write</dt>
+              <dd>Add, edit, and delete food entries, groups, and saved or temporary foods.</dd>
             </dl>
             <p className={styles.detail}>
-              {canWrite
-                ? 'Editing saved food nutrition updates past totals. Deleting a saved food also deletes its food logs.'
-                : 'Your data cannot be changed through this connection.'}
+              Changing a food’s nutrition updates past totals. Deleting a food or group also deletes its linked entries.
             </p>
           </section>
           <p className={styles.destination}>Return to <bdi className="mono">{consent.redirect_host}</bdi></p>
@@ -75,14 +79,9 @@ export function OAuthConnect({ request, session }: { request: string; session: S
         {consent ? (
           <div className={styles.actions}>
             <button className="btn-primary" disabled={pending !== null} onClick={() => void decide(true)}>
-              {pending === true ? 'Connecting…' : <>{canWrite ? 'Allow read and write' : 'Allow access'} <ArrowRightIcon /></>}
+              {pending === true ? 'Connecting…' : <>Allow read and write <ArrowRightIcon /></>}
             </button>
-            {canWrite && (
-              <button className="btn-secondary" disabled={pending !== null} onClick={() => void decide('read')}>
-                {pending === 'read' ? 'Connecting…' : 'Allow read access only'}
-              </button>
-            )}
-            <button className={canWrite ? 'btn-ghost' : 'btn-secondary'} disabled={pending !== null} onClick={() => void decide(false)}>
+            <button className="btn-secondary" disabled={pending !== null} onClick={() => void decide(false)}>
               {pending === false ? 'Denying…' : 'Deny'}
             </button>
           </div>

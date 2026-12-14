@@ -24,7 +24,7 @@ const aggregate = mock.method(statements.entries.weekSum, 'all');
 const history = mock.method(statements.goalHistory.all, 'all');
 const weights = mock.method(statements.weights.summaryRange, 'all');
 
-const server = createServer(1, ['kcal:read']);
+const server = createServer(1, ['kcal:read', 'kcal:write']);
 const client = new Client({ name: 'summary-query-count', version: '1' });
 const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
 try {

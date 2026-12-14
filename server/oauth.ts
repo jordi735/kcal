@@ -10,11 +10,13 @@ import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, Inv
 import { db } from './db.js';
 import { env } from './env.js';
 import { statements } from './statements.js';
-import type { OAuthApproval, OAuthGrantRow, OAuthRequestRow } from './types.js';
+import type { OAuthGrantRow, OAuthRequestRow, OAuthTokenRow } from './types.js';
 
 const MCP_READ_SCOPE = 'kcal:read';
 export const MCP_WRITE_SCOPE = 'kcal:write';
 export const MCP_SCOPES = [MCP_READ_SCOPE, MCP_WRITE_SCOPE];
+const FULL_SCOPE = MCP_SCOPES.join(' ');
+const SCOPE_MESSAGE = 'Request both kcal:read and kcal:write';
 export const MCP_RESOURCE = `${env.PUBLIC_ORIGIN}/mcp`;
 const REQUEST_MS = 10 * 60_000;
 const CODE_MS = 5 * 60_000;
@@ -41,12 +43,16 @@ function safeRedirect(value: string): boolean {
   } catch { return false; }
 }
 
-function normalizeScopes(scopes: string[] | undefined): string {
-  const requested = scopes ?? [MCP_READ_SCOPE];
-  if (!requested.includes(MCP_READ_SCOPE) || requested.some((scope) => !MCP_SCOPES.includes(scope))) {
-    throw new InvalidScopeError('Request kcal:read, optionally with kcal:write');
-  }
-  return requested.includes(MCP_WRITE_SCOPE) ? MCP_SCOPES.join(' ') : MCP_READ_SCOPE;
+function normalizeScopes(scopes: string[]): string | null {
+  if (!scopes.includes(MCP_READ_SCOPE) || scopes.some((scope) => !MCP_SCOPES.includes(scope))) return null;
+  return scopes.includes(MCP_WRITE_SCOPE) ? FULL_SCOPE : MCP_READ_SCOPE;
+}
+
+// Before combined consent, a full grant could also issue narrower tokens.
+// Those tokens retain their own ceiling for the remainder of the grant.
+function validTokenScopes({ scopes, token_scopes }: OAuthTokenRow): boolean {
+  return (scopes === FULL_SCOPE || scopes === MCP_READ_SCOPE)
+    && (token_scopes === scopes || token_scopes === MCP_READ_SCOPE);
 }
 
 function checkResource(resource: URL | undefined): void {
@@ -70,9 +76,9 @@ const clientsStore: OAuthRegisteredClientsStore = {
     if (method !== 'none' && method !== 'client_secret_post') {
       throw new InvalidClientMetadataError('Specify token_endpoint_auth_method: none or client_secret_post');
     }
-    let scopes: string;
-    try { scopes = normalizeScopes(metadata.scope?.split(' ')); }
-    catch { throw new InvalidClientMetadataError('Request kcal:read, optionally with kcal:write'); }
+    if (metadata.scope !== undefined && normalizeScopes(metadata.scope.split(' ')) !== FULL_SCOPE) {
+      throw new InvalidClientMetadataError(SCOPE_MESSAGE);
+    }
     if (metadata.redirect_uris.length < 1 || metadata.redirect_uris.length > 10
       || !metadata.redirect_uris.every(safeRedirect)
       || (metadata.client_name?.length ?? 0) > 100
@@ -88,7 +94,7 @@ const clientsStore: OAuthRegisteredClientsStore = {
       redirect_uris: metadata.redirect_uris,
       token_endpoint_auth_method: method,
       grant_types: metadata.grant_types ?? ['authorization_code', 'refresh_token'],
-      response_types: ['code'], scope: scopes,
+      response_types: ['code'], scope: FULL_SCOPE,
       ...(method === 'client_secret_post' ? {
         client_secret: metadata.client_secret!, client_secret_expires_at: 0,
       } : {}),
@@ -101,7 +107,9 @@ const clientsStore: OAuthRegisteredClientsStore = {
 
 function codeRequest(clientId: string, code: string): OAuthRequestRow {
   const row = sql.code.get(clientId, hash(code), Date.now());
-  if (!row || row.user_id === null) throw new InvalidGrantError('Invalid or expired authorization code');
+  if (!row || row.user_id === null || row.scopes !== FULL_SCOPE) {
+    throw new InvalidGrantError('Invalid or expired authorization code');
+  }
   return row;
 }
 
@@ -126,11 +134,11 @@ export const oauthProvider: OAuthServerProvider = {
   clientsStore,
   async authorize(client: OAuthClientInformationFull, params: AuthorizationParams, res: Response) {
     checkResource(params.resource);
-    // Client metadata describes intent, not a user's grant. Existing clients may
-    // request write access through fresh consent; omitted scope stays read-only.
-    // The SDK represents an omitted authorization scope as [], while an
-    // explicitly empty scope string becomes [''] and must still be rejected.
-    const scopes = normalizeScopes(params.scopes?.length === 0 ? undefined : params.scopes);
+    // Omission (SDK: []) starts a new combined consent prompt, even for an
+    // older client. An explicit empty string (['']) or subset is invalid.
+    if (params.scopes?.length && normalizeScopes(params.scopes) !== FULL_SCOPE) {
+      throw new InvalidScopeError(SCOPE_MESSAGE);
+    }
     if (!client.grant_types?.includes('authorization_code') || !safeRedirect(params.redirectUri)
       || !NONCE_RE.test(params.codeChallenge) || (params.state?.length ?? 0) > 2048) {
       throw new InvalidRequestError('Invalid authorization request');
@@ -139,7 +147,7 @@ export const oauthProvider: OAuthServerProvider = {
     const id = nonce();
     const browser = browserCookie(res.req) || nonce();
     sql.insertRequest.run(hash(id), hash(browser), client.client_id, params.redirectUri,
-      params.state ?? null, params.codeChallenge, MCP_RESOURCE, Date.now() + REQUEST_MS, scopes);
+      params.state ?? null, params.codeChallenge, MCP_RESOURCE, Date.now() + REQUEST_MS, FULL_SCOPE);
     res.cookie(COOKIE_NAME, browser, {
       httpOnly: true, secure: env.PUBLIC_ORIGIN.startsWith('https:'),
       sameSite: 'lax', path: '/', maxAge: REQUEST_MS,
@@ -168,6 +176,7 @@ export const oauthProvider: OAuthServerProvider = {
   },
   async exchangeRefreshToken(client, refreshToken, scopes, resource) {
     const requestedScopes = scopes === undefined ? undefined : normalizeScopes(scopes);
+    if (requestedScopes === null) throw new InvalidScopeError('Refresh must preserve the existing permissions');
     if (resource !== undefined) checkResource(resource);
     if (!client.grant_types?.includes('refresh_token')) throw new InvalidGrantError('Refresh is not enabled');
     const tokens = db.transaction(() => {
@@ -182,15 +191,11 @@ export const oauthProvider: OAuthServerProvider = {
         // Commit revocation before throwing; throwing here would roll it back.
         return null;
       }
-      // Narrow only this token lineage. Earlier access tokens keep their own
-      // scope, and a narrowed refresh token cannot recover the grant's write scope.
-      const nextScopes = requestedScopes ?? row.token_scopes;
-      if (nextScopes.split(' ').some((scope) => !row.token_scopes.split(' ').includes(scope)
-        || !row.scopes.split(' ').includes(scope))) {
-        throw new InvalidScopeError('Refresh cannot add permissions; reconnect to request write access');
+      if (!validTokenScopes(row) || (requestedScopes !== undefined && requestedScopes !== row.token_scopes)) {
+        throw new InvalidScopeError('Refresh cannot change permissions. Reconnect for read and write access.');
       }
       sql.useRefresh.run(hash(refreshToken));
-      return issueTokens(row, true, nextScopes);
+      return issueTokens(row, true, row.token_scopes);
     })();
     if (!tokens) throw new InvalidGrantError('Refresh token was already used; reconnect');
     return tokens;
@@ -198,15 +203,11 @@ export const oauthProvider: OAuthServerProvider = {
   async verifyAccessToken(token): Promise<AuthInfo> {
     const row = sql.token.get(hash(token));
     if (!row || row.kind !== 'access' || row.revoked || row.token_expires_at <= Date.now()
-      || row.expires_at <= Date.now() || row.resource !== MCP_RESOURCE) {
-      throw new InvalidTokenError('Invalid or expired access token');
-    }
-    const scopes = row.token_scopes.split(' ');
-    if (!scopes.includes(MCP_READ_SCOPE) || scopes.some((scope) => !row.scopes.split(' ').includes(scope))) {
+      || row.expires_at <= Date.now() || row.resource !== MCP_RESOURCE || !validTokenScopes(row)) {
       throw new InvalidTokenError('Invalid or expired access token');
     }
     return {
-      token, clientId: row.client_id, scopes,
+      token, clientId: row.client_id, scopes: row.token_scopes.split(' '),
       expiresAt: row.token_expires_at / 1000, resource: new URL(row.resource),
       extra: { userId: row.user_id },
     };
@@ -223,20 +224,20 @@ export function pendingConsent(req: Request, id: string): OAuthRequestRow {
     ? sql.pendingRequest.get(hash(id), hash(browser), Date.now())
     : undefined;
   if (!row) throw new InvalidRequestError('This connection request has expired. Start again from your client.');
+  if (row.scopes !== FULL_SCOPE) {
+    throw new InvalidRequestError('This connection requires read and write access. Start again from your chat app.');
+  }
   return row;
 }
 
-export function decideConsent(req: Request, id: string, allow: OAuthApproval): string {
+export function decideConsent(req: Request, id: string, allow: boolean): string {
   return db.transaction(() => {
     const request = pendingConsent(req, id);
     const callback = new URL(request.redirect_uri);
     if (request.state !== null) callback.searchParams.set('state', request.state);
-    if (allow !== false) {
+    if (allow === true) {
       const code = nonce();
-      // Every valid request includes read. Bind the approved subset to the
-      // code so the grant and both token kinds inherit the same ceiling.
-      const scopes = allow === 'read' ? MCP_READ_SCOPE : request.scopes;
-      sql.approveRequest.run(req.userId!, hash(code), Date.now() + CODE_MS, scopes, request.id_hash);
+      sql.approveRequest.run(req.userId!, hash(code), Date.now() + CODE_MS, request.id_hash);
       callback.searchParams.set('code', code);
     } else {
       sql.deleteRequest.run(request.id_hash);

@@ -1,10 +1,10 @@
 # Connect KCAL to ChatGPT, Claude or Codex
 
-KCAL exposes six read tools and ten optional write tools at `/mcp`. Connect using
-OAuth, sign in with KCAL's existing email code, and approve access to your own
-account. `kcal:read` permits reads; `kcal:read kcal:write` also permits creating,
-editing, and deleting food logs, combined items, and library foods. Write-only
-access is unsupported.
+Connecting a chat app to KCAL requires read and write access. The app can view
+your food log, saved foods, totals, goals and weigh-ins. It can add, edit and
+delete food entries, groups and saved or temporary foods. Changing a food’s
+nutrition updates past totals. Deleting a food or group also deletes its linked
+entries. You edit goals and weigh-ins in KCAL.
 
 Choose [ChatGPT setup](https://usekcal.com/connect/chatgpt) or
 [Claude setup](https://usekcal.com/connect/claude). Both guides are public.
@@ -14,10 +14,14 @@ choose **Connect ChatGPT or Claude**. Back returns to your draft.
 
 The hosted server address is `https://usekcal.com/mcp`. For another deployment,
 use your own `PUBLIC_ORIGIN` followed by `/mcp` in the manual form. When a chat
-app starts OAuth, KCAL prompts for an email code if needed. Review the account,
-permissions and return host. When both permissions are requested, choose
-**Allow read and write** for food logging or **Allow read access only** for
-charts and totals. You can also deny the request.
+app starts OAuth, KCAL prompts for an email code if needed. Review the chat
+app, account, permissions and return host. Choose **Allow read and write**
+to connect or **Deny** to cancel.
+
+**Already connected?** If an older connection can show your totals but cannot
+log food, reconnect and approve read and write access. If the client keeps
+using the old connection, disconnect it first. Refreshing tool definitions
+alone leaves your permissions unchanged.
 
 ## Server setup
 
@@ -51,17 +55,17 @@ The **Connection guide** in the Home refresh reminder opens the same ChatGPT ste
    Select **+ → Add custom MCP server**.
 2. Name it **KCAL**, enter `https://usekcal.com/mcp` and choose **OAuth**.
    Leave the client ID and secret blank and choose dynamic client registration
-   (DCR) if prompted. If you see **Scopes**, use `kcal:read kcal:write` for
-   logging or `kcal:read` for viewing only.
+   (DCR) if prompted. If you see **Scopes**, enter `kcal:read kcal:write`.
 3. Review the warning, choose **Create as a plugin** and install KCAL from your
-   personal plugins. Sign in to KCAL and review access when prompted.
+   personal plugins. Sign in to KCAL, review the permissions and choose
+   **Allow read and write**.
 4. Type `@` in a new conversation and select **KCAL**. Try “Show my KCAL
    totals for today. If my log is empty, ask about my first meal.”
 
 If **Add custom MCP server** is missing, check your account and workspace
-permissions. In a managed workspace, check with your administrator. If KCAL can
-read but cannot add or edit foods, reconnect and request both scopes
-(`kcal:read kcal:write`).
+permissions. In a managed workspace, check with your administrator. If you
+previously entered a single scope, replace it with both scopes from step 2
+before reconnecting.
 
 When KCAL updates its tools or instructions, open KCAL in ChatGPT’s **Plugins**,
 select **Refresh**, and start a new conversation.
@@ -78,7 +82,8 @@ for current setup instructions and availability.
    fills in KCAL’s name and server address. Check the details, select **Continue**
    if shown and choose **Add**. Use **OAuth → Automatic registration (DCR)** if asked.
    Some dialogs label those options **Sign in now** and **Register automatically**.
-2. Choose **Connect** if shown. Sign in to KCAL and review the permissions.
+2. Choose **Connect** if shown. Sign in to KCAL, review the permissions and
+   choose **Allow read and write**.
 3. In a conversation, open **+** and enable KCAL under **Connectors** or
    **Plugins**. Ask for today’s totals.
 
@@ -96,19 +101,18 @@ codex mcp add kcal --url https://usekcal.com/mcp
 ```
 
 If an older `kcal` entry uses `bearer_token_env_var`, remove that entry before
-adding the OAuth connection. Sign in and review the permissions in the browser
-when prompted. To choose the scopes for a login, run
-`codex mcp login kcal --scopes kcal:read` for read access or
-`codex mcp login kcal --scopes kcal:read,kcal:write` for read and write access.
+adding the OAuth connection. Sign in, review the permissions in the browser
+and choose **Allow read and write**. To specify both scopes for a login, run
+`codex mcp login kcal --scopes kcal:read,kcal:write`. If you saved a single
+scope in your Codex configuration, update it to include both scopes.
 Use `/mcp` in Codex to inspect the connection. See the
 [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
 
 ## Try a conversation
 
-Start with a read-only question. The chat app uses KCAL's data to calculate
-portions, plan meals or draw charts. Saving changes requires both scopes.
-If the consent screen offers only read access, you can still ask for a
-plan. The client must request write access in a new authorization to log it.
+Start by asking for today's totals. The chat app can use KCAL's data to
+calculate portions, plan meals or draw charts. Ask it to log a meal once
+you've checked the portions.
 
 | Ask your chat app | What it uses |
 | --- | --- |
@@ -136,7 +140,9 @@ your library or looks up a barcode in KCAL.
 
 The account comes from the OAuth token. Tools do not accept a user ID, list other
 accounts, or execute arbitrary SQL. Responses include the connected account's ID.
-Read-only connections discover only the six tools above and cannot invoke writes.
+New connections get these six read tools and the ten [write tools](#write-tools).
+Older read-only tokens can still use the six read tools until they expire or
+are revoked.
 MCP initialization returns instructions for the connected scope. `tools/list`
 returns the available tool descriptions and schemas, including field
 descriptions. SDK clients receive new initialization instructions on reconnect.
@@ -220,8 +226,8 @@ Every result has `{ user_id, products, template, next_offset }`:
   ownership, or temporary flag. No match means `products: []`, `template: null`.
   Barcode results always have `next_offset: null` and never create/adopt a food.
 
-Nutrition is per 100 of the product's `g` or `ml` unit. With write access, pass
-a shared template's product fields to `create_product`, then use the returned
+Nutrition is per 100 of the product's `g` or `ml` unit. To save a shared
+template, pass its product fields to `create_product`, then use the returned
 owned product ID to log a portion. Carry over the template's
 `high_quality_protein` flag unless the user chooses another value.
 
@@ -258,12 +264,8 @@ that save without `time_zone` receive `app_refresh_required`.
 
 ## Write tools
 
-Request both `kcal:read` and `kcal:write` during OAuth authorization. The consent
-screen lists write permissions before approval. Existing read-only connections
-stay read-only: reconnect with both scopes and approve the new request to enable
-writes. Reauthorization creates new credentials; it does not upgrade old tokens.
-Combined-item tools use the same write permission; existing write-authorized
-connections can discover them without a new scope or additional consent.
+These tools require a token with both `kcal:read` and `kcal:write`. KCAL checks
+write permission before each mutation, including retries of earlier creates.
 
 | Tool | Arguments | Result (in addition to `user_id`) |
 | --- | --- | --- |
@@ -508,21 +510,22 @@ usekcal.com this is `https://usekcal.com/mcp`. A refresh may omit `resource`
 or send that same URL. Send MCP requests by HTTP POST to this endpoint.
 
 The initial `401` points clients to the protected resource metadata, which lists
-both scopes. A read-only scope hint in that challenge would take precedence for
-[Claude](https://claude.com/docs/connectors/building/authentication#pkce-and-requested-scopes)
-and other discovery clients. KCAL still requires `kcal:read` when validating
-every access token.
+both scopes. [Claude](https://claude.com/docs/connectors/building/authentication#pkce-and-requested-scopes)
+and other discovery clients would give a scope hint in that challenge priority
+over the metadata. KCAL leaves the hint out.
 
-Omitting the scope from the actual authorization request defaults to
-`kcal:read`. Client registration alone grants no permissions. The consent
-screen can narrow a request for both scopes to read-only. The authorization
-code, grant and tokens carry the approved permissions. A read-only connection
-requires fresh authorization and approval to gain write access.
-Refreshing without a scope preserves the presented refresh token's permissions.
-Refreshing with `kcal:read` can narrow a write connection; escalation and write-only
-requests are rejected before consuming a valid refresh token. Narrowed refresh
-descendants cannot recover write access. Previously issued access tokens retain
-their own scopes until expiration or revocation.
+For dynamic registration and authorization, send `scope=kcal:read kcal:write`
+or omit `scope` to request both permissions. KCAL rejects an empty value, a
+single scope or any unknown scope with `invalid_client_metadata` at registration
+or `invalid_scope` at authorization. Registration alone grants no access. An
+existing client ID can request both scopes even if its original registration
+listed only one. The user must approve both permissions for a new grant.
+
+On refresh, omit `scope` or send the exact set on the refresh token. A request
+to change that set returns `invalid_scope` without consuming a valid unused
+refresh token. Older read-only tokens keep their permissions, including tokens
+previously narrowed from a grant that allowed writes. Reconnecting with fresh
+consent creates separate credentials and leaves earlier tokens unchanged.
 
 Client registrations persist in SQLite. Connection requests expire after ten
 minutes and authorization codes after five minutes. Exchanging a code starts
@@ -540,3 +543,46 @@ revoke connectors. OAuth codes and access/refresh tokens are stored as hashes;
 the SDK stores confidential-client registration secrets in the protected SQLite
 client metadata. Credentials are never returned by MCP tools. Browser Origin
 headers are rejected at `/mcp`; browser login and consent use the OAuth routes.
+
+### Retiring read-only connections
+
+Deploy the app and server together. Clients with pending read-only requests or
+unused read-only codes must restart authorization. A stale consent form submitting
+`allow: "read"` receives HTTP 400. Existing grants keep their original deadlines.
+This change needs no schema migration, tool version change or refresh reminder.
+
+Once every server has stopped issuing read-only grants and narrowing tokens,
+allow up to 90 days for older connections to expire. Use this read-only SQLite
+query to check whether compatibility can end sooner. It includes tokens narrowed
+from full grants and ignores expired, revoked or spent credentials. It counts
+all resources in this database, so credentials for a previous origin can delay
+retirement.
+
+```sql
+WITH active_read AS (
+  SELECT g.id, g.user_id, g.scopes AS original_scopes,
+         CASE WHEN t.kind = 'refresh' THEN g.expires_at
+              ELSE min(t.expires_at, g.expires_at) END AS horizon_ms
+  FROM oauth_grants AS g
+  JOIN oauth_tokens AS t ON t.grant_id = g.id
+  WHERE g.revoked = 0
+    AND g.expires_at > CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    AND t.expires_at > CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    AND t.scopes = 'kcal:read'
+    AND (t.kind = 'access' OR (t.kind = 'refresh' AND t.used = 0))
+)
+SELECT count(DISTINCT user_id) AS accounts,
+       count(DISTINCT id) AS live_grants,
+       count(DISTINCT CASE WHEN original_scopes = 'kcal:read kcal:write'
+                           THEN id END) AS narrowed_grants,
+       strftime('%Y-%m-%dT%H:%M:%fZ', max(horizon_ms) / 1000.0, 'unixepoch') AS latest_possible_utc
+FROM active_read;
+```
+
+`latest_possible_utc` uses the full grant deadline for an unused refresh token
+and the earlier of the token and grant deadlines for an access token. Counts may
+lag expiry by less than one second. Recheck after a rollback and before removing
+compatibility.
+When `live_grants` reaches zero, the server can require both scopes for
+access and refresh. Continue rejecting any credential with insufficient
+permissions and keep the read tools' `readOnlyHint` annotations.

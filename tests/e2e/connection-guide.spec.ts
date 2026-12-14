@@ -21,6 +21,7 @@ test('[J-567] the FAQ opens the selected guide and shares only public instructio
   const guide = page.getByRole('region', { name: 'Connection guide' });
   await expect(guide).toBeFocused();
   await expect(guide.getByRole('button', { name: 'Claude', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(guide.locator('ol')).toContainText('Review both permissions and choose Allow read and write.');
   await expect(guide.getByRole('link', { name: 'Open guide in a new tab' })).toHaveAttribute('href', '/connect/claude');
   await guide.getByRole('button', { name: 'Copy guide link' }).tap();
   await expect.poll(() => copied).toEqual([`${ORIGIN}/connect/claude`]);
@@ -36,7 +37,10 @@ test('[J-567] the FAQ opens the selected guide and shares only public instructio
   await page.getByRole('button', { name: 'ChatGPT', exact: true }).tap();
   await expect(page).toHaveURL('/connect/chatgpt');
   await page.reload();
-  await page.getByText('Asked for a client ID or scopes?').tap();
+  await expect(page.locator('ol')).toContainText('Review both permissions and choose Allow read and write to connect.');
+  await page.getByText('Asked for a client ID or scopes?', { exact: true }).tap();
+  await expect(page.getByText('If you see a Scopes field, paste both required scopes.')).toBeVisible();
+  await expect(page.locator('details[open] code')).toHaveText(['kcal:read kcal:write']);
   await page.getByRole('button', { name: 'Copy scopes' }).tap();
   await page.getByRole('button', { name: 'Copy prompt' }).tap();
   await expect.poll(() => copied).toEqual([
@@ -97,6 +101,10 @@ test('[J-569] setup demos respect reduced motion, allow manual steps and reset b
     for (let step = 1; step <= 4; step++) {
       await expect(demo.getByText(`${step} / 4`)).toBeVisible();
       expect(await demo.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      if (step === 3) {
+        await expect(demo.getByText('Allow read and write', { exact: true })).toBeVisible();
+        await expect(demo.getByText('Sign in, review both permissions and choose Allow read and write.')).toBeVisible();
+      }
       if (step < 4) await demo.getByRole('button', { name: 'Next setup step' }).tap();
     }
     await demo.getByRole('button', { name: 'Replay setup demo' }).tap();
@@ -167,7 +175,12 @@ test('[J-604] pausing just before a setup step ends cancels that step immediatel
     };
   });
   await demo.getByRole('button', { name: 'Play setup demo' }).dispatchEvent('click');
-  await page.clock.runFor(100);
+  // IntersectionObserver can report visibility after the first clock tick.
+  // Wait for playback to schedule the step before moving to its final millisecond.
+  await expect.poll(async () => {
+    await page.clock.runFor(100);
+    return page.evaluate(() => document.body.dataset.deadline);
+  }).toBeDefined();
   const remaining = await page.evaluate(() => Number(document.body.dataset.deadline) - Date.now());
   expect(remaining).toBeGreaterThan(1);
   await page.clock.runFor(remaining - 1);

@@ -8,7 +8,7 @@ import type {
   McpEntryGroupResult, McpEntryGroupCreateResult, McpEntriesCreateResult, McpEntryWriteResult, McpMealsResult, McpProductWriteResult,
   McpUngroupResult, McpWeekResult, Product,
 } from '../../shared/types';
-import { BrowserOAuth, connectMcp } from './oauth-helpers';
+import { BrowserOAuth, connectLegacyMcp, connectMcp } from './oauth-helpers';
 import { call, createMcpTest, freshUser, mcpEntry, reject, rest, storedRecords } from './mcp-helpers';
 
 const GROUP_TOOLS = [
@@ -34,7 +34,7 @@ async function createGroup(mcp: Client, name: string, entry_ids: number[]): Prom
   return call<McpEntryGroupCreateResult>(mcp, 'create_entry_group', { name, entry_ids });
 }
 
-test('[J-218] MCP group tools declare write schemas and read-only tokens cannot mutate groups', async ({ page, mcp, account }) => {
+test('[J-218] MCP group tools declare write schemas and deny mutations and replays to legacy read-only tokens', async ({ page, mcp, account }) => {
   const { tools } = await mcp.listTools();
   expect(tools.map((tool) => tool.name)).not.toContain('set_entry_group_tagged');
   const fields: Record<string, string[]> = {
@@ -60,8 +60,12 @@ test('[J-218] MCP group tools declare write schemas and read-only tokens cannot 
   const product = await createProduct(mcp, `MCP group scope ${account.user.id}`);
   const entries: McpEntry[] = [];
   for (let i = 0; i < 4; i++) entries.push(await createEntry(mcp, product.id, '2024-02-29'));
-  const group = await createGroup(mcp, 'Scope group', [entries[0]!.id, entries[1]!.id]);
-  const readOnly = await connectMcp(page);
+  const groupArgs = {
+    idempotency_key: 'scope-group', name: 'Scope group', entry_ids: [entries[0]!.id, entries[1]!.id],
+  };
+  const group = await call<McpEntryGroupCreateResult>(mcp, 'create_entry_group', groupArgs);
+  expect(group.receipt.idempotency_key).toBe(groupArgs.idempotency_key);
+  const readOnly = await connectLegacyMcp(account.user.id);
   try {
     const readNames = (await readOnly.mcp.listTools()).tools.map((tool) => tool.name);
     for (const name of GROUP_TOOLS) expect(readNames).not.toContain(name);
@@ -70,6 +74,7 @@ test('[J-218] MCP group tools declare write schemas and read-only tokens cannot 
     await page.close(); // Stop app-session revalidation during the database snapshot.
     const before = storedRecords();
     for (const [name, args] of [
+      ['create_entry_group', groupArgs],
       ['create_entry_group', { name: 'Denied group', entry_ids: [entries[2]!.id, entries[3]!.id] }],
       ['update_entry_group', { group_id: group.group.id, name: 'Denied rename' }],
       ['set_entry_group_tagged', { group_id: group.group.id, tagged: true }],

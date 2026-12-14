@@ -4,10 +4,11 @@ KCAL is a calorie, macro and weight tracker built with Preact, Express
 and SQLite. Set your own targets and log weighed portions from your food
 library. KCAL is free forever.
 
-An optional [MCP connection](docs/mcp.md) lets ChatGPT, Claude or Codex work
-with your log. Read access is enough to chart your weigh-ins and calorie intake
-or plan a shake around today's goals. Allow read and write access to log several
-days of meal prep in one message. Edit goals and weigh-ins in KCAL.
+Connect [ChatGPT, Claude or Codex](docs/mcp.md) to chart your weigh-ins and
+calorie intake, plan a shake around today's goals or log several days of meal
+prep in one message. The optional MCP connection requires read and write access.
+Your chat app can add, edit and delete food entries, groups and saved or temporary foods.
+Edit goals and weigh-ins in KCAL.
 
 ## Local development
 

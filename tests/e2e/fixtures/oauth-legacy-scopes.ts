@@ -1,5 +1,6 @@
 import '../../../server/env.js';
 import assert from 'node:assert/strict';
+import { InvalidGrantError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import { oauthProvider } from '../../../server/oauth.js';
 import { db } from '../../../server/db.js';
 
@@ -17,19 +18,16 @@ assert.ok(client);
 const before = await oauthProvider.verifyAccessToken(accessToken);
 const refreshed = await oauthProvider.exchangeRefreshToken(client, refreshToken);
 const after = await oauthProvider.verifyAccessToken(refreshed.access_token);
-const exchanged = await oauthProvider.exchangeAuthorizationCode(client, code, undefined, callback, new URL(resource));
-const approved = await oauthProvider.verifyAccessToken(exchanged.access_token);
-const pending = db.prepare<[string], { scopes: string }>('SELECT scopes FROM oauth_requests WHERE id_hash = ?').get('legacy-pending');
+await assert.rejects(oauthProvider.exchangeAuthorizationCode(client, code, undefined, callback, new URL(resource)), InvalidGrantError);
+const request = db.prepare<[string], { scopes: string }>('SELECT scopes FROM oauth_requests WHERE id_hash = ?');
 const applied = db.prepare<[string], { filename: string }>('SELECT filename FROM schema_migrations WHERE filename = ?').get(migration);
-assert.ok(pending);
 assert.ok(before.extra);
 assert.ok(after.extra);
-assert.ok(approved.extra);
 process.stdout.write(JSON.stringify({
   clientScope: client.scope, before: before.scopes, after: after.scopes,
-  approved: approved.scopes, pending: pending.scopes, applied: !!applied,
-  sameUser: before.extra.userId === after.extra.userId && after.extra.userId === approved.extra.userId,
+  approved: request.get('legacy-approved')?.scopes, pending: request.get('legacy-pending')?.scopes, applied: !!applied,
+  sameUser: before.extra.userId === after.extra.userId,
   tokenScopes: db.prepare<[], { scopes: string }>('SELECT DISTINCT scopes FROM oauth_tokens').all().map(row => row.scopes),
-  grantScopes: db.prepare<[], { scopes: string }>('SELECT DISTINCT scopes FROM oauth_grants').all().map(row => row.scopes),
+  grantScopes: db.prepare<[], { scopes: string }>('SELECT scopes FROM oauth_grants').all().map(row => row.scopes),
 }));
 db.close();

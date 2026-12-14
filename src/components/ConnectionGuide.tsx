@@ -11,6 +11,7 @@ export type ChatApp = 'chatgpt' | 'claude';
 export const SignedOutGuide = createContext<RefObject<ChatApp | null> | null>(null);
 
 const MCP_URL = 'https://usekcal.com/mcp';
+const MCP_SCOPES = 'kcal:read kcal:write';
 const CLAUDE_URL = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=KCAL&connectorUrl=${encodeURIComponent(MCP_URL)}`;
 const CHATGPT_URL = 'https://chatgpt.com/plugins';
 const FIRST_MESSAGE = 'Show my KCAL totals for today. If my log is empty, ask about my first meal.';
@@ -92,15 +93,15 @@ function ChatGPTSteps() {
         <details>
           <summary><PlusIcon />Asked for a client ID or scopes?</summary>
           <p>Choose <strong>Dynamic Client Registration (DCR)</strong> if prompted. Leave the client ID and secret blank.</p>
-          <p>If you see <strong>Scopes</strong>, enter <code>kcal:read</code> for viewing only. For meal logging, copy both permissions.</p>
+          <p>If you see a <strong>Scopes</strong> field, paste both required scopes.</p>
           <div className={styles.scopes}>
-            <code>kcal:read kcal:write</code>
-            <CopyButton label="Copy scopes" value="kcal:read kcal:write" fallback="Select and copy the permissions above." />
+            <code>{MCP_SCOPES}</code>
+            <CopyButton label="Copy scopes" value={MCP_SCOPES} fallback="Select and copy the scopes above." />
           </div>
         </details>
       </li>
       <li><p>Review the warning, select <strong>Create as a plugin</strong>, then <strong>Install</strong> KCAL from your personal plugins.</p></li>
-      <li><p>Sign in to KCAL with your email code when asked. To log meals, choose <strong>Allow read and write</strong>.</p></li>
+      <li><p>Sign in to KCAL with your email code if asked. Review both permissions and choose <strong>Allow read and write</strong> to connect.</p></li>
     </ol>
   );
 }
@@ -109,7 +110,7 @@ function ClaudeSteps() {
   return (
     <ol className={styles.steps}>
       <li><p>Review KCAL in Claude. Choose <strong>Continue</strong> if shown, then <strong>Add</strong>.</p></li>
-      <li><p>Select <strong>Connect</strong> if prompted. Sign in to KCAL with your email code. To log meals, choose <strong>Allow read and write</strong>.</p></li>
+      <li><p>Select <strong>Connect</strong> if prompted. Sign in to KCAL with your email code. Review both permissions and choose <strong>Allow read and write</strong>.</p></li>
     </ol>
   );
 }
@@ -121,7 +122,8 @@ function Help({ app }: { app: ChatApp }) {
       <summary><PlusIcon />Need help with {chatGPT ? 'ChatGPT' : 'Claude'}?</summary>
       {chatGPT ? <>
         <p><strong>Missing Add custom MCP server?</strong> Use a computer. Your account or workspace may limit custom plugins.</p>
-        <p><strong>Already connected?</strong> Open KCAL in Plugins, select <strong>Refresh</strong> and start a new conversation.</p>
+        <p><strong>Entered scopes manually?</strong> Before reconnecting, replace the saved value with both scopes from “Asked for a client ID or scopes?” above.</p>
+        <p><strong>Tools out of date?</strong> Open KCAL in Plugins, select <strong>Refresh</strong> and start a new conversation.</p>
       </> : <>
         <p><strong>Asked how to sign in?</strong> Choose <strong>OAuth → Automatic registration (DCR)</strong>. Some dialogs call these <strong>Sign in now</strong> and <strong>Register automatically</strong>.</p>
         <p><strong>Missing Connectors in chat?</strong> Open <strong>+ → Plugins</strong> and turn on KCAL.</p>
@@ -129,7 +131,7 @@ function Help({ app }: { app: ChatApp }) {
         <ServerAddress />
         <p>Claude Free allows one custom connector. On a work account an owner may need to add KCAL first.</p>
       </>}
-      <p><strong>Only see Read?</strong> You can check totals and view charts. To save foods and log meals, reconnect and approve a request for both read and write access.</p>
+      <p><strong>Can’t log meals?</strong> To update an older connection’s permissions, reconnect KCAL and choose <strong>Allow read and write</strong>.</p>
       <p><strong>Adding a packaged food?</strong> Share a photo of its label and ask for the nutrition per 100 g or ml. Check the values before asking to save it to your KCAL library.</p>
       <a href={chatGPT
         ? 'https://developers.openai.com/api/docs/guides/custom-mcp-server'

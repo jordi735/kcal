@@ -115,8 +115,15 @@ test('[J-562] FAQ answers expand and collapse smoothly and skip hidden controls 
   await expect(faq.getByRole('button', { name: 'ChatGPT', exact: true })).toBeFocused();
   await setup.press('Space');
   await page.keyboard.press('Tab');
-  await expect(faq.getByRole('button', { name: 'What can my chat app change?' })).toBeFocused();
+  const permissions = faq.getByRole('button', { name: 'What can my chat app change?' });
+  await expect(permissions).toBeFocused();
   await expect(faq.getByRole('button', { name: 'Claude', exact: true })).toHaveCount(0);
+  await permissions.press('Enter');
+  await expect(permissions).toHaveAttribute('aria-expanded', 'true');
+  const answer = faq.getByText('When you connect, your chat app can view your food log, saved foods, goals and weigh-ins.');
+  await expect(answer).toBeVisible();
+  await expect(answer).toContainText('It can add, edit and delete food entries, groups and saved or temporary foods.');
+  await expect(answer).toContainText('You can change goals and weigh-ins only in KCAL.');
 });
 
 test('[J-563] reduced motion shows the complete chat and FAQ without a delayed reveal', async ({ page }) => {

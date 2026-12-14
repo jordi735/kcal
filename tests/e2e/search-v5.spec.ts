@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import type { EntryWithMacros, McpProductSearchResult, Product } from '../../shared/types';
 import { call, createMcpTest, freshUser, rest } from './mcp-helpers';
 
-const test = createMcpTest({ emailPrefix: 'search-v5', scope: 'kcal:read' });
+const test = createMcpTest({ emailPrefix: 'search-v5', scope: 'kcal:read kcal:write' });
 test.use({ storageState: { cookies: [], origins: [] } });
 
 function saveProduct(request: APIRequestContext, token: string, name: string,

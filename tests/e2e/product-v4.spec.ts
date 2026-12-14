@@ -5,10 +5,8 @@ import type { EntryWithMacros, McpProductSearchResult, McpProductWriteResult, Pr
 import { normalizeBrandName, normalizeProductName } from '../../shared/normalize';
 import { call, createMcpTest, freshUser, reject, rest } from './mcp-helpers';
 
-const test = createMcpTest({ emailPrefix: 'product-v4', scope: 'kcal:read' });
-const writeTest = createMcpTest({ emailPrefix: 'product-v4-write', scope: 'kcal:read kcal:write' });
+const test = createMcpTest({ emailPrefix: 'product-v4', scope: 'kcal:read kcal:write' });
 test.use({ storageState: { cookies: [], origins: [] } });
-writeTest.use({ storageState: { cookies: [], origins: [] } });
 const NUTRITION = { kcal: 100, protein: 5, carbs: 10, fat: 3 };
 
 function saveProduct(request: APIRequestContext, token: string, name: string,
@@ -197,7 +195,7 @@ test('[J-366] product normalization is stable for Unicode expansions and enforce
   expect(await rest(request, account.token, 'get', '/products/all')).toEqual([product]);
 });
 
-writeTest('[J-367] partial MCP product updates preserve omitted legacy metadata and reject expanded oversized text', async ({ request, mcp, account }) => {
+test('[J-367] partial MCP product updates preserve omitted legacy metadata and reject expanded oversized text', async ({ request, mcp, account }) => {
   const product = await saveProduct(request, account.token, 'Initial food');
   const db = new Database(E2E_DATABASE_PATH);
   try {

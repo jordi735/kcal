@@ -79,9 +79,9 @@ function Questions({ setup }: { setup: (app: ChatApp) => void }) {
       </Question>
       <Question title="What can my chat app change?">
         <p>
-          Read access lets it see your food log, saved foods, goals and weigh-ins.
-          With read and write access it can also add, edit and delete meals and saved foods.
-          You edit goals and weigh-ins in KCAL.
+          When you connect, your chat app can view your food log, saved foods, goals and weigh-ins.
+          It can add, edit and delete food entries, groups and saved or temporary foods.
+          You can change goals and weigh-ins only in KCAL.
         </p>
       </Question>
       <Question title="Where do the nutrition numbers come from?">

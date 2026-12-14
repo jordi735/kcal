@@ -191,6 +191,10 @@ test('[J-265] the guide copies the MCP URL and opens ChatGPT Plugins, help and p
   await checkDestination(CHATGPT_URL);
   await expect(sheet.locator(`a[href="${DOCS_URL}"]`)).toBeHidden();
   await sheet.getByText('Need help with ChatGPT?', { exact: true }).tap();
+  await expect(sheet.getByText('Before reconnecting, replace the saved value with both scopes')).toBeVisible();
+  await expect(sheet.getByText('Tools out of date? Open KCAL in Plugins, select Refresh')).toBeVisible();
+  const reconnect = sheet.getByText('To update an older connection’s permissions, reconnect KCAL and choose Allow read and write.');
+  await expect(reconnect).toBeVisible();
   await checkDestination(DOCS_URL);
 
   await sheet.getByRole('button', { name: 'Claude', exact: true }).tap();
@@ -198,6 +202,7 @@ test('[J-265] the guide copies the MCP URL and opens ChatGPT Plugins, help and p
   await expect(sheet.getByRole('textbox', { name: 'Server URL' })).toHaveCount(0);
   await checkDestination(CLAUDE_URL);
   await sheet.getByText('Need help with Claude?', { exact: true }).tap();
+  await expect(reconnect).toBeVisible();
   await expect(sheet.getByRole('textbox', { name: 'Server URL', exact: true })).toHaveValue(MCP_URL);
   await expect(sheet.getByRole('heading', { name: GUIDE_TITLE })).toBeVisible();
 });

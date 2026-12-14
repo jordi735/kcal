@@ -111,10 +111,11 @@ count and chevron. Indent children 18px behind a vertical rule.
 width of 720px in a Sheet and 800px on public pages. Keep the consent screen
 within 480px. Identify the client in [ConnectionIntro](src/components/ConnectionIntro.tsx)
 and the signed-in account in [AccountCard](src/components/AccountCard.tsx).
-Show **Read** and, when requested, **Write** as labels. Explain their effects,
-show the return host and let the actions scroll together. For a request with
-both permissions, offer **Allow read and write**, **Allow read access only**
-and **Deny**.
+Show both **Read** and **Write** on every valid request. Explain what the
+client can see and change, including how editing or deleting a saved food
+affects past entries. Show the return host and let **Allow read and write**
+and **Deny** scroll with the permissions. If a request is stale, explain how
+to restart the connection and withhold approval.
 
 ## Visual system
 
