@@ -91,3 +91,7 @@ Playwright commands sequentially because they share the server and
 
 `src/` contains the app, `server/` the backend, and `shared/` the contracts and
 calculations used by both. See the repository guidelines for module ownership.
+
+## License
+
+KCAL is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).

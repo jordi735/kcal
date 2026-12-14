@@ -146,6 +146,9 @@ when the visitor selects **Look up food**.
 The local Latin variable font is [Geist](https://fonts.google.com/specimen/Geist)
 under the [SIL Open Font License](../public/licenses/geist.txt). The OpenAI and Claude
 marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the
-[MIT license](../public/licenses/lobe-icons.txt). Vite bundles imported media
-from `src/assets/` and copies both notices from `public/licenses/` into
+[MIT license](../public/licenses/lobe-icons.txt). The
+[icon components](../src/components/Icon.tsx) include paths from
+[Heroicons](https://heroicons.com) under the
+[MIT license](../public/licenses/heroicons.txt). Vite bundles imported media
+from `src/assets/` and copies the notices from `public/licenses/` into
 `dist/licenses/`.
