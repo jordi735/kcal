@@ -150,5 +150,6 @@ marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the
 [icon components](../src/components/Icon.tsx) include paths from
 [Heroicons](https://heroicons.com) under the
 [MIT license](../public/licenses/heroicons.txt). Vite bundles imported media
-from `src/assets/` and copies the notices from `public/licenses/` into
-`dist/licenses/`.
+from `src/assets/` and copies these notices from `public/licenses/` into
+`dist/licenses/`. It also generates `dependencies.txt` there from the
+JavaScript packages included in the build.
