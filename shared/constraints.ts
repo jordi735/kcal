@@ -15,6 +15,7 @@ export const MAX_PRODUCT_NAME_LENGTH = 200;
 export const MAX_PRODUCT_BRAND_LENGTH = 120;
 export const MAX_PRODUCT_BARCODE_LENGTH = 64;
 export const MAX_PRODUCT_SEARCH_QUERY_LENGTH = 512;
+export const RECENT_PRODUCT_LIMIT = 30;
 export const MIN_WEIGHT_KG = 0.1;
 export const MAX_WEIGHT_KG = 1000;
 export const WEIGHT_STEP_KG = 0.1;

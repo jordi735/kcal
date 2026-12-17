@@ -22,6 +22,24 @@ const PRODUCT_COLS =
 const PRODUCT_COLS_P =
   'p.id, p.name, p.brand, p.unit, p.barcode, p.kcal_per100, p.protein_per100, p.carbs_per100, p.fat_per100, p.high_quality_protein, p.is_temp';
 
+// Match every folded term literally in the name or brand. Empty terms browse.
+const PRODUCT_MATCH = `NOT EXISTS (
+  SELECT 1 FROM json_each(?) term
+  WHERE instr(kcal_search_text(p.name), term.value) = 0
+    AND instr(kcal_search_text(COALESCE(p.brand, '')), term.value) = 0
+)`;
+
+// Recency follows the creation time of the last surviving log, even for backdated entries.
+const PRODUCT_LAST_USE = `(
+  SELECT product_id, MAX(created_at) AS last_used
+  FROM entries WHERE user_id = ? GROUP BY product_id
+) r ON r.product_id = p.id`;
+
+// Logged matches follow Recent's ID tie-break. Unlogged matches follow All's name/ID order.
+const PICKER_ORDER = `r.last_used DESC,
+  CASE WHEN r.last_used IS NOT NULL THEN p.id END DESC,
+  kcal_search_text(p.name) ASC, p.id ASC`;
+
 // Columns for the entries-JOIN-products shape, with `p_` prefixes so the
 // result row can be deserialised into EntryJoinRow without collisions.
 const ENTRY_WITH_PRODUCT_COLS = `
@@ -172,78 +190,56 @@ export const statements = {
   },
 
   products: {
-    // (user_id, folded_terms_json, limit, offset). Empty terms browse.
-    // Every term must match name or brand. instr() keeps %, _, and backslashes
-    // literal; coalescing a missing brand keeps a missing term from matching.
+    // (user_id, folded_terms_json, limit, offset)
     pageByName: db.prepare<[userId: number, termsJson: string, limit: number, offset: number], ProductRow>(`
-      SELECT ${PRODUCT_COLS}
-      FROM products
-      WHERE created_by = ?
-        AND is_temp = 0
-        AND NOT EXISTS (
-          SELECT 1 FROM json_each(?) term
-          WHERE instr(kcal_search_text(name), term.value) = 0
-            AND instr(kcal_search_text(COALESCE(brand, '')), term.value) = 0
-        )
-      ORDER BY kcal_search_text(name) ASC, id ASC
+      SELECT ${PRODUCT_COLS_P}
+      FROM products p
+      WHERE p.created_by = ? AND p.is_temp = 0 AND ${PRODUCT_MATCH}
+      ORDER BY kcal_search_text(p.name) ASC, p.id ASC
       LIMIT ? OFFSET ?
     `),
-    // (user_id, user_id, folded_terms_json, limit, offset).
-    // Recency means the creation time of the last surviving log, not its date.
+    // (user_id, user_id, folded_terms_json, limit, offset). Logged foods only.
     pageByRecent: db.prepare<[entryUserId: number, productUserId: number, termsJson: string, limit: number, offset: number], ProductRow>(`
       SELECT ${PRODUCT_COLS_P}
       FROM products p
-      INNER JOIN (
-        SELECT product_id, MAX(created_at) AS last_used
-        FROM entries WHERE user_id = ? GROUP BY product_id
-      ) r ON r.product_id = p.id
-      WHERE p.created_by = ? AND p.is_temp = 0
-        AND NOT EXISTS (
-          SELECT 1 FROM json_each(?) term
-          WHERE instr(kcal_search_text(p.name), term.value) = 0
-            AND instr(kcal_search_text(COALESCE(p.brand, '')), term.value) = 0
-        )
+      INNER JOIN ${PRODUCT_LAST_USE}
+      WHERE p.created_by = ? AND p.is_temp = 0 AND ${PRODUCT_MATCH}
       ORDER BY r.last_used DESC, p.id DESC
       LIMIT ? OFFSET ?
     `),
-    // (folded_terms_json, user_id, user_id, user_id)
-    //   - user_id #1: candidate filter (own OR has barcode)
-    //   - user_id #2: ranking (own copy wins each barcode partition)
-    //   - user_id #3: is_mine flag in the projection
+    // (user_id, user_id, folded_terms_json). Search the entire saved library.
+    searchOwn: db.prepare<[entryUserId: number, productUserId: number, termsJson: string], ProductRow>(`
+      SELECT ${PRODUCT_COLS_P}
+      FROM products p
+      LEFT JOIN ${PRODUCT_LAST_USE}
+      WHERE p.created_by = ? AND p.is_temp = 0 AND ${PRODUCT_MATCH}
+      ORDER BY ${PICKER_ORDER}
+      LIMIT 50
+    `),
+    // (user_id for ownership, folded_terms_json, user_id for visibility, user_id for history)
+    // Choose the owned or newest barcode copy before sorting by personal usage.
     // Separate barcode and private-ID dimensions cannot collide with a real
     // barcode such as "self-40". Only the caller's private rows are candidates.
-    // Outer ORDER BY sorts the user's own rows first (is_mine DESC), then
-    // alphabetic — referenced by alias, no extra binding required.
-    search: db.prepare<[termsJson: string, candidateUserId: number, rankUserId: number, projectionUserId: number], ProductSearchRow>(`
+    searchGlobal: db.prepare<[ownerId: number, termsJson: string, candidateUserId: number, entryUserId: number], ProductSearchRow>(`
       WITH candidates AS (
-        SELECT id, name, brand, unit, barcode,
-               kcal_per100, protein_per100, carbs_per100, fat_per100,
-               high_quality_protein, is_temp, created_by, created_at
-        FROM products
-        WHERE is_temp = 0
-          AND NOT EXISTS (
-            SELECT 1 FROM json_each(?) term
-            WHERE instr(kcal_search_text(name), term.value) = 0
-              AND instr(kcal_search_text(COALESCE(brand, '')), term.value) = 0
-          )
-          AND (created_by = ? OR barcode IS NOT NULL)
+        SELECT ${PRODUCT_COLS_P}, p.created_at, (p.created_by = ?) AS is_mine
+        FROM products p
+        WHERE p.is_temp = 0 AND ${PRODUCT_MATCH}
+          AND (p.created_by = ? OR p.barcode IS NOT NULL)
       ),
       ranked AS (
         SELECT *,
           ROW_NUMBER() OVER (
             PARTITION BY barcode, CASE WHEN barcode IS NULL THEN id END
-            ORDER BY
-              CASE WHEN created_by = ? THEN 0 ELSE 1 END,
-              created_at DESC, id DESC
+            ORDER BY is_mine DESC, created_at DESC, id DESC
           ) AS rn
         FROM candidates
       )
-      SELECT id, name, brand, unit, barcode,
-             kcal_per100, protein_per100, carbs_per100, fat_per100, high_quality_protein, is_temp,
-             (created_by = ?) AS is_mine
-      FROM ranked
-      WHERE rn = 1
-      ORDER BY is_mine DESC, kcal_search_text(name) ASC, id ASC
+      SELECT ${PRODUCT_COLS_P}, p.is_mine
+      FROM ranked p
+      LEFT JOIN ${PRODUCT_LAST_USE} AND p.is_mine
+      WHERE p.rn = 1
+      ORDER BY is_mine DESC, ${PICKER_ORDER}
       LIMIT 50
     `),
     // (user_id)

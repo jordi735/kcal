@@ -39,17 +39,13 @@ function searchRowToProduct(row: ProductSearchRow): Product {
 export function searchOwnProducts(userId: number, query: string): Product[] {
   const q = query.trim();
   if (q === '') return [];
-  return searchProductPage(userId, { query: q, sort: 'name', limit: 50, offset: 0 }).products;
+  const terms = JSON.stringify(productSearchTerms(q));
+  return statements.products.searchOwn.all(userId, userId, terms).map(rowToProduct);
 }
 
 export function searchGlobalProducts(userId: number, query: string): Product[] {
-  const rows = statements.products.search.all(
-    JSON.stringify(productSearchTerms(query)),
-    userId,
-    userId,
-    userId,
-  );
-  return rows.map(searchRowToProduct);
+  const terms = JSON.stringify(productSearchTerms(query));
+  return statements.products.searchGlobal.all(userId, terms, userId, userId).map(searchRowToProduct);
 }
 
 export function listOwnProducts(userId: number): Product[] {

@@ -20,6 +20,7 @@ matches catalog IDs with discovered test titles.
 - J-564 · Navigating directly to the FAQ skips loading the demo as it scrolls past
 - J-565 · Changing examples during a chat transition resizes the card from its current height
 - J-570 · Visitors try the recorded Greek yogurt example, edit a portion, exit and restart on a narrow phone
+- J-627 · Demo search lists the most recently logged match first without making account requests
 - J-571 · Demo goals, weights and protein display reset on reload while an explicitly chosen theme stays on this device
 - J-572 · Create account resumes an unfinished sign-in without bringing demo foods into the real account
 - J-573 · Signing in from another tab discards the demo and any open draft even when logout precedes notification
@@ -245,6 +246,7 @@ matches catalog IDs with discovered test titles.
 - J-120 · "My Library" scope hides barcoded cross-user rows; toggling to "Global" surfaces them
 - J-121 · Search section header pluralizes "1 result" / "2 results" based on the result count
 - J-122 · Idle list dedup: a logged product appears under "Recent" only, never under "All"
+- J-626 · Recent shows up to 30 distinct foods and search ranks the whole library by last use before returning 50 matches
 - J-123 · A literal brand match finds a product even when its name does not contain the query
 - J-124 · `addedProductIds` CheckIcon also renders next to today-logged products in the search-results section (parity with idle Recent)
 - J-125 · `GET /products/search` short-circuits an empty / whitespace-only `q` to `[]`, regardless of the `global` flag
@@ -495,8 +497,8 @@ matches catalog IDs with discovered test titles.
 - J-450 · App and MCP search require every term across name and brand in any order
 - J-451 · Multi-term searches preserve literal punctuation and meaningful Unicode accents
 - J-452 · Token search filters before pagination and preserves alphabetical ID ties
-- J-453 · Recent token search retains logged-only filtering and creation-time ordering
-- J-454 · Global token search keeps owned barcode copies and excludes private or temporary sources
+- J-453 · App search puts recently logged matches before unlogged foods while MCP retains its name and logged-only recent sorts
+- J-454 · Global search ranks owned matches by personal recency, keeps shared results alphabetical and preserves barcode and privacy rules
 - J-455 · Add Food finds a product from reordered name and brand terms
 - J-460 · Product picker labels liquid nutrition per 100ml
 - J-461 · Replacing a grouped food keeps its quantity, identity, time and group while updating totals

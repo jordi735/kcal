@@ -156,6 +156,15 @@ test('[J-570] a visitor can try the recorded yogurt example on a small phone and
   await expectLocalOnly();
 });
 
+test('[J-627] demo searches keep the most recently logged food first without contacting the account API', async ({ page }) => {
+  const { sheet, expectLocalOnly } = await openDemo(page);
+  await page.getByRole('button', { name: 'ADD FOOD', exact: true }).tap();
+  await sheet.getByLabel('Search products').fill('chicken');
+  await expect(sheet.getByText('2 results', { exact: true })).toBeVisible();
+  await expect(sheet.getByText(/^Chicken /)).toHaveText(['Chicken wrap', 'Chicken curry & rice']);
+  await expectLocalOnly();
+});
+
 test('[J-571] goals, weigh-ins and display choices stay in the demo and disappear on reload', async ({ page }) => {
   const { sheet, start, expectLocalOnly } = await openDemo(page);
   const toggle = page.getByRole('button', { name: 'High-quality protein', exact: true });

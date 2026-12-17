@@ -8,7 +8,7 @@
 import { Router } from 'express';
 import {
   MAX_PRODUCT_BARCODE_LENGTH, MAX_PRODUCT_KCAL_PER100, MAX_PRODUCT_MACRO_GRAMS_PER100,
-  MAX_PRODUCT_SEARCH_QUERY_LENGTH,
+  MAX_PRODUCT_SEARCH_QUERY_LENGTH, RECENT_PRODUCT_LIMIT,
 } from '../../shared/constraints.js';
 import { authMiddleware } from '../auth.js';
 import { parseProductText } from '../../shared/productText.js';
@@ -53,7 +53,7 @@ productsRouter.get('/search', (req, res) => {
 });
 
 productsRouter.get('/recent', (req, res) => {
-  res.json(searchProductPage(req.userId!, { sort: 'recent', limit: 20, offset: 0 }).products);
+  res.json(searchProductPage(req.userId!, { sort: 'recent', limit: RECENT_PRODUCT_LIMIT, offset: 0 }).products);
 });
 
 productsRouter.get('/all', (req, res) => {

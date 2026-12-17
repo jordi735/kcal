@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
-import { MAX_PRODUCT_KCAL_PER100, MAX_PRODUCT_MACRO_GRAMS_PER100 } from '../../shared/constraints';
+import { MAX_PRODUCT_KCAL_PER100, MAX_PRODUCT_MACRO_GRAMS_PER100, RECENT_PRODUCT_LIMIT } from '../../shared/constraints';
 import { sameGoals } from '../../shared/goals';
 import { foldProductSearchText, productSearchTerms } from '../../shared/normalize';
 import { parseProductText } from '../../shared/productText';
@@ -44,14 +44,23 @@ function demoServices(products: Product[], cache: EntryCache, weights: WeightSto
   });
   // IDs follow insertion order, including when someone logs on a past date.
   const recent = Object.values(cache.entriesByDate).flat().sort((a, b) => b.id - a.id);
+  const unlogged = new Map(saved.map(product => [product.id, product]));
+  const logged: Product[] = [];
+  for (const entry of recent) {
+    const product = unlogged.get(entry.product.id);
+    if (!product) continue;
+    logged.push(product);
+    unlogged.delete(product.id);
+  }
+  const ranked = [...logged, ...unlogged.values()];
   return {
     account: null,
     weights,
-    recentProducts: async () => [...new Set(recent.filter(e => !e.product.is_temp).map(e => e.product))].slice(0, 20),
+    recentProducts: async () => logged.slice(0, RECENT_PRODUCT_LIMIT),
     allProducts: async () => saved,
     async searchProducts(query) {
       const terms = productSearchTerms(query);
-      return saved.filter(({ name, brand }) => {
+      return ranked.filter(({ name, brand }) => {
         const text = foldProductSearchText(`${name} ${brand ?? ''}`);
         return terms.every(term => text.includes(term));
       }).slice(0, 50);
